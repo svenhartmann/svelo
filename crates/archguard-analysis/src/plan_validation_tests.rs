@@ -703,3 +703,192 @@ fn output_is_deterministic_and_leaves_input_graph_unchanged() {
         vec!["max_propagation_cost", "max_tangledness"]
     );
 }
+
+#[test]
+fn shrinking_module_scc_passes_and_resolves_original() {
+    let g = build(
+        &[
+            ("a", NodeKind::Module, None),
+            ("a/a.ts", NodeKind::File, Some("a")),
+            ("b", NodeKind::Module, None),
+            ("b/b.ts", NodeKind::File, Some("b")),
+            ("c", NodeKind::Module, None),
+            ("c/c.ts", NodeKind::File, Some("c")),
+        ],
+        &[
+            ("a/a.ts", "b/b.ts"),
+            ("b/b.ts", "a/a.ts"),
+            ("b/b.ts", "c/c.ts"),
+            ("c/c.ts", "a/a.ts"),
+        ],
+    );
+    let res = validate_plan(
+        &g,
+        &Cut::at_depth(&g, 0),
+        &[SimOp::CutEdge {
+            from: "c".into(),
+            to: "a".into(),
+        }],
+        &[],
+        &PlanRules::default(),
+        &ReviewConfig::default(),
+    )
+    .expect("shrink plan");
+
+    assert_eq!(res.status, PlanStatus::Pass);
+    assert!(
+        res.introduced_findings.is_empty(),
+        "{:?}",
+        res.introduced_findings
+    );
+    assert_eq!(res.scc_count_before, 1);
+    assert_eq!(res.scc_count_after, 1);
+    assert!(
+        res.resolved_findings
+            .iter()
+            .any(|f| { f.kind == PlanFindingKind::ModuleCycle && f.nodes == vec!["a", "b", "c"] })
+    );
+}
+
+#[test]
+fn splitting_module_scc_into_sub_sccs_passes() {
+    let g = build(
+        &[
+            ("a", NodeKind::Module, None),
+            ("a/a.ts", NodeKind::File, Some("a")),
+            ("b", NodeKind::Module, None),
+            ("b/b.ts", NodeKind::File, Some("b")),
+            ("c", NodeKind::Module, None),
+            ("c/c.ts", NodeKind::File, Some("c")),
+            ("d", NodeKind::Module, None),
+            ("d/d.ts", NodeKind::File, Some("d")),
+        ],
+        &[
+            ("a/a.ts", "b/b.ts"),
+            ("b/b.ts", "a/a.ts"),
+            ("b/b.ts", "c/c.ts"),
+            ("c/c.ts", "d/d.ts"),
+            ("d/d.ts", "c/c.ts"),
+            ("d/d.ts", "a/a.ts"),
+        ],
+    );
+    let res = validate_plan(
+        &g,
+        &Cut::at_depth(&g, 0),
+        &[SimOp::CutEdge {
+            from: "d".into(),
+            to: "a".into(),
+        }],
+        &[],
+        &PlanRules::default(),
+        &ReviewConfig::default(),
+    )
+    .expect("split plan");
+
+    assert_eq!(res.status, PlanStatus::Pass);
+    assert!(
+        res.introduced_findings.is_empty(),
+        "{:?}",
+        res.introduced_findings
+    );
+    assert_eq!(res.scc_count_before, 1);
+    assert_eq!(res.scc_count_after, 2);
+    assert!(res.resolved_findings.iter().any(|f| {
+        f.kind == PlanFindingKind::ModuleCycle && f.nodes == vec!["a", "b", "c", "d"]
+    }));
+}
+
+#[test]
+fn shrinking_scc_that_pulls_in_new_node_fails() {
+    let g = build(
+        &[
+            ("a", NodeKind::Module, None),
+            ("a/a.ts", NodeKind::File, Some("a")),
+            ("b", NodeKind::Module, None),
+            ("b/b.ts", NodeKind::File, Some("b")),
+            ("c", NodeKind::Module, None),
+            ("c/c.ts", NodeKind::File, Some("c")),
+            ("d", NodeKind::Module, None),
+            ("d/d.ts", NodeKind::File, Some("d")),
+        ],
+        &[
+            ("a/a.ts", "b/b.ts"),
+            ("b/b.ts", "a/a.ts"),
+            ("b/b.ts", "c/c.ts"),
+            ("c/c.ts", "a/a.ts"),
+        ],
+    );
+    let ops = vec![
+        SimOp::CutEdge {
+            from: "c".into(),
+            to: "a".into(),
+        },
+        SimOp::AddEdge {
+            from: "b/b.ts".into(),
+            to: "d/d.ts".into(),
+        },
+        SimOp::AddEdge {
+            from: "d/d.ts".into(),
+            to: "a/a.ts".into(),
+        },
+    ];
+    let res = validate_plan(
+        &g,
+        &Cut::at_depth(&g, 0),
+        &ops,
+        &[],
+        &PlanRules::default(),
+        &ReviewConfig::default(),
+    )
+    .expect("shrink with new member");
+
+    assert_eq!(res.status, PlanStatus::Fail);
+    assert!(res.introduced_findings.iter().any(|f| {
+        f.kind == PlanFindingKind::ModuleCycle
+            && f.severity == Severity::Error
+            && f.nodes == vec!["a", "b", "d"]
+    }));
+}
+
+#[test]
+fn shrinking_file_scc_passes_under_file_scope() {
+    let g = build(
+        &[
+            ("app", NodeKind::Module, None),
+            ("app/a.ts", NodeKind::File, Some("app")),
+            ("app/b.ts", NodeKind::File, Some("app")),
+            ("app/c.ts", NodeKind::File, Some("app")),
+        ],
+        &[
+            ("app/a.ts", "app/b.ts"),
+            ("app/b.ts", "app/a.ts"),
+            ("app/b.ts", "app/c.ts"),
+            ("app/c.ts", "app/a.ts"),
+        ],
+    );
+    let res = validate_plan(
+        &g,
+        &Cut::at_depth(&g, 0),
+        &[SimOp::CutEdge {
+            from: "app/c.ts".into(),
+            to: "app/a.ts".into(),
+        }],
+        &[],
+        &PlanRules {
+            deny_cycles: DenyCycles::File,
+            dependency_rules: &[],
+        },
+        &ReviewConfig::default(),
+    )
+    .expect("file shrink plan");
+
+    assert_eq!(res.status, PlanStatus::Pass);
+    assert!(
+        res.introduced_findings.is_empty(),
+        "{:?}",
+        res.introduced_findings
+    );
+    assert!(res.resolved_findings.iter().any(|f| {
+        f.kind == PlanFindingKind::FileCycle && f.nodes == vec!["app/a.ts", "app/b.ts", "app/c.ts"]
+    }));
+}

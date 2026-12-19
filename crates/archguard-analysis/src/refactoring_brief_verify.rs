@@ -1,6 +1,6 @@
 //! Renumbering-proof verification of [`RefactoringBrief`] and [`TargetInvariants`] (ADR 0031).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use archguard_core::{
     ArchguardError, Cut, DependencyRule, Graph, LayerConfig, NodeKind, Ref, aggregate,
@@ -427,9 +427,18 @@ fn check_no_new_cycles(
         .iter()
         .map(String::as_str)
         .collect();
+    let resolved_sets: Vec<HashSet<&str>> = inv
+        .resolved_cycles
+        .iter()
+        .map(|c| c.members.iter().map(String::as_str).collect())
+        .collect();
     let mut new_found = false;
     for scc in current_sccs {
-        if !baseline.contains(scc.hash.as_str()) {
+        let is_known = baseline.contains(scc.hash.as_str())
+            || resolved_sets
+                .iter()
+                .any(|base| scc.members.iter().all(|m| base.contains(m.as_str())));
+        if !is_known {
             new_found = true;
             checks.push(BriefCheckItem {
                 check: "no_new_cycles".into(),

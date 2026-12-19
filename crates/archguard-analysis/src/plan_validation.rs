@@ -21,7 +21,7 @@
 //!    `check_gate::review_gate_findings`. Unconfigured (`None`) thresholds and
 //!    exact boundary equality (`==`) never fail the plan.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use archguard_core::{
     ArchguardError, Cut, DenyCycles, DependencyRule, Graph, LayerConfig, NodeId, ReviewConfig,
@@ -205,28 +205,23 @@ fn collect_finding_diffs(
         "",
         cycle_severity,
     );
+    let before_mod_sets = cycle_member_sets(&before_mod);
     if rules.deny_cycles == DenyCycles::File {
-        let before_file_sccs = find_sccs(views.before_graph);
-        let after_file_sccs = find_sccs(views.after_graph);
-        let mut before_file = collect_cycle_findings(
-            views.before_graph,
-            &before_file_sccs,
-            PlanFindingKind::FileCycle,
-            "file-",
-            Severity::Error,
+        diff_file_cycles(
+            views,
+            &before_mod,
+            &after_mod,
+            &mut introduced,
+            &mut resolved,
         );
-        let mut after_file = collect_cycle_findings(
-            views.after_graph,
-            &after_file_sccs,
-            PlanFindingKind::FileCycle,
-            "file-",
-            Severity::Error,
-        );
-        before_file.retain(|hash, _| !before_mod.contains_key(hash));
-        after_file.retain(|hash, _| !after_mod.contains_key(hash));
-        diff_finding_maps(before_file, after_file, &mut introduced, &mut resolved);
     }
-    diff_finding_maps(before_mod, after_mod, &mut introduced, &mut resolved);
+    diff_cycle_maps(
+        &before_mod,
+        &after_mod,
+        &before_mod_sets,
+        &mut introduced,
+        &mut resolved,
+    );
 
     let before_dep = collect_dep_rule_findings(views.before_graph, rules.dependency_rules)?;
     let after_dep = collect_dep_rule_findings(views.after_graph, rules.dependency_rules)?;
@@ -235,6 +230,41 @@ fn collect_finding_diffs(
     sort_findings(&mut introduced);
     sort_findings(&mut resolved);
     Ok((introduced, resolved))
+}
+
+fn diff_file_cycles(
+    views: &PlanViews<'_>,
+    before_mod: &BTreeMap<String, PlanFinding>,
+    after_mod: &BTreeMap<String, PlanFinding>,
+    introduced: &mut Vec<PlanFinding>,
+    resolved: &mut Vec<PlanFinding>,
+) {
+    let before_file_sccs = find_sccs(views.before_graph);
+    let after_file_sccs = find_sccs(views.after_graph);
+    let mut before_file = collect_cycle_findings(
+        views.before_graph,
+        &before_file_sccs,
+        PlanFindingKind::FileCycle,
+        "file-",
+        Severity::Error,
+    );
+    let before_file_sets = cycle_member_sets(&before_file);
+    let mut after_file = collect_cycle_findings(
+        views.after_graph,
+        &after_file_sccs,
+        PlanFindingKind::FileCycle,
+        "file-",
+        Severity::Error,
+    );
+    before_file.retain(|hash, _| !before_mod.contains_key(hash));
+    after_file.retain(|hash, _| !after_mod.contains_key(hash));
+    diff_cycle_maps(
+        &before_file,
+        &after_file,
+        &before_file_sets,
+        introduced,
+        resolved,
+    );
 }
 
 fn collect_layer_findings(
@@ -347,6 +377,38 @@ fn diff_finding_maps<K: Ord>(
     }
     for (key, finding) in &before {
         if !after.contains_key(key) {
+            resolved.push(finding.clone());
+        }
+    }
+}
+
+fn cycle_member_sets(cycles: &BTreeMap<String, PlanFinding>) -> Vec<HashSet<String>> {
+    cycles
+        .values()
+        .map(|finding| finding.nodes.iter().cloned().collect())
+        .collect()
+}
+
+fn diff_cycle_maps(
+    before: &BTreeMap<String, PlanFinding>,
+    after: &BTreeMap<String, PlanFinding>,
+    before_sets: &[HashSet<String>],
+    introduced: &mut Vec<PlanFinding>,
+    resolved: &mut Vec<PlanFinding>,
+) {
+    for (hash, finding) in after {
+        if before.contains_key(hash) {
+            continue;
+        }
+        let is_subset = before_sets
+            .iter()
+            .any(|base| finding.nodes.iter().all(|n| base.contains(n.as_str())));
+        if !is_subset {
+            introduced.push(finding.clone());
+        }
+    }
+    for (hash, finding) in before {
+        if !after.contains_key(hash) {
             resolved.push(finding.clone());
         }
     }

@@ -458,7 +458,7 @@ fn tag(text: &str, start: usize) -> Tag {
             .find(|c: char| !(is_ident_char(c) || c == '-' || c == ':'))
             .unwrap_or(text.len() - i);
         if len == 0 {
-            i += 1;
+            i += text[i..].chars().next().map_or(1, char::len_utf8);
             continue;
         }
         let name = text[i..i + len].to_string();
@@ -3096,7 +3096,7 @@ mod paths {
                 }
                 _ => {}
             }
-            i += 1;
+            i += t[i..].chars().next().map_or(1, char::len_utf8);
         }
         out.push(&t[from..]);
         out
@@ -6799,5 +6799,52 @@ export const GET = withA(withB(async () => Response.json({})));
             );
             assert!(!flow.complete, "{gate}");
         }
+    }
+
+    #[test]
+    fn tag_and_extract_handle_multibyte_utf8_in_jsx() {
+        let parsed = tag(" — bar=\"x\" />", 0);
+        assert!(parsed.self_closing);
+        assert_eq!(parsed.attrs.len(), 1);
+        assert_eq!(parsed.attrs[0].name, "bar");
+
+        let app = "import { Routes, Route } from 'react-router-dom';
+export function App() {
+  const flag = a < b — c;
+  return (
+    <Routes>
+      <Route path=\"/a\" /* — */ element={<Page />} />
+      <Route path=\"/b\" — element={<Page />} />
+    </Routes>
+  );
+}
+";
+        let flow = extract(
+            project(&[
+                ("package.json", ROUTER_PKG),
+                ("src/App.tsx", app),
+                (
+                    "src/Page.tsx",
+                    "export function Page() { return <div />; }\n",
+                ),
+            ])
+            .path(),
+        );
+        assert!(
+            flow.screens
+                .iter()
+                .any(|s| s.route.as_deref() == Some("/a"))
+        );
+        assert!(
+            flow.screens
+                .iter()
+                .any(|s| s.route.as_deref() == Some("/b"))
+        );
+    }
+
+    #[test]
+    fn split_top_handles_multibyte_utf8() {
+        assert_eq!(paths::split_top("a — b && c", "&&"), vec!["a — b ", " c"]);
+        assert_eq!(paths::split_top("— && x", "&&"), vec!["— ", " x"]);
     }
 }

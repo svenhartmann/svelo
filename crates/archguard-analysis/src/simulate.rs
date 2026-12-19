@@ -74,7 +74,7 @@
 //! Everything is deterministic (Kap. 12): `BTreeSet`/`BTreeMap`
 //! throughout, sorted results.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use archguard_core::{ArchguardError, Cut, Graph, LayerConfig, NodeId, NodeKind, Ref, aggregate};
 use serde::{Deserialize, Serialize};
@@ -183,10 +183,21 @@ pub fn simulate_applied(
         .filter(|(identity, _)| !after.findings.contains_key(*identity))
         .map(|(_, id)| id.clone())
         .collect();
+    let before_cycle_sets: Vec<HashSet<NodeId>> = before
+        .findings
+        .keys()
+        .filter_map(|identity| match identity {
+            FindingIdentity::Cycle(members) => Some(members.iter().copied().collect()),
+            FindingIdentity::Layer(..) => None,
+        })
+        .collect();
     let mut introduced_findings: Vec<_> = after
         .findings
         .iter()
-        .filter(|(identity, _)| !before.findings.contains_key(*identity))
+        .filter(|(identity, _)| {
+            !before.findings.contains_key(*identity)
+                && !is_subset_cycle(identity, &before_cycle_sets)
+        })
         .map(|(_, id)| id.clone())
         .collect();
     resolved_findings.sort();
@@ -506,6 +517,15 @@ enum FindingIdentity {
     Layer(usize, usize),
 }
 
+fn is_subset_cycle(identity: &FindingIdentity, before_cycle_sets: &[HashSet<NodeId>]) -> bool {
+    match identity {
+        FindingIdentity::Cycle(members) => before_cycle_sets
+            .iter()
+            .any(|base| members.iter().all(|m| base.contains(m))),
+        FindingIdentity::Layer(..) => false,
+    }
+}
+
 /// Comparable identities paired with the view's original display ids.
 struct Snapshot {
     findings: BTreeMap<FindingIdentity, String>,
@@ -760,22 +780,85 @@ mod tests {
     }
 
     #[test]
-    fn changed_cycle_members_are_reported_even_when_the_display_id_is_reused() {
+    fn shrinking_cycle_does_not_report_introduced_finding_but_new_member_does() {
         let g = build(
             &[
                 ("a", NodeKind::File, None),
                 ("b", NodeKind::File, None),
                 ("c", NodeKind::File, None),
+                ("d", NodeKind::File, None),
             ],
             &[("a", "b"), ("b", "a"), ("b", "c"), ("c", "a")],
         );
-        let delta = simulate(
+        let shrink = simulate(
             &g,
             &Cut::at_depth(&g, 0),
             &[SimOp::CutEdge {
                 from: "c".into(),
                 to: "a".into(),
             }],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(shrink.resolved_findings, ["scc-1"]);
+        assert!(shrink.introduced_findings.is_empty());
+        assert_eq!(shrink.scc_count_before, 1);
+        assert_eq!(shrink.scc_count_after, 1);
+
+        let replaced = simulate(
+            &g,
+            &Cut::at_depth(&g, 0),
+            &[
+                SimOp::CutEdge {
+                    from: "c".into(),
+                    to: "a".into(),
+                },
+                SimOp::AddEdge {
+                    from: "b".into(),
+                    to: "d".into(),
+                },
+                SimOp::AddEdge {
+                    from: "d".into(),
+                    to: "a".into(),
+                },
+            ],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(replaced.resolved_findings, ["scc-1"]);
+        assert_eq!(replaced.introduced_findings, ["scc-1"]);
+        assert_eq!(replaced.scc_count_before, 1);
+        assert_eq!(replaced.scc_count_after, 1);
+    }
+
+    #[test]
+    fn changed_cycle_members_are_reported_even_when_the_display_id_is_reused() {
+        let g = build(
+            &[
+                ("a", NodeKind::File, None),
+                ("b", NodeKind::File, None),
+                ("c", NodeKind::File, None),
+                ("d", NodeKind::File, None),
+            ],
+            &[("a", "b"), ("b", "a"), ("b", "c"), ("c", "a")],
+        );
+        let delta = simulate(
+            &g,
+            &Cut::at_depth(&g, 0),
+            &[
+                SimOp::CutEdge {
+                    from: "c".into(),
+                    to: "a".into(),
+                },
+                SimOp::AddEdge {
+                    from: "b".into(),
+                    to: "d".into(),
+                },
+                SimOp::AddEdge {
+                    from: "d".into(),
+                    to: "a".into(),
+                },
+            ],
             &[],
         )
         .unwrap();

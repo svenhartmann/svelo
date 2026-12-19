@@ -775,3 +775,96 @@ fn schema_v1_brief_without_additive_fields_deserializes_and_verifies() {
     .unwrap();
     assert_eq!(res.status, BriefCheckStatus::Pass, "{res:?}");
 }
+
+#[test]
+fn shrinking_cycle_brief_passes_when_new_scc_is_strict_subset() {
+    let g = build(
+        &[
+            ("a", NodeKind::File, None),
+            ("b", NodeKind::File, None),
+            ("c", NodeKind::File, None),
+        ],
+        &[("a", "b"), ("b", "a"), ("b", "c"), ("c", "a")],
+    );
+    let cut = Cut::at_depth(&g, 0);
+    let ops = vec![SimOp::CutEdge {
+        from: "c".into(),
+        to: "a".into(),
+    }];
+    let brief = build_refactoring_brief(
+        &g,
+        &cut,
+        &ops,
+        &[],
+        &[],
+        BriefMeta {
+            view_depth: 0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let shrunk = apply_ops(&g, &ops).unwrap();
+    let res =
+        verify_refactoring_brief(&brief, &shrunk, &Cut::at_depth(&shrunk, 0), &[], &[]).unwrap();
+    assert_eq!(res.status, BriefCheckStatus::Pass, "{res:?}");
+    assert!(
+        res.checks
+            .iter()
+            .any(|c| c.check == "no_new_cycles" && c.status == BriefCheckStatus::Pass),
+        "{res:?}"
+    );
+    assert!(
+        res.checks
+            .iter()
+            .any(|c| c.check == "resolved_cycle" && c.status == BriefCheckStatus::Pass),
+        "{res:?}"
+    );
+}
+
+#[test]
+fn shrinking_cycle_brief_fails_when_new_node_joins_shrunk_cycle() {
+    let g = build(
+        &[
+            ("a", NodeKind::File, None),
+            ("b", NodeKind::File, None),
+            ("c", NodeKind::File, None),
+            ("d", NodeKind::File, None),
+        ],
+        &[("a", "b"), ("b", "a"), ("b", "c"), ("c", "a")],
+    );
+    let cut = Cut::at_depth(&g, 0);
+    let ops = vec![SimOp::CutEdge {
+        from: "c".into(),
+        to: "a".into(),
+    }];
+    let brief = build_refactoring_brief(
+        &g,
+        &cut,
+        &ops,
+        &[],
+        &[],
+        BriefMeta {
+            view_depth: 0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let regressed = build(
+        &[
+            ("a", NodeKind::File, None),
+            ("b", NodeKind::File, None),
+            ("c", NodeKind::File, None),
+            ("d", NodeKind::File, None),
+        ],
+        &[("a", "b"), ("b", "a"), ("b", "d"), ("d", "a")],
+    );
+    let res = verify_refactoring_brief(&brief, &regressed, &Cut::at_depth(&regressed, 0), &[], &[])
+        .unwrap();
+    assert_eq!(res.status, BriefCheckStatus::Fail, "{res:?}");
+    assert!(
+        res.checks
+            .iter()
+            .any(|c| c.check == "no_new_cycles" && c.status == BriefCheckStatus::Fail),
+        "{res:?}"
+    );
+}

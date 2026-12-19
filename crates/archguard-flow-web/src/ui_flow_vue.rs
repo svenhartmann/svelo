@@ -517,7 +517,7 @@ fn tag(text: &str, start: usize) -> Tag {
             .find(|c: char| !(is_ident_char(c) || "-:@.#".contains(c)))
             .unwrap_or(text.len() - i);
         if len == 0 {
-            i += 1;
+            i += text[i..].chars().next().map_or(1, char::len_utf8);
             continue;
         }
         let name = text[i..i + len].to_string();
@@ -3360,5 +3360,33 @@ export default router",
             ("pages/login.vue", PAGE),
         ]);
         assert_eq!(state(&flow, "/login"), AccessState::Open);
+    }
+
+    #[test]
+    fn tag_and_template_handle_multibyte_utf8() {
+        let parsed = tag(" — to=\"/a\" />", 0);
+        assert!(parsed.self_closing);
+        assert_eq!(parsed.attrs.len(), 1);
+        assert_eq!(parsed.attrs[0].name, "to");
+
+        let flow = extract(
+            project(&[
+                ("package.json", ROUTER_PKG),
+                (
+                    "src/router.ts",
+                    "import { createRouter, createWebHistory } from 'vue-router';\nimport A from './A.vue';\nexport default createRouter({ history: createWebHistory(), routes: [{ path: '/a', component: A }] });\n",
+                ),
+                (
+                    "src/A.vue",
+                    "<template><router-link — to=\"/a\" /></template>\n",
+                ),
+            ])
+            .path(),
+        );
+        assert!(
+            flow.screens
+                .iter()
+                .any(|s| s.route.as_deref() == Some("/a"))
+        );
     }
 }
