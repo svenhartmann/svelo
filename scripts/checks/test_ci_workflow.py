@@ -15,7 +15,7 @@ def step(name):
 class CiWorkflow(unittest.TestCase):
     def test_live_jobs_use_ui_live_without_job_limit(self):
         self.assertNotIn("-j 2", CI)
-        self.assertIn("--features archguard-desktop/ui-live", step("Test slim"))
+        self.assertIn("--features svelo-desktop/ui-live", step("Test slim"))
         self.assertIn("--all-features", step("Clippy"))
         self.assertIn("--all-features", step("Test DB feature"))
 
@@ -23,8 +23,8 @@ class CiWorkflow(unittest.TestCase):
         job = CI.split("\n  native-ui:\n", 1)
         self.assertEqual(len(job), 2, "job native-ui missing")
         body = job[1].split("\n  java21-complexity:", 1)[0]
-        self.assertIn("cargo build -p archguard-desktop --locked", body)
-        self.assertIn("cargo clippy -p archguard-desktop-ui -p archguard-desktop --all-targets --locked", body)
+        self.assertIn("cargo build -p svelo-desktop --locked", body)
+        self.assertIn("cargo clippy -p svelo-desktop-ui -p svelo-desktop --all-targets --locked", body)
         self.assertIn("CARGO_BUILD_JOBS: '1'", step("Clippy compiled UI"))
         self.assertNotIn("ui-live", body)
         self.assertIn("swapon", body)
@@ -35,9 +35,9 @@ class CiWorkflow(unittest.TestCase):
 
     def test_dogfood_step_enables_project_compiler(self):
         dogfood = step("Source analysis (dogfooding with R30 review gates)")
-        self.assertIn("ARCHGUARD_TRUST_PROJECT_COMPILER: '1'", dogfood)
-        self.assertIn("./target/debug/archguard check . --format text", dogfood)
-        self.assertIn("./target/debug/archguard review . --format text", dogfood)
+        self.assertIn("SVELO_TRUST_PROJECT_COMPILER: '1'", dogfood)
+        self.assertIn("./target/debug/svelo check . --format text", dogfood)
+        self.assertIn("./target/debug/svelo review . --format text", dogfood)
 
 
 if __name__ == "__main__":

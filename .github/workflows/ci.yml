@@ -73,11 +73,11 @@ jobs:
           GOFLAGS: ''
         run: |
           go version
-          echo "ARCHGUARD_GO=$(command -v go)" >> "$GITHUB_ENV"
-          go test crates/archguard-semantic/src/ArchguardCallScanner.go crates/archguard-semantic/src/ArchguardCallScanner_test.go
-          go vet crates/archguard-semantic/src/ArchguardCallScanner.go
+          echo "SVELO_GO=$(command -v go)" >> "$GITHUB_ENV"
+          go test crates/svelo-semantic/src/SveloCallScanner.go crates/svelo-semantic/src/SveloCallScanner_test.go
+          go vet crates/svelo-semantic/src/SveloCallScanner.go
 
-      # archguard-desktop links Slint, whose font lookup builds against the
+      # svelo-desktop links Slint, whose font lookup builds against the
       # system fontconfig via pkg-config (yeslogic-fontconfig-sys).
       - name: Install fontconfig headers for the desktop crate
         run: |
@@ -93,7 +93,7 @@ jobs:
           node --version
           node -e 'if (Number(process.versions.node.split(".")[0]) < 20) throw new Error("TypeScript compiler and shop example tests require Node 20+")'
 
-      # --all-features includes archguard-desktop/ui-live: the UI crate loads its .slint files at
+      # --all-features includes svelo-desktop/ui-live: the UI crate loads its .slint files at
       # runtime instead of compiling a ~60 MB generated app.rs; native-ui covers the compiled form.
       - name: Clippy
         if: matrix.part == 'lint'
@@ -101,7 +101,7 @@ jobs:
 
       - name: Test slim
         if: matrix.part == 'test-slim'
-        run: cargo test --workspace --features archguard-desktop/ui-live --locked
+        run: cargo test --workspace --features svelo-desktop/ui-live --locked
 
       - name: Test DB feature
         if: matrix.part == 'test-db'
@@ -167,28 +167,28 @@ jobs:
       - name: TypeScript compiler analysis in isolated tool directory
         if: matrix.part == 'test-db'
         run: |
-          npm install --prefix "$RUNNER_TEMP/archguard-typescript" --no-save --ignore-scripts --package-lock=false typescript@5.8.2
-          python3 scripts/integration/test_typescript_calls.py --compiler "$RUNNER_TEMP/archguard-typescript/node_modules/typescript/lib/typescript.js"
+          npm install --prefix "$RUNNER_TEMP/svelo-typescript" --no-save --ignore-scripts --package-lock=false typescript@5.8.2
+          python3 scripts/integration/test_typescript_calls.py --compiler "$RUNNER_TEMP/svelo-typescript/node_modules/typescript/lib/typescript.js"
 
       - name: CLI and MCP transport smoke test with DB
         if: matrix.part == 'test-db'
         run: |
-          cargo build -p archguard-cli --all-features --locked
-          python3 scripts/integration/smoke_cli.py target/debug/archguard --db
-          python3 scripts/integration/test_change_context.py target/debug/archguard --java
-          python3 scripts/integration/test_architecture_findings.py target/debug/archguard
-          python3 scripts/integration/test_development_mcp.py target/debug/archguard
-          python3 scripts/integration/test_semantic_graph.py target/debug/archguard
-          python3 scripts/integration/test_java_calls_live.py target/debug/archguard
-          python3 scripts/integration/test_csharp_calls_live.py target/debug/archguard
-          python3 scripts/integration/test_typescript_calls_live.py target/debug/archguard --compiler "$RUNNER_TEMP/archguard-typescript/node_modules/typescript/lib/typescript.js"
-          python3 scripts/integration/test_patterns_live.py target/debug/archguard --out "$RUNNER_TEMP/archguard-patterns-example"
-          python3 scripts/integration/test_engineering_quality_live.py target/debug/archguard --out "$RUNNER_TEMP/archguard-quality-example"
-          python3 scripts/integration/test_workspace_live.py target/debug/archguard --out "$RUNNER_TEMP/archguard-workspace-example"
+          cargo build -p svelo-cli --all-features --locked
+          python3 scripts/integration/smoke_cli.py target/debug/svelo --db
+          python3 scripts/integration/test_change_context.py target/debug/svelo --java
+          python3 scripts/integration/test_architecture_findings.py target/debug/svelo
+          python3 scripts/integration/test_development_mcp.py target/debug/svelo
+          python3 scripts/integration/test_semantic_graph.py target/debug/svelo
+          python3 scripts/integration/test_java_calls_live.py target/debug/svelo
+          python3 scripts/integration/test_csharp_calls_live.py target/debug/svelo
+          python3 scripts/integration/test_typescript_calls_live.py target/debug/svelo --compiler "$RUNNER_TEMP/svelo-typescript/node_modules/typescript/lib/typescript.js"
+          python3 scripts/integration/test_patterns_live.py target/debug/svelo --out "$RUNNER_TEMP/svelo-patterns-example"
+          python3 scripts/integration/test_engineering_quality_live.py target/debug/svelo --out "$RUNNER_TEMP/svelo-quality-example"
+          python3 scripts/integration/test_workspace_live.py target/debug/svelo --out "$RUNNER_TEMP/svelo-workspace-example"
 
       - name: Source analysis (dogfooding with R30 review gates)
         if: matrix.part == 'test-db'
-        # The repo's own .archguard/archguard.toml scopes the gate to crates/ and
+        # The repo's own .svelo/svelo.toml scopes the gate to crates/ and
         # declares the [review] ceilings (dated baseline, R45). check exits
         # non-zero on any gate breach; review proves the full review
         # pipeline runs on the product. Fixtures keep their intentional
@@ -197,10 +197,10 @@ jobs:
         # compiler-resolved Rust file cycles block CI instead of silently
         # falling back to syntax-only analysis.
         env:
-          ARCHGUARD_TRUST_PROJECT_COMPILER: '1'
+          SVELO_TRUST_PROJECT_COMPILER: '1'
         run: |
-          ./target/debug/archguard check . --format text
-          ./target/debug/archguard review . --format text
+          ./target/debug/svelo check . --format text
+          ./target/debug/svelo review . --format text
 
   native-ui:
     # The compiled Slint UI (one ~60 MB generated app.rs, ~9-10 GB rustc peak, runner has 16 GB):
@@ -239,14 +239,14 @@ jobs:
           sudo apt-get install --yes --no-install-recommends libfontconfig1-dev
 
       - name: Build compiled UI
-        run: cargo build -p archguard-desktop --locked
+        run: cargo build -p svelo-desktop --locked
 
       - name: Clippy compiled UI
         # Serialize clippy-driver across targets so two ~10 GB compiles of the
         # generated app.rs never run concurrently and starve the 16 GB runner.
         env:
           CARGO_BUILD_JOBS: '1'
-        run: cargo clippy -p archguard-desktop-ui -p archguard-desktop --all-targets --locked -- -D warnings
+        run: cargo clippy -p svelo-desktop-ui -p svelo-desktop --all-targets --locked -- -D warnings
 
   java21-complexity:
     name: Java 21 pattern-switch metrics

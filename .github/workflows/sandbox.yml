@@ -5,19 +5,19 @@ name: Compiler sandbox
 on:
   push:
     paths:
-      - crates/archguard-semantic/src/compiler_sandbox*.rs
-      - crates/archguard-semantic/src/confine.rs
-      - crates/archguard-semantic/Cargo.toml
-      - crates/archguard-engine/src/bin/archguard-confine.rs
-      - crates/archguard-engine/Cargo.toml
+      - crates/svelo-semantic/src/compiler_sandbox*.rs
+      - crates/svelo-semantic/src/confine.rs
+      - crates/svelo-semantic/Cargo.toml
+      - crates/svelo-engine/src/bin/svelo-confine.rs
+      - crates/svelo-engine/Cargo.toml
       - .github/workflows/sandbox.yml
   pull_request:
     paths:
-      - crates/archguard-semantic/src/compiler_sandbox*.rs
-      - crates/archguard-semantic/src/confine.rs
-      - crates/archguard-semantic/Cargo.toml
-      - crates/archguard-engine/src/bin/archguard-confine.rs
-      - crates/archguard-engine/Cargo.toml
+      - crates/svelo-semantic/src/compiler_sandbox*.rs
+      - crates/svelo-semantic/src/confine.rs
+      - crates/svelo-semantic/Cargo.toml
+      - crates/svelo-engine/src/bin/svelo-confine.rs
+      - crates/svelo-engine/Cargo.toml
       - .github/workflows/sandbox.yml
   workflow_dispatch:
 
@@ -54,10 +54,10 @@ jobs:
 
       - name: Build the Windows AppContainer starter
         if: runner.os == 'Windows'
-        run: cargo build -p archguard-engine --bin archguard-confine
+        run: cargo build -p svelo-engine --bin svelo-confine
 
       - name: Sandbox tests
-        run: cargo test -p archguard-semantic --lib compiler_sandbox -- --nocapture
+        run: cargo test -p svelo-semantic --lib compiler_sandbox -- --nocapture
 
       - name: Clippy for the sandbox code
-        run: cargo clippy -p archguard-semantic -p archguard-engine --all-targets
+        run: cargo clippy -p svelo-semantic -p svelo-engine --all-targets

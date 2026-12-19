@@ -1,0 +1,18 @@
+[package]
+name = "svelo-flow-common"
+description = "L2: shared substrate of the UI-flow and domain readers (ADR 0021, 0022): extract context, file discovery, text lexers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ignore.workspace = true
+tempfile.workspace = true
+toml.workspace = true
+svelo-core = { path = "../svelo-core" }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[dev-dependencies]
+svelo-test-support = { path = "../svelo-test-support" }

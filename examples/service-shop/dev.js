@@ -8,7 +8,7 @@ const root=fileURLToPath(new URL('.',import.meta.url));
 
 export async function startShop(topology,{port=8890}={}){
   // Recorded traces always mark the topology partial; only Compose gaps block the demo.
-  if(!topology.complete&&topology.diagnostics.some(d=>d.file!=='.archguard/otel-traces.json'))throw new Error('The demo requires complete Compose endpoint analysis.');
+  if(!topology.complete&&topology.diagnostics.some(d=>d.file!=='.svelo/otel-traces.json'))throw new Error('The demo requires complete Compose endpoint analysis.');
   const services=topology.services.filter(service=>service.build_context);
   const servers=[],urls=new Map(),handlers=new Map();
   const close=async()=>{
@@ -48,7 +48,7 @@ export async function startShop(topology,{port=8890}={}){
 }
 
 export function loadTopology(){
-  const binary=process.env.ARCHGUARD_BIN||path.resolve(root,'../../target/debug/archguard');
+  const binary=process.env.SVELO_BIN||path.resolve(root,'../../target/debug/svelo');
   return JSON.parse(execFileSync(binary,['services',root,'--format','json'],{encoding:'utf8'}));
 }
 

@@ -32,7 +32,7 @@ def main():
     cases = json.loads(Path(__file__).with_name('context_benchmark_cases.json').read_text(encoding='utf-8'))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path,
-                        default=repository / '.archguard/reports/context-token-benchmark/baseline')
+                        default=repository / '.svelo/reports/context-token-benchmark/baseline')
     parser.add_argument('--case', choices=[case['id'] for case in cases], action='append')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)

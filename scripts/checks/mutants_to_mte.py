@@ -2,7 +2,7 @@
 """Wandelt cargo-mutants outcomes.json in mutation-testing-elements (v2) um.
 
 Nutzung: python3 scripts/checks/mutants_to_mte.py <outcomes.json> <project-root> <out.json>
-Der Importer (archguard mutations --report) verlangt inline source und
+Der Importer (svelo mutations --report) verlangt inline source und
 eins-basierte UTF-16-Spalten mit exklusivem Ende.
 shortcut: killed_by bleibt leer (outcomes.json nennt keine Testnamen pro Mutant);
 Testnamen erst mitgeben, wenn cargo-mutants sie maschinenlesbar liefert.

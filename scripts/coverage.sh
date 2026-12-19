@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Erzeugt LCOV-Arbeitsbereichsabdeckung und importiert sie nach .archguard/coverage.json.
+# Erzeugt LCOV-Arbeitsbereichsabdeckung und importiert sie nach .svelo/coverage.json.
 # shortcut: nur Default-Features; --all-features nachziehen, wenn Feature-Gaps auffallen.
 set -eu
 cd "$(dirname "$0")/.."
@@ -12,5 +12,5 @@ fi
 # des Imports und zählt keine Testzeilen in die Produktabdeckung.
 cargo llvm-cov --workspace --lcov --output-path target/coverage.lcov \
   --ignore-filename-regex '(^|/)(tests|examples|benches)/'
-[ -x target/debug/archguard ] || cargo build -p archguard-cli
-./target/debug/archguard coverage . --report target/coverage.lcov
+[ -x target/debug/svelo ] || cargo build -p svelo-cli
+./target/debug/svelo coverage . --report target/coverage.lcov

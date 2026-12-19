@@ -19,8 +19,8 @@ usage() { die "usage: gate.sh crate <base> [crate...] | gate.sh rdeps-lib <base>
 
 mode=${1:-}
 [ -f Cargo.lock ] || die "run in the worktree root (no Cargo.lock here)"
-lock=${GATE_LOCK:-/tmp/archguard-gate}
-logs=${GATE_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/archguard-gate.XXXXXX")}
+lock=${GATE_LOCK:-/tmp/svelo-gate}
+logs=${GATE_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/svelo-gate.XXXXXX")}
 mkdir -p "$logs"
 
 pkgs=
@@ -36,14 +36,14 @@ crate|rdeps-lib)
             die "cargo tree failed for $crate"
         pkgs="$pkgs $(printf '%s\n' "$tree" | awk '{print $1}')"
     done
-    # archguard-desktop contract tests (help_ui.rs, quality_ui/empty.rs) read
-    # archguard-cli/src/args.rs and archguard-mcp/src directly without a Cargo edge.
-    if printf '%s\n' "$touched" | grep -qxE 'archguard-cli|archguard-mcp'; then
-        pkgs="$pkgs archguard-desktop"
+    # svelo-desktop contract tests (help_ui.rs, quality_ui/empty.rs) read
+    # svelo-cli/src/args.rs and svelo-mcp/src directly without a Cargo edge.
+    if printf '%s\n' "$touched" | grep -qxE 'svelo-cli|svelo-mcp'; then
+        pkgs="$pkgs svelo-desktop"
     fi
-    # Repo policy changes in .archguard/archguard.toml exercise archguard-cli.
-    if printf '%s\n' "$files" | grep -qx '.archguard/archguard.toml'; then
-        pkgs="$pkgs archguard-cli"
+    # Repo policy changes in .svelo/svelo.toml exercise svelo-cli.
+    if printf '%s\n' "$files" | grep -qx '.svelo/svelo.toml'; then
+        pkgs="$pkgs svelo-cli"
     fi
     pkgs=$(printf '%s\n' $pkgs | sort -u)
     # Without a crate, clippy and test are skipped only for paths no crate reads.
@@ -85,18 +85,18 @@ run() {
 
 run_dogfood() {
     local target_dir=${CARGO_TARGET_DIR:-./target}
-    cargo build -p archguard-cli --all-features --locked || return $?
-    ARCHGUARD_TRUST_PROJECT_COMPILER=1 "${target_dir%/}/debug/archguard" check . --format text
+    cargo build -p svelo-cli --all-features --locked || return $?
+    SVELO_TRUST_PROJECT_COMPILER=1 "${target_dir%/}/debug/svelo" check . --format text
 }
 
 run_mcp_smoke() {
     local target_dir=${CARGO_TARGET_DIR:-./target}
-    local bin="${target_dir%/}/debug/archguard"
+    local bin="${target_dir%/}/debug/svelo"
     if [ "${1:-}" = "--db" ]; then
-        cargo build -p archguard-cli --all-features --locked || return $?
+        cargo build -p svelo-cli --all-features --locked || return $?
         python3 scripts/integration/smoke_cli.py "$bin" --db || return $?
     else
-        cargo build -p archguard-cli --locked || return $?
+        cargo build -p svelo-cli --locked || return $?
         python3 scripts/integration/smoke_cli.py "$bin" || return $?
     fi
     python3 scripts/integration/test_change_context.py "$bin" || return $?
@@ -140,7 +140,7 @@ if [ "$mode" = full ]; then
     run mcp-smoke run_mcp_smoke --db
 elif [ "$mode" = crate ]; then
     need_mcp_smoke=0
-    if printf '%s\n' "$pkgs" | grep -qxE 'archguard-cli|archguard-mcp'; then
+    if printf '%s\n' "$pkgs" | grep -qxE 'svelo-cli|svelo-mcp'; then
         need_mcp_smoke=1
     elif printf '%s\n' "$files" | grep -qE '^scripts/integration/'; then
         need_mcp_smoke=1

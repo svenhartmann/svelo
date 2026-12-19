@@ -13,7 +13,7 @@ excluded. Analysis neither builds Kafka nor executes its code.
 
 ## Recorded measurements
 
-Analysis on 2026-11-10 with ArchGuard 0.3.1 and the commit above:
+Analysis on 2026-11-10 with Svelo 0.3.1 and the commit above:
 
 | Measurement | Result |
 | --- | ---: |
@@ -44,23 +44,23 @@ The checkout is shallow, limiting Git history metrics.
 
 ## Reproduce
 
-From the ArchGuard repository:
+From the Svelo repository:
 
 ```bash
 git clone --depth 1 --single-branch --branch 4.1.0 \
   https://github.com/apache/kafka.git examples/checkouts/kafka
-mkdir -p examples/checkouts/kafka/.archguard .archguard/reports/kafka-world
-cp -n examples/kafka.toml examples/checkouts/kafka/.archguard/archguard.toml
+mkdir -p examples/checkouts/kafka/.svelo .svelo/reports/kafka-world
+cp -n examples/kafka.toml examples/checkouts/kafka/.svelo/svelo.toml
 
-target/release/archguard scan examples/checkouts/kafka --level file --format json \
-  --out .archguard/reports/kafka-world/graph.json \
-  > .archguard/reports/kafka-world/scan.json
+target/release/svelo scan examples/checkouts/kafka --level file --format json \
+  --out .svelo/reports/kafka-world/graph.json \
+  > .svelo/reports/kafka-world/scan.json
 python3 scripts/integration/test_kafka_example.py
 
-python3 scripts/integration/test_kafka_mcp.py target/release/archguard
+python3 scripts/integration/test_kafka_mcp.py target/release/svelo
 ```
 
-Open the checkout in the desktop app (`archguard-desktop examples/checkouts/kafka`);
+Open the checkout in the desktop app (`svelo-desktop examples/checkouts/kafka`);
 its World view starts at the overview, including the second root package.
 Class measurements require JDK 17+. The additional JSON output check,
 `python3 scripts/integration/test_java_json_memory.py`, streams over 100 MB of output with a

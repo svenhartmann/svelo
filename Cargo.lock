@@ -289,379 +289,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "archguard-analysis"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-test-support",
- "globset",
- "petgraph",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tracing",
-]
-
-[[package]]
-name = "archguard-cli"
-version = "0.5.0"
-dependencies = [
- "archguard-engine",
- "archguard-mcp",
- "archguard-update",
- "assert_cmd",
- "clap",
- "flate2",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tempfile",
-]
-
-[[package]]
-name = "archguard-core"
-version = "0.5.0"
-dependencies = [
- "archguard-test-support",
- "globset",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "archguard-desktop"
-version = "0.5.0"
-dependencies = [
- "arboard",
- "archguard-desktop-ui",
- "archguard-engine",
- "archguard-test-support",
- "archguard-update",
- "flate2",
- "i-slint-backend-testing",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "parley",
- "png",
- "rfd",
- "roxmltree",
- "serde",
- "serde_json",
- "slint",
- "tar",
- "tempfile",
- "toml",
- "toml_edit",
- "unicode-segmentation",
- "windows-sys 0.61.2",
- "zip",
-]
-
-[[package]]
-name = "archguard-desktop-ui"
-version = "0.5.0"
-dependencies = [
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "archguard-engine"
-version = "0.5.0"
-dependencies = [
- "archguard-analysis",
- "archguard-core",
- "archguard-extract",
- "archguard-flow-backend",
- "archguard-flow-clike",
- "archguard-flow-common",
- "archguard-flow-dotnet",
- "archguard-flow-jvm",
- "archguard-flow-node",
- "archguard-flow-python",
- "archguard-flow-rust",
- "archguard-flow-server",
- "archguard-flow-web",
- "archguard-report",
- "archguard-search",
- "archguard-semantic",
- "archguard-services",
- "archguard-store",
- "archguard-test-support",
- "globset",
- "hcl-edit",
- "ignore",
- "roxmltree",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2 0.10.9",
- "tempfile",
- "toml",
- "tracing",
- "tracing-subscriber",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "archguard-extract"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "ignore",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "archguard-flow-backend"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-flow-clike",
- "archguard-flow-common",
- "roxmltree",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "archguard-flow-clike"
-version = "0.5.0"
-dependencies = [
- "archguard-flow-common",
-]
-
-[[package]]
-name = "archguard-flow-common"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-test-support",
- "ignore",
- "rustix 1.1.6",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "archguard-flow-dotnet"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-flow-clike",
- "archguard-flow-common",
- "tempfile",
-]
-
-[[package]]
-name = "archguard-flow-jvm"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-flow-clike",
- "archguard-flow-common",
- "archguard-test-support",
- "serde",
- "serde_yaml_ng",
- "tempfile",
-]
-
-[[package]]
-name = "archguard-flow-node"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-flow-common",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "archguard-flow-python"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-flow-common",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "archguard-flow-rust"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-flow-common",
- "serde_json",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "archguard-flow-server"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-extract",
- "archguard-flow-common",
- "archguard-test-support",
- "serde_yaml_ng",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "archguard-flow-web"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-flow-common",
- "serde_json",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "archguard-mcp"
-version = "0.5.0"
-dependencies = [
- "anyhow",
- "archguard-engine",
- "rmcp",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "archguard-report"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-test-support",
- "pulldown-cmark",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tracing",
- "zip",
-]
-
-[[package]]
-name = "archguard-search"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-flow-common",
- "archguard-terraform",
- "archguard-test-support",
- "hcl-edit",
- "serde_json",
- "serde_yaml_ng",
- "tempfile",
-]
-
-[[package]]
-name = "archguard-semantic"
-version = "0.5.0"
-dependencies = [
- "archguard-analysis",
- "archguard-core",
- "archguard-extract",
- "archguard-flow-common",
- "archguard-terraform",
- "archguard-test-support",
- "hcl-edit",
- "ignore",
- "landlock",
- "proc-macro2",
- "protobuf",
- "quote",
- "scip",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "syn 2.0.119",
- "tempfile",
- "toml",
- "tracing",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "archguard-services"
-version = "0.5.0"
-dependencies = [
- "archguard-analysis",
- "archguard-core",
- "archguard-flow-common",
- "archguard-search",
- "archguard-terraform",
- "archguard-test-support",
- "hcl-edit",
- "ignore",
- "roxmltree",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2 0.10.9",
- "sqlparser",
- "tempfile",
- "toml",
- "tracing",
-]
-
-[[package]]
-name = "archguard-store"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "lbug",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "archguard-terraform"
-version = "0.5.0"
-dependencies = [
- "archguard-core",
- "archguard-flow-common",
- "hcl-edit",
- "tempfile",
-]
-
-[[package]]
-name = "archguard-test-support"
-version = "0.5.0"
-dependencies = [
- "rustix 1.1.6",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "archguard-update"
-version = "0.5.0"
-dependencies = [
- "flate2",
- "self-replace",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tempfile",
- "ureq",
- "zip",
-]
-
-[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5649,6 +5276,379 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "svelo-analysis"
+version = "0.5.0"
+dependencies = [
+ "globset",
+ "petgraph",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "svelo-core",
+ "svelo-test-support",
+ "tracing",
+]
+
+[[package]]
+name = "svelo-cli"
+version = "0.5.0"
+dependencies = [
+ "assert_cmd",
+ "clap",
+ "flate2",
+ "serde_json",
+ "sha2 0.10.9",
+ "svelo-engine",
+ "svelo-mcp",
+ "svelo-update",
+ "tar",
+ "tempfile",
+]
+
+[[package]]
+name = "svelo-core"
+version = "0.5.0"
+dependencies = [
+ "globset",
+ "serde",
+ "serde_json",
+ "svelo-test-support",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "svelo-desktop"
+version = "0.5.0"
+dependencies = [
+ "arboard",
+ "flate2",
+ "i-slint-backend-testing",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "parley",
+ "png",
+ "rfd",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "slint",
+ "svelo-desktop-ui",
+ "svelo-engine",
+ "svelo-test-support",
+ "svelo-update",
+ "tar",
+ "tempfile",
+ "toml",
+ "toml_edit",
+ "unicode-segmentation",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
+name = "svelo-desktop-ui"
+version = "0.5.0"
+dependencies = [
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "svelo-engine"
+version = "0.5.0"
+dependencies = [
+ "globset",
+ "hcl-edit",
+ "ignore",
+ "roxmltree",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.10.9",
+ "svelo-analysis",
+ "svelo-core",
+ "svelo-extract",
+ "svelo-flow-backend",
+ "svelo-flow-clike",
+ "svelo-flow-common",
+ "svelo-flow-dotnet",
+ "svelo-flow-jvm",
+ "svelo-flow-node",
+ "svelo-flow-python",
+ "svelo-flow-rust",
+ "svelo-flow-server",
+ "svelo-flow-web",
+ "svelo-report",
+ "svelo-search",
+ "svelo-semantic",
+ "svelo-services",
+ "svelo-store",
+ "svelo-test-support",
+ "tempfile",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "svelo-extract"
+version = "0.5.0"
+dependencies = [
+ "ignore",
+ "serde_json",
+ "svelo-core",
+ "tempfile",
+]
+
+[[package]]
+name = "svelo-flow-backend"
+version = "0.5.0"
+dependencies = [
+ "roxmltree",
+ "svelo-core",
+ "svelo-flow-clike",
+ "svelo-flow-common",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "svelo-flow-clike"
+version = "0.5.0"
+dependencies = [
+ "svelo-flow-common",
+]
+
+[[package]]
+name = "svelo-flow-common"
+version = "0.5.0"
+dependencies = [
+ "ignore",
+ "rustix 1.1.6",
+ "svelo-core",
+ "svelo-test-support",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "svelo-flow-dotnet"
+version = "0.5.0"
+dependencies = [
+ "svelo-core",
+ "svelo-flow-clike",
+ "svelo-flow-common",
+ "tempfile",
+]
+
+[[package]]
+name = "svelo-flow-jvm"
+version = "0.5.0"
+dependencies = [
+ "serde",
+ "serde_yaml_ng",
+ "svelo-core",
+ "svelo-flow-clike",
+ "svelo-flow-common",
+ "svelo-test-support",
+ "tempfile",
+]
+
+[[package]]
+name = "svelo-flow-node"
+version = "0.5.0"
+dependencies = [
+ "svelo-core",
+ "svelo-flow-common",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "svelo-flow-python"
+version = "0.5.0"
+dependencies = [
+ "svelo-core",
+ "svelo-flow-common",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "svelo-flow-rust"
+version = "0.5.0"
+dependencies = [
+ "serde_json",
+ "svelo-core",
+ "svelo-flow-common",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "svelo-flow-server"
+version = "0.5.0"
+dependencies = [
+ "serde_yaml_ng",
+ "svelo-core",
+ "svelo-extract",
+ "svelo-flow-common",
+ "svelo-test-support",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "svelo-flow-web"
+version = "0.5.0"
+dependencies = [
+ "serde_json",
+ "svelo-core",
+ "svelo-flow-common",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "svelo-mcp"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "svelo-engine",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "svelo-report"
+version = "0.5.0"
+dependencies = [
+ "pulldown-cmark",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "svelo-core",
+ "svelo-test-support",
+ "tracing",
+ "zip",
+]
+
+[[package]]
+name = "svelo-search"
+version = "0.5.0"
+dependencies = [
+ "hcl-edit",
+ "serde_json",
+ "serde_yaml_ng",
+ "svelo-core",
+ "svelo-flow-common",
+ "svelo-terraform",
+ "svelo-test-support",
+ "tempfile",
+]
+
+[[package]]
+name = "svelo-semantic"
+version = "0.5.0"
+dependencies = [
+ "hcl-edit",
+ "ignore",
+ "landlock",
+ "proc-macro2",
+ "protobuf",
+ "quote",
+ "scip",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "svelo-analysis",
+ "svelo-core",
+ "svelo-extract",
+ "svelo-flow-common",
+ "svelo-terraform",
+ "svelo-test-support",
+ "syn 2.0.119",
+ "tempfile",
+ "toml",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "svelo-services"
+version = "0.5.0"
+dependencies = [
+ "hcl-edit",
+ "ignore",
+ "roxmltree",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.10.9",
+ "sqlparser",
+ "svelo-analysis",
+ "svelo-core",
+ "svelo-flow-common",
+ "svelo-search",
+ "svelo-terraform",
+ "svelo-test-support",
+ "tempfile",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "svelo-store"
+version = "0.5.0"
+dependencies = [
+ "lbug",
+ "serde",
+ "serde_json",
+ "svelo-core",
+ "tempfile",
+]
+
+[[package]]
+name = "svelo-terraform"
+version = "0.5.0"
+dependencies = [
+ "hcl-edit",
+ "svelo-core",
+ "svelo-flow-common",
+ "tempfile",
+]
+
+[[package]]
+name = "svelo-test-support"
+version = "0.5.0"
+dependencies = [
+ "rustix 1.1.6",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "svelo-update"
+version = "0.5.0"
+dependencies = [
+ "flate2",
+ "self-replace",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "ureq",
+ "zip",
+]
 
 [[package]]
 name = "svgtypes"

@@ -31,7 +31,7 @@ class ReleaseTests(unittest.TestCase):
         archives = release.verify(self.out, extracted, self.revision)
         self.assertEqual(len(archives), 5)
         for target in release.TARGETS:
-            name = 'archguard.exe' if 'windows' in target else 'archguard'
+            name = 'svelo.exe' if 'windows' in target else 'svelo'
             binary = extracted / release.stem(target) / name
             self.assertEqual(binary.read_bytes(), self.binary.read_bytes())
             archive = self.out / release.filename(target)

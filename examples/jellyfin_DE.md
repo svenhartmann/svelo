@@ -17,7 +17,7 @@ liegt ausschließlich im ignorierten Verzeichnis `examples/checkouts/jellyfin`.
 
 ## Starten
 
-Befehle im ArchGuard-Repository ausführen. Den Clone-Befehl einmal für eine
+Befehle im Svelo-Repository ausführen. Den Clone-Befehl einmal für eine
 frische Arbeitskopie ausführen.
 
 ```bash
@@ -25,10 +25,10 @@ git clone --depth 1 --single-branch --branch v10.11.11 \
   https://github.com/jellyfin/jellyfin.git examples/checkouts/jellyfin
 git -C examples/checkouts/jellyfin rev-parse HEAD
 
-mkdir -p examples/checkouts/jellyfin/.archguard
-cp -n examples/jellyfin.toml examples/checkouts/jellyfin/.archguard/archguard.toml
+mkdir -p examples/checkouts/jellyfin/.svelo
+cp -n examples/jellyfin.toml examples/checkouts/jellyfin/.svelo/svelo.toml
 
-archguard-desktop examples/checkouts/jellyfin
+svelo-desktop examples/checkouts/jellyfin
 ```
 
 Die Commit-ID muss dem oben verlinkten Stand entsprechen. Die anderen Beispiele
@@ -36,8 +36,8 @@ können parallel geöffnet sein.
 
 Die [Konfigurationsvorlage](jellyfin.toml) wird beim Setup in den analysierten
 Checkout kopiert; `cp -n` erhält eine dort bereits vorhandene Config. Danach wird
-`.archguard/archguard.toml` automatisch geladen. Graph, effektive Config und
-Berichte liegen ebenfalls im Checkout unter `.archguard`, wie
+`.svelo/svelo.toml` automatisch geladen. Graph, effektive Config und
+Berichte liegen ebenfalls im Checkout unter `.svelo`, wie
 im [Projektstandard](../README_DE.md#konfiguration-und-projektdaten) beschrieben.
 `--config examples/jellyfin.toml` bleibt als explizite Alternative verfügbar.
 
@@ -71,7 +71,7 @@ auf; `VideoResolver.cs:81` ruft zurück zu `ExtraRuleResolver.GetExtraInfo`.
 Die automatisierte Prüfung mit installiertem .NET SDK 8+ lässt sich wiederholen:
 
 ```bash
-cargo build -p archguard-cli --all-features --locked
+cargo build -p svelo-cli --all-features --locked
 python3 scripts/integration/test_jellyfin_example.py
 ```
 
@@ -82,7 +82,7 @@ wurde zusätzlich mit dem vorhandenen DOM-/SVG-Testharness geprüft: Start-KPIs,
 
 ## Einstieg im Graphen
 
-> Aufgezeichnet im Browser-Web-Viewer, der am 2026-11-19 entfernt wurde. Die Desktop-App zeigt dieselben Belege in den Tabs Graph, Matrix und Calls (Bedienelemente können anders heißen); `archguard cycles` und `archguard calls` mit `--format json` geben sie aus.
+> Aufgezeichnet im Browser-Web-Viewer, der am 2026-11-19 entfernt wurde. Die Desktop-App zeigt dieselben Belege in den Tabs Graph, Matrix und Calls (Bedienelemente können anders heißen); `svelo cycles` und `svelo calls` mit `--format json` geben sie aus.
 
 1. **Cycles → scc-3** zeigt `Jellyfin/MediaEncoding` und
    `MediaBrowser/Controller` als kleine Gruppe auf der Starttiefe.
@@ -100,18 +100,18 @@ wurde zusätzlich mit dem vorhandenen DOM-/SVG-Testharness geprüft: Start-KPIs,
    **Review priorities** zeigt begründete Kandidaten für eine genauere Prüfung.
 
 ```bash
-target/debug/archguard scan examples/checkouts/jellyfin \
+target/debug/svelo scan examples/checkouts/jellyfin \
   --level file
-target/debug/archguard cycles examples/checkouts/jellyfin \
+target/debug/svelo cycles examples/checkouts/jellyfin \
   --format json
-target/debug/archguard hotspots examples/checkouts/jellyfin \
+target/debug/svelo hotspots examples/checkouts/jellyfin \
   --top 20 --format json
-target/debug/archguard calls examples/checkouts/jellyfin \
+target/debug/svelo calls examples/checkouts/jellyfin \
   --format json
 ```
 
 Der Scan speichert seinen vollständigen Abhängigkeitsgraph unter
-`examples/checkouts/jellyfin/.archguard/graph.json`.
+`examples/checkouts/jellyfin/.svelo/graph.json`.
 
 ## Grenzen der Aussage
 

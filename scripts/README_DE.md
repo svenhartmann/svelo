@@ -7,15 +7,15 @@ Diese Werkzeuge unterstützen Entwicklung und Release-Prüfungen. Für die norma
 | `integration/` | Integrationsprüfungen für CLI, MCP, Sprachanalyse und Beispiele. |
 | `benchmarks/` | Kontext-Token-Messungen, Baseline-Erfassung, Testfälle und zugehörige Tests. |
 | `checks/` | Prüfungen der Repository-Architektur samt Tests. |
-| `hooks/` | Git-Pre-Commit-Hook, der `archguard check` und eine Kompaktheits-Ratsche für Methoden und Klassen auf den gestagten Dateien ausführt, samt Test. |
+| `hooks/` | Git-Pre-Commit-Hook, der `svelo check` und eine Kompaktheits-Ratsche für Methoden und Klassen auf den gestagten Dateien ausführt, samt Test. |
 | `release/` | Paketierung, Verifikation, Smoke-Tests, Malware-Scans und Berichte samt Tests. |
 
 ## Häufige Befehle
 
 ```sh
 python3 scripts/checks/check_architecture.py
-node scripts/integration/test_service_shop.js target/debug/archguard
-python3 scripts/integration/smoke_cli.py target/debug/archguard --db
+node scripts/integration/test_service_shop.js target/debug/svelo
+python3 scripts/integration/smoke_cli.py target/debug/svelo --db
 ```
 
 Python-Unit-Tests getrennt nach Verzeichnis starten, damit jede Suite ihre benachbarten Hilfsmodule importieren kann:
@@ -31,15 +31,15 @@ Sprach- und Live-Integrationstests benötigen teilweise eine gebaute CLI oder Sp
 
 ## Pre-Commit-Hook
 
-`scripts/hooks/pre-commit` führt das CI-Gate `archguard check` auf den gestagten Dateien aus: Zyklen, Schichtregeln und die `[review]`-Obergrenzen aus [`.archguard/archguard.toml`](../.archguard/archguard.toml). Nicht gestagte Änderungen bleiben unberücksichtigt. Verwendet wird `$ARCHGUARD_BIN`, sonst `target/release`, `target/debug`, zuletzt `archguard` im `PATH`.
+`scripts/hooks/pre-commit` führt das CI-Gate `svelo check` auf den gestagten Dateien aus: Zyklen, Schichtregeln und die `[review]`-Obergrenzen aus [`.svelo/svelo.toml`](../.svelo/svelo.toml). Nicht gestagte Änderungen bleiben unberücksichtigt. Verwendet wird `$SVELO_BIN`, sonst `target/release`, `target/debug`, zuletzt `svelo` im `PATH`.
 
-Jede gestagte Markdown-Datei mit generierten `archguard:arc42`-Blöcken muss noch zum gestagten Code passen: Der Hook ruft `archguard doc --arc42 --check --out <datei>` auf und nennt die veralteten Kapitel. Zum Nacharbeiten `archguard doc --arc42 --out <datei>` ausführen, den Diff prüfen und stagen. Text außerhalb der generierten Blöcke bleibt erhalten. Messdaten unter `.archguard/`, die git nicht verfolgt (Traces, Coverage, …), kommen aus dem Arbeitsverzeichnis, so wie `archguard doc` sie sieht.
+Jede gestagte Markdown-Datei mit generierten `svelo:arc42`-Blöcken muss noch zum gestagten Code passen: Der Hook ruft `svelo doc --arc42 --check --out <datei>` auf und nennt die veralteten Kapitel. Zum Nacharbeiten `svelo doc --arc42 --out <datei>` ausführen, den Diff prüfen und stagen. Text außerhalb der generierten Blöcke bleibt erhalten. Messdaten unter `.svelo/`, die git nicht verfolgt (Traces, Coverage, …), kommen aus dem Arbeitsverzeichnis, so wie `svelo doc` sie sieht.
 
 Danach läuft [`hooks/compact_metrics.py`](hooks/compact_metrics.py) und vergleicht Methoden- und Klassenmetriken von `HEAD` und dem gestagten Stand: Zeilen, zyklomatische und kognitive Komplexität, Verschachtelung, Parameter und Methoden pro Klasse. Neue Methoden und Klassen müssen unter den Grenzwerten oben in diesem Skript bleiben; bestehende Ausreißer dürfen bleiben oder schrumpfen, aber nicht wachsen.
 
 ```sh
 git config core.hooksPath scripts/hooks
-python3 scripts/hooks/test_pre_commit.py target/debug/archguard
+python3 scripts/hooks/test_pre_commit.py target/debug/svelo
 ```
 
 `git commit --no-verify` überspringt den Hook.

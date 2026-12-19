@@ -79,7 +79,7 @@ def render_header(out, page, locale, counterpart):
     in_examples = page.is_relative_to(out / 'examples')
 
     nav_label = 'Hauptnavigation' if de else 'Main navigation'
-    brand_label = 'ArchGuard Startseite' if de else 'ArchGuard home'
+    brand_label = 'Svelo Startseite' if de else 'Svelo home'
     examples_label = 'Beispiele' if de else 'Examples'
     compare_label = 'Vergleich' if de else 'Compare'
     docs_label = 'Doku' if de else 'Docs'
@@ -91,7 +91,7 @@ def render_header(out, page, locale, counterpart):
 
     return (
         f'<header class="header wrap">'
-        f'<a class="brand" href="{home_href}" aria-label="{brand_label}"><span class="mark" aria-hidden="true">A<span>G</span></span> ArchGuard</a>'
+        f'<a class="brand" href="{home_href}" aria-label="{brand_label}"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>'
         f'<nav aria-label="{nav_label}">'
         f'<a href="{home_base}#explore">Tour</a>'
         f'<a href="{home_base}#examples"{examples_cur}>{examples_label}</a>'

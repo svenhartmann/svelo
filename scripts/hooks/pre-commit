@@ -1,49 +1,49 @@
 #!/bin/sh
-# Dogfooding gate: runs `archguard check` on the staged tree, the same check as
+# Dogfooding gate: runs `svelo check` on the staged tree, the same check as
 # the CI step "Source analysis". It fails on cycles, layer violations and the
-# [review] ceilings in .archguard/archguard.toml. Then compact_metrics.py
+# [review] ceilings in .svelo/svelo.toml. Then compact_metrics.py
 # compares method and class metrics of HEAD and the staged tree: new or grown
 # methods and classes must stay under its ceilings. Staged arc42 documents
-# (files with archguard:arc42 blocks) must match the staged graph.
+# (files with svelo:arc42 blocks) must match the staged graph.
 #
 # Install:  git config core.hooksPath scripts/hooks
-# Binary:   $ARCHGUARD_BIN, else target/release, target/debug, then PATH.
+# Binary:   $SVELO_BIN, else target/release, target/debug, then PATH.
 # Skip:     git commit --no-verify
 set -eu
 
 top=$(git rev-parse --show-toplevel)
 
-if [ -n "${ARCHGUARD_BIN:-}" ]; then
-    bin=$ARCHGUARD_BIN
+if [ -n "${SVELO_BIN:-}" ]; then
+    bin=$SVELO_BIN
     if [ ! -x "$bin" ]; then
-        echo "pre-commit: ARCHGUARD_BIN=$bin is not executable" >&2
+        echo "pre-commit: SVELO_BIN=$bin is not executable" >&2
         exit 2
     fi
-elif [ -x "$top/target/release/archguard" ]; then
-    bin=$top/target/release/archguard
-elif [ -x "$top/target/debug/archguard" ]; then
-    bin=$top/target/debug/archguard
-elif command -v archguard >/dev/null 2>&1; then
-    bin=$(command -v archguard)
+elif [ -x "$top/target/release/svelo" ]; then
+    bin=$top/target/release/svelo
+elif [ -x "$top/target/debug/svelo" ]; then
+    bin=$top/target/debug/svelo
+elif command -v svelo >/dev/null 2>&1; then
+    bin=$(command -v svelo)
 else
-    echo "pre-commit: no archguard binary; run cargo build or set ARCHGUARD_BIN" >&2
+    echo "pre-commit: no svelo binary; run cargo build or set SVELO_BIN" >&2
     exit 2
 fi
 
 # Check the index, not the worktree: unstaged edits must not decide the commit.
 # The export keeps the checkout's directory name: arc42 chapter 3 names the
 # system after it.
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/archguard-pre-commit.XXXXXX")
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/svelo-pre-commit.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 staged=$tmp/$(basename "$top")
 mkdir "$staged"
 git checkout-index --all --prefix="$staged/"
 
-# Git exports GIT_DIR and GIT_INDEX_FILE to hooks; archguard must not see them
+# Git exports GIT_DIR and GIT_INDEX_FILE to hooks; svelo must not see them
 # while it analyzes the export.
 if ! env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE \
     "$bin" check "$staged" --format text; then
-    echo "pre-commit: archguard check failed for the staged files ($bin)." >&2
+    echo "pre-commit: svelo check failed for the staged files ($bin)." >&2
     echo "pre-commit: fix the findings above or commit with --no-verify." >&2
     exit 1
 fi
@@ -59,23 +59,23 @@ python3 "$(dirname "$0")/compact_metrics.py" "$bin" "$head_tree" "$staged"
 
 # Every staged arc42 document must still describe the staged code: its
 # generated blocks are regenerated from the graph and compared. The documents
-# also cite measurements git does not track (.archguard/runtime,
-# coverage.json, ...); copy them as `archguard doc` sees them in the worktree.
+# also cite measurements git does not track (.svelo/runtime,
+# coverage.json, ...); copy them as `svelo doc` sees them in the worktree.
 # This runs last so check and compact_metrics see only the index.
 # reports/ and validations/ are outputs, not evidence, and can be gigabytes.
-git -C "$top" ls-files -z --others -- .archguard \
-    ':!.archguard/reports' ':!.archguard/validations' |
+git -C "$top" ls-files -z --others -- .svelo \
+    ':!.svelo/reports' ':!.svelo/validations' |
     tar -C "$top" --null -T - -cf - | tar -xf - -C "$staged"
 # Anchored marker: a note that only mentions one in passing is no document.
 if ! git -c core.quotePath=false grep --cached -l -E \
-    '^<!-- archguard:arc42:[0-9]{2}:start -->' -- '*.md' |
+    '^<!-- svelo:arc42:[0-9]{2}:start -->' -- '*.md' |
     {
         rc=0
         while IFS= read -r doc; do
             if ! env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE \
                 "$bin" doc "$staged" --arc42 --check --out="$doc"; then
                 echo "pre-commit: $doc no longer matches the architecture." >&2
-                echo "pre-commit: run 'archguard doc --arc42 --out=\"$doc\"', review the diff, stage it." >&2
+                echo "pre-commit: run 'svelo doc --arc42 --out=\"$doc\"', review the diff, stage it." >&2
                 rc=1
             fi
         done

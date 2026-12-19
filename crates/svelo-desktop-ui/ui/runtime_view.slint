@@ -1,0 +1,313 @@
+// Runtime tab (ADR 0004): single requests of one application from
+// `.svelo/runtime/`, newest first and live, each with its timeline; and
+// the summary over all requests. Data and callbacks live in RuntimeData, set
+// from src/runtime_ui.rs, which formats every number.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Button, Badge, EmptyState, SectionHeading } from "widgets.slint";
+import { Fmt } from "format.slint";
+import { RuntimeSummary, RtSummary, RtFinding, RtEndpoint, RtStatement, RtSite } from "runtime_summary.slint";
+import { RuntimeTime, FlameGraph, RtBreakdown, RtPart, RtHot, RtFlame, RtSampled, RtSampledRow } from "runtime_time.slint";
+import { RuntimeStatic, RtStatic } from "runtime_static.slint";
+
+export { RtSummary, RtFinding, RtEndpoint, RtStatement, RtSite, RtBreakdown, RtPart, RtHot, RtFlame, RtSampled, RtSampledRow }
+
+export struct RtRequest {
+    // UTC time of day.
+    time: string,
+    service: string,
+    name: string,
+    duration: string,
+    db-calls: int,
+    // Most calls of one statement from one call site in this request.
+    repeated: int,
+    // `repeated` reached the N+1 threshold.
+    flagged: bool,
+    error: bool,
+    pressed: bool,
+}
+
+export struct RtSpanRow {
+    depth: int,
+    label: string,
+    site: string,
+    // `site` is the calling method and line of a method span.
+    called-from: bool,
+    // Duration minus the time of the span's children, when it has any.
+    self-time: string,
+    has-self: bool,
+    // Start and length as shares of the request's duration.
+    x: float,
+    w: float,
+    duration: string,
+    // 0 database call, 1 outgoing call, 2 other.
+    kind: int,
+    error: bool,
+    // Part of a repeated statement at or above the N+1 threshold.
+    repeated: bool,
+    // Profiler samples this span owns itself (0: none recorded).
+    samples: int,
+}
+
+export struct RtDetail {
+    has: bool,
+    title: string,
+    time: string,
+    duration: string,
+    db-calls: int,
+    db-time: string,
+    // Time not covered by the request's direct child spans.
+    own: string,
+    threshold: int,
+    trace: string,
+    truncated: bool,
+    spans: [RtSpanRow],
+    // The flame graph: the same spans by depth, categories as on the Time page.
+    flame: [RtFlame],
+    flame-depth: int,
+}
+
+export struct RuntimeModel {
+    // 0 loading, 1 ready, 2 no runtime input, 3 reading failed (error).
+    state: int,
+    error: string,
+    // 0 requests, 1 summary, 2 time, 3 static indicators.
+    page: int,
+    live: bool,
+    requests-total: int,
+    requests: [RtRequest],
+    detail: RtDetail,
+    summary: RtSummary,
+    breakdown: [RtBreakdown],
+    hot: [RtHot],
+    // The categories `breakdown` and `hot` use, for the Time page's legend.
+    legend: [int],
+    // Profiler samples of the selected request.
+    sampled: RtSampled,
+}
+
+export global RuntimeData {
+    in-out property <RuntimeModel> model;
+    // The static indicators, built from the analysis (not the recordings).
+    in-out property <RtStatic> statics;
+    callback select-page(int);
+    // Show a node's static evidence.
+    callback select-node(string);
+    callback select-request(int);
+    callback toggle-live();
+}
+
+component Small inherits Text {
+    in property <bool> muted;
+    in property <bool> mono;
+    color: muted ? Theme.muted : Theme.text;
+    font-size: Theme.font-small;
+    font-family: mono ? Theme.mono-family : "";
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+component RequestRow inherits Rectangle {
+    in property <RtRequest> r;
+    callback clicked();
+    height: 44px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: r.pressed ? Theme.accent : touch.has-hover ? Theme.border : transparent;
+    background: r.pressed ? Theme.accent.with-alpha(0.08) : touch.has-hover ? Theme.panel-2 : transparent;
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        HorizontalLayout {
+            spacing: 8px;
+            Small { text: r.time; muted: true; mono: true; horizontal-stretch: 0; }
+            Small { text: r.name; mono: true; horizontal-stretch: 1; }
+            Small { text: @tr("{} ms", r.duration); horizontal-stretch: 0; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Small { text: r.service; muted: true; horizontal-stretch: 0; }
+            Small { text: @tr("{0} DB call" | "{0} DB calls" % r.db-calls, Fmt.int(r.db-calls)); muted: true; horizontal-stretch: 1; }
+            if r.flagged: Badge { variant: "danger"; text: @tr("N+1 ({}×)", Fmt.int(r.repeated)); }
+            if r.error: Badge { variant: "danger"; text: @tr("Error"); }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SpanRow inherits Rectangle {
+    in property <RtSpanRow> s;
+    in property <length> label-w;
+    height: s.site != "" ? 38px : 24px;
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            width: root.label-w;
+            padding-left: s.depth * 14px - 14px;
+            alignment: center;
+            Small { text: s.label; mono: s.kind != 2; color: s.error || s.repeated ? Theme.danger : Theme.text; }
+            if s.site != "": Small { text: s.called-from ? @tr("called from {}", s.site) : s.site; muted: true; mono: true; }
+        }
+        track := Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                x: min(root.s.x, 1.0) * track.width;
+                width: max(2px, min(root.s.w, 1.0 - root.s.x) * track.width);
+                height: 10px;
+                y: (track.height - self.height) / 2;
+                border-radius: 2px;
+                background: root.s.error || root.s.repeated ? Theme.danger
+                    : root.s.kind == 0 ? Theme.accent
+                    : root.s.kind == 1 ? Theme.outgoing : Theme.edge;
+            }
+        }
+        VerticalLayout {
+            width: 96px;
+            alignment: center;
+            Small { text: @tr("{} ms", s.duration); horizontal-alignment: right; }
+            if s.has-self: Small { text: @tr("self {} ms", s.self-time); muted: true; horizontal-alignment: right; }
+            if s.samples > 0: Small { text: @tr("{0} sample" | "{0} samples" % s.samples, Fmt.int(s.samples)); muted: true; horizontal-alignment: right; }
+        }
+    }
+}
+
+component Timeline inherits VerticalLayout {
+    in property <RtDetail> d;
+    padding: Theme.page-pad;
+    padding-top: 10px;
+    spacing: 6px;
+    if !d.has: Small { text: @tr("Select a request."); muted: true; }
+    if d.has: Text { text: d.title; color: Theme.text; font-size: Theme.font-body; font-weight: Theme.weight-strong; font-family: Theme.mono-family; overflow: elide; }
+    if d.has: Small {
+        text: @tr("{} UTC · {} ms", d.time, d.duration)
+            + " · " + @tr("{0} DB call" | "{0} DB calls" % d.db-calls, Fmt.int(d.db-calls)) + " " + @tr("({} ms)", d.db-time)
+            + " · " + @tr("own code and waiting {} ms", d.own);
+        muted: true;
+    }
+    if d.has: Small {
+        text: @tr("Blue: database call · violet: outgoing call · grey: other · red: error or a statement repeated {} times or more from one call site (N+1).", Fmt.int(d.threshold));
+        muted: true;
+        wrap: word-wrap;
+        overflow: clip;
+    }
+    if d.has: FlameGraph { spans: d.flame; title: d.title; depth: d.flame-depth; }
+    if d.has: Rectangle { height: 1px; background: Theme.border; }
+    if d.has: ScrollView {
+        vertical-stretch: 1;
+        rows := VerticalLayout {
+            width: parent.visible-width;
+            alignment: start;
+            spacing: 2px;
+            if d.spans.length == 0: Small { text: @tr("No spans below this request were recorded."); muted: true; }
+            for s in d.spans: SpanRow { s: s; label-w: rows.width * 0.42; }
+            if d.truncated: Small { text: @tr("More spans than shown; the CLI JSON has all counts."); muted: true; }
+            Small { text: @tr("Trace {}", d.trace); muted: true; mono: true; }
+        }
+    }
+}
+
+export component RuntimeView inherits Rectangle {
+    property <RuntimeModel> m: RuntimeData.model;
+    background: Theme.bg;
+    min-width: 360px;
+    preferred-width: 1480px;
+    max-width: 100000px;
+    preferred-height: 860px;
+
+    if m.state == 0 || m.state == 3: Text {
+        text: m.state == 3 ? m.error : @tr("Reading the recorded runtime …");
+        color: m.state == 3 ? Theme.danger : Theme.muted;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if m.state == 1 || m.state == 2: VerticalLayout {
+        HorizontalLayout {
+            padding-left: Theme.page-pad;
+            padding-right: Theme.page-pad;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 8px;
+            alignment: start;
+            // Without input the pages have nothing to show.
+            if m.state == 1: HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    text: @tr("Requests ({})", Fmt.int(m.requests-total));
+                    pressed-state: m.page == 0;
+                    clicked => { RuntimeData.select-page(0); }
+                }
+                Button {
+                    text: m.summary.findings.length > 0 ? @tr("Summary ({0} finding)" | "Summary ({0} findings)" % m.summary.findings.length, Fmt.int(m.summary.findings.length)) : @tr("Summary");
+                    pressed-state: m.page == 1;
+                    clicked => { RuntimeData.select-page(1); }
+                }
+                Button {
+                    text: @tr("Time");
+                    pressed-state: m.page == 2;
+                    clicked => { RuntimeData.select-page(2); }
+                }
+            }
+            // Static: also without recordings.
+            Button {
+                text: @tr("Static indicators");
+                pressed-state: m.page == 3;
+                clicked => { RuntimeData.select-page(3); }
+            }
+            Button {
+                text: m.live ? @tr("Live: on") : @tr("Live: off");
+                pressed-state: m.live;
+                clicked => { RuntimeData.toggle-live(); }
+            }
+            // Live re-reads the folder each second, also while it is empty.
+            if m.state == 2 && m.live: Small {
+                text: @tr("Waiting for data in .svelo/runtime/");
+                muted: true;
+            }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        if m.page == 3: RuntimeStatic {
+            vertical-stretch: 1;
+            data: RuntimeData.statics;
+            pick(n) => { RuntimeData.select-node(n); }
+        }
+        if (m.state == 2 && m.page != 3) || (m.state == 1 && m.page == 0 && m.requests.length == 0): EmptyState {
+            vertical-stretch: 1;
+            title: m.state == 2 ? @tr("No recorded runtime") : @tr("No requests recorded yet");
+            reason: m.state == 2
+                ? (m.live
+                    ? @tr("Put OTLP JSON Lines into .svelo/runtime/ (one export per line, see probes/CONVENTIONS.md) or record a run with a probe. With Live on they appear here within about a second.")
+                    : @tr("Put OTLP JSON Lines into .svelo/runtime/ (one export per line, see probes/CONVENTIONS.md) or record a run with a probe, then reopen the project."))
+                : @tr("Send a request to the application; with Live on it appears here within about a second.");
+        }
+        if m.state == 1 && m.page == 1: RuntimeSummary { vertical-stretch: 1; data: m.summary; }
+        if m.state == 1 && m.page == 2: RuntimeTime { vertical-stretch: 1; breakdown: m.breakdown; hot: m.hot; legend: m.legend; sampled: m.sampled; }
+        if m.state == 1 && m.page == 0 && m.requests.length > 0: HorizontalLayout {
+            vertical-stretch: 1;
+            ScrollView {
+                width: min(440px, root.width * 0.4);
+                list := VerticalLayout {
+                    width: parent.visible-width;
+                    padding: 8px;
+                    spacing: 2px;
+                    for r[i] in m.requests: RequestRow {
+                        r: r;
+                        clicked => { RuntimeData.select-request(i); }
+                    }
+                    if m.requests.length < m.requests-total: Small {
+                        text: @tr("The newest {} of {} requests.", Fmt.int(m.requests.length), Fmt.int(m.requests-total));
+                        muted: true;
+                    }
+                }
+            }
+            Rectangle { width: 1px; background: Theme.border; }
+            Timeline { horizontal-stretch: 1; d: m.detail; }
+        }
+    }
+}

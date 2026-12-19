@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Unit tests with fake gh and archguard
+      - name: Unit tests with fake gh and svelo
         run: python3 -m unittest discover -s scripts/action -p 'test_*.py' -v
 
   action:
@@ -48,8 +48,8 @@ jobs:
           # Default depth 1 on purpose: the action must fetch the PR base itself.
           persist-credentials: true
 
-      - name: Run ArchGuard action
-        id: archguard
+      - name: Run Svelo action
+        id: svelo
         uses: ./
         with:
           comment: ${{ matrix.primary && github.event_name == 'pull_request' }}
@@ -57,15 +57,15 @@ jobs:
       - name: Check action outputs
         if: success() || failure()
         env:
-          SARIF: ${{ steps.archguard.outputs.sarif-file }}
-          EXIT_CODE: ${{ steps.archguard.outputs.exit-code }}
+          SARIF: ${{ steps.svelo.outputs.sarif-file }}
+          EXIT_CODE: ${{ steps.svelo.outputs.exit-code }}
         run: |
           echo "exit-code=$EXIT_CODE sarif-file=$SARIF"
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["version"]=="2.1.0", d.get("version")' "$SARIF"
 
       - name: Upload SARIF
-        if: matrix.primary && (success() || failure()) && steps.archguard.outputs.sarif-file != ''
+        if: matrix.primary && (success() || failure()) && steps.svelo.outputs.sarif-file != ''
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          sarif_file: ${{ steps.archguard.outputs.sarif-file }}
-          category: archguard
+          sarif_file: ${{ steps.svelo.outputs.sarif-file }}
+          category: svelo

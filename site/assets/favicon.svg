@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="ArchGuard">
-<style>.a{fill:#2563eb}.g{fill:#172033}@media(prefers-color-scheme:dark){.a{fill:#5b9cf6}.g{fill:#e6edf7}}</style>
-<text x="3" y="35" font-family="Inter,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="34" font-weight="800" letter-spacing="-5.7"><tspan class="a">A</tspan><tspan class="g">G</tspan></text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Svelo">
+<style>.a{fill:#2563eb}.s{fill:#172033}@media(prefers-color-scheme:dark){.a{fill:#5b9cf6}.s{fill:#e6edf7}}</style>
+<path class="a" d="M10 14L24 6L38 14V20L24 12L10 20Z"/>
+<path class="a" d="M38 34L24 42L10 34V28L24 36L38 28Z"/>
+<path class="s" d="M10 14L38 28V34L10 20Z"/>
 </svg>

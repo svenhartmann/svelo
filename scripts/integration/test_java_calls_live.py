@@ -9,12 +9,12 @@ import tempfile
 
 
 def main():
-    binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/archguard").resolve())
-    with tempfile.TemporaryDirectory(prefix="archguard-calls-live-") as temp:
+    binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/svelo").resolve())
+    with tempfile.TemporaryDirectory(prefix="svelo-calls-live-") as temp:
         root = Path(temp)
         (root / "src/p").mkdir(parents=True)
         (root / "src/excluded").mkdir()
-        config = root / "archguard.toml"
+        config = root / "svelo.toml"
         config.write_text("derive_layers = false\n[project]\nsource_roots = ['src']\nlanguages = ['java']\nexclude = ['src/excluded/**']\n")
         pom = root / "pom.xml"
         pom.write_text("<project><properties><maven.compiler.release>8</maven.compiler.release></properties></project>\n")
@@ -58,7 +58,7 @@ def main():
         assert context_updated["calls"]["calls"] == after["calls"]["calls"], "context refresh preserves unchanged call evidence"
         assert {path: path.read_bytes() for path in root.rglob("*.java")} == source_bytes
         assert not list(root.rglob("*.class")), "analysis must not generate project bytecode"
-        assert (root / ".archguard/reports/graph.json").is_file(), "exports stay in the project artifact directory"
+        assert (root / ".svelo/reports/graph.json").is_file(), "exports stay in the project artifact directory"
         print("Java Calls live: source exclusions, content and Maven context invalidation without import changes, graph/calls exports and no generated source artifacts passed")
 
 

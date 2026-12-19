@@ -1,4 +1,4 @@
-"""Runs check.sh and review.sh with a fake archguard binary; no network."""
+"""Runs check.sh and review.sh with a fake svelo binary; no network."""
 import os
 import subprocess
 import tempfile
@@ -11,7 +11,7 @@ CHECK = HERE / 'check.sh'
 REVIEW = HERE / 'review.sh'
 
 # Prints its arguments as the "report" and exits with $FAKE_EXIT.
-FAKE_ARCHGUARD = textwrap.dedent('''\
+FAKE_SVELO = textwrap.dedent('''\
     #!/bin/sh
     echo "$*" >> "$FAKE_LOG"
     case "$*" in
@@ -37,13 +37,13 @@ def git(cwd, *args):
 class FakeBinary(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
-        self.binary = self.root / 'archguard'
-        self.binary.write_text(FAKE_ARCHGUARD)
+        self.binary = self.root / 'svelo'
+        self.binary.write_text(FAKE_SVELO)
         self.binary.chmod(0o755)
         self.output = self.root / 'github_output'
         self.output.write_text('')
         self.log = self.root / 'calls.log'
-        self.env = dict(os.environ, ARCHGUARD_BIN=str(self.binary), FAKE_LOG=str(self.log),
+        self.env = dict(os.environ, SVELO_BIN=str(self.binary), FAKE_LOG=str(self.log),
                         GITHUB_OUTPUT=str(self.output), FAKE_LABEL='pr')
         self.env.pop('GITHUB_STEP_SUMMARY', None)
 
@@ -53,10 +53,10 @@ class FakeBinary(unittest.TestCase):
 
 class CheckScriptTest(FakeBinary):
     def run_check(self, exit_code, fail_on_violation='true'):
-        self.sarif = self.root / 'out' / 'archguard.sarif'
-        env = dict(self.env, FAKE_EXIT=str(exit_code), ARCHGUARD_PATH='.',
-                   ARCHGUARD_SARIF=str(self.sarif),
-                   ARCHGUARD_FAIL_ON_VIOLATION=fail_on_violation)
+        self.sarif = self.root / 'out' / 'svelo.sarif'
+        env = dict(self.env, FAKE_EXIT=str(exit_code), SVELO_PATH='.',
+                   SVELO_SARIF=str(self.sarif),
+                   SVELO_FAIL_ON_VIOLATION=fail_on_violation)
         run = subprocess.run(['sh', str(CHECK), 'run'], env=env, capture_output=True, text=True)
         return run, env
 
@@ -71,21 +71,21 @@ class CheckScriptTest(FakeBinary):
         self.assertEqual(self.outputs()['exit-code'], '0')
         self.assertEqual(self.outputs()['sarif-file'], str(self.sarif))
         self.assertIn('check . --format sarif', self.log.read_text())
-        self.assertEqual(self.gate(dict(env, ARCHGUARD_EXIT_CODE='0')).returncode, 0)
+        self.assertEqual(self.gate(dict(env, SVELO_EXIT_CODE='0')).returncode, 0)
 
     def test_violation_is_recorded_then_fails_the_gate(self):
         run, env = self.run_check(1)
         self.assertEqual(run.returncode, 0, 'run defers exit 1 so the comment can post')
         self.assertEqual(self.outputs()['exit-code'], '1')
         self.assertTrue(self.sarif.exists())
-        gate = self.gate(dict(env, ARCHGUARD_EXIT_CODE='1'))
+        gate = self.gate(dict(env, SVELO_EXIT_CODE='1'))
         self.assertEqual(gate.returncode, 1)
         self.assertIn('::error', gate.stdout)
 
     def test_violation_only_warns_when_fail_on_violation_is_false(self):
         run, env = self.run_check(1, 'false')
         self.assertEqual(run.returncode, 0)
-        gate = self.gate(dict(env, ARCHGUARD_EXIT_CODE='1'))
+        gate = self.gate(dict(env, SVELO_EXIT_CODE='1'))
         self.assertEqual(gate.returncode, 0)
         self.assertIn('::warning', gate.stdout)
 
@@ -100,7 +100,7 @@ class CheckScriptTest(FakeBinary):
 
     def test_gate_never_passes_errors_even_if_run_was_bypassed(self):
         _, env = self.run_check(0, 'false')
-        self.assertEqual(self.gate(dict(env, ARCHGUARD_EXIT_CODE='3')).returncode, 3)
+        self.assertEqual(self.gate(dict(env, SVELO_EXIT_CODE='3')).returncode, 3)
 
     def test_invalid_fail_on_violation_is_a_usage_error(self):
         run, _ = self.run_check(0, 'yes')
@@ -129,8 +129,8 @@ class ReviewScriptTest(FakeBinary):
         self.comment = self.root / 'comment.md'
 
     def run_review(self, exit_code=0, base=None):
-        env = dict(self.env, FAKE_EXIT=str(exit_code), ARCHGUARD_PATH=str(self.clone),
-                   ARCHGUARD_BASE=base or self.base, ARCHGUARD_COMMENT_FILE=str(self.comment))
+        env = dict(self.env, FAKE_EXIT=str(exit_code), SVELO_PATH=str(self.clone),
+                   SVELO_BASE=base or self.base, SVELO_COMMENT_FILE=str(self.comment))
         return subprocess.run(['sh', str(REVIEW)], env=env, capture_output=True, text=True)
 
     def test_fetches_missing_base_and_renders_comment(self):

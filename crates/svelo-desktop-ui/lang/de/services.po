@@ -1,0 +1,506 @@
+msgid "Reading the service topology …"
+msgstr "Diensttopologie wird gelesen …"
+
+msgid " · Analysis incomplete – missing connections do not establish isolation"
+msgstr " · Analyse unvollständig – fehlende Dienstbeziehungen sind kein Beleg für Isolation"
+
+msgid "Analysis incomplete"
+msgstr "Analyse unvollständig"
+
+msgid " Analysis incomplete – missing connections do not establish isolation; see diagnostics."
+msgstr " Analyse unvollständig – fehlende Dienstbeziehungen sind kein Beleg für Isolation; siehe Diagnosehinweise."
+
+msgid "No supported project manifests or Docker Compose files found."
+msgstr "Keine unterstützten Projektmanifeste oder Docker-Compose-Dateien gefunden."
+
+msgid "No service declarations were found."
+msgstr "Keine Dienstdeklarationen gefunden."
+
+msgid "Startup dependencies describe depends_on order, not API calls. Cycles are computed only among startup edges."
+msgstr "Startabhängigkeiten beschreiben die Reihenfolge aus depends_on, keine API-Aufrufe. Zyklen werden nur unter Startabhängigkeiten berechnet."
+
+msgid "HTTP(S) endpoints found in Compose configuration are potential service dependencies, not observed runtime calls. Cycles use only these configured HTTP edges."
+msgstr "HTTP(S)-Endpunkte aus der Compose-Konfiguration sind potenzielle Dienstabhängigkeiten, keine beobachteten Laufzeitaufrufe. Zyklen verwenden nur diese konfigurierten HTTP-Kanten."
+
+msgid "Static source candidates; execution is not proven. Event cycles can represent intended workflows. Aspire references are configuration, not calls."
+msgstr "Statische Quellkandidaten; Ausführung ist nicht belegt. Event-Zyklen können gewollte Abläufe darstellen. Aspire-Verweise sind Konfiguration, keine Aufrufe."
+
+msgid "Manifest inventory. Only identified applications become service nodes; shared names and technologies do not establish connections."
+msgstr "Manifestinventar. Nur erkannte Anwendungen werden zu Dienstknoten; gemeinsame Namen und Technologien belegen keine Dienstbeziehungen."
+
+msgid "Project workspace"
+msgstr "Projektverbund"
+
+msgid "Architecture pattern candidates"
+msgstr "Architekturmuster-Kandidaten"
+
+msgid "API contracts and changes"
+msgstr "API-Verträge und Änderungen"
+
+msgid "This section is not native yet; `{}` prints it for the same project."
+msgstr "Dieser Abschnitt ist noch nicht nativ; `{}` gibt ihn für dasselbe Projekt aus."
+
+msgid "Diagnostics"
+msgstr "Diagnosehinweise"
+
+msgid "Diagnostic messages (original wording)"
+msgstr "Diagnosehinweise (Originaltext)"
+
+msgid "Cyclic group: {}"
+msgstr "Zyklusgruppe: {}"
+
+msgid "Legend"
+msgstr "Legende"
+
+msgid "Reference: {} · "
+msgstr "Bezug: {} · "
+
+msgid "Left arcs go down, right arcs go up. Incoming blue, outgoing violet."
+msgstr "Linke Bögen führen abwärts, rechte aufwärts. Eingehend blau, ausgehend violett."
+
+msgid "In/Out: Incoming left (blue), outgoing right (violet)."
+msgstr "Ein/Aus: Eingehend links (blau), ausgehend rechts (violett)."
+
+msgid "In/Out: select a service for incoming / outgoing sides. Context connections stay left."
+msgstr "Ein/Aus: Einen Dienst für eingehende / ausgehende Seiten auswählen. Kontextbeziehungen bleiben links."
+
+msgid "Red marks only right-hand cyclic edges; left-hand edges keep their direction color."
+msgstr "Nur rechte zyklische Kanten sind rot; linke Kanten behalten ihre Richtungsfarbe."
+
+msgid "Relation"
+msgstr "Dienstbeziehung"
+
+msgid "API configuration"
+msgstr "API-Konfiguration"
+
+msgid "Startup (depends_on)"
+msgstr "Startreihenfolge (depends_on)"
+
+msgid "HTTP client"
+msgstr "HTTP-Client"
+
+msgid "gRPC client"
+msgstr "gRPC-Client"
+
+msgid "Event flow (inferred)"
+msgstr "Event-Fluss (abgeleitet)"
+
+msgid "Configuration reference"
+msgstr "Konfigurationsverweis"
+
+msgid "Configured HTTP route / endpoint"
+msgstr "Konfigurierte HTTP-Route / Endpunkt"
+
+msgid "Startup dependency (depends_on)"
+msgstr "Startabhängigkeit (depends_on)"
+
+msgid "Direction"
+msgstr "Richtung"
+
+msgctxt "direction"
+msgid "All"
+msgstr "Alle"
+
+msgid "Both"
+msgstr "Beide"
+
+msgid "All services"
+msgstr "Alle Dienste"
+
+msgid "Relations"
+msgstr "Dienstbeziehungen"
+
+msgid "Up / down"
+msgstr "Auf / ab"
+
+msgid "In/Out"
+msgstr "Ein/Aus"
+
+msgid "Unmapped service"
+msgstr "Nicht zugeordneter Dienst"
+
+msgid "Application"
+msgstr "Anwendung"
+
+msgid "Library"
+msgstr "Bibliothek"
+
+msgid "Test / tooling"
+msgstr "Tests / Werkzeuge"
+
+msgid "Workspace"
+msgstr "Workspace"
+
+msgid "Unclassified project"
+msgstr "Nicht klassifiziertes Projekt"
+
+msgid "Declared startup order. This does not establish an API call."
+msgstr "Deklarierte Startreihenfolge. Dies belegt keinen API-Aufruf."
+
+msgid "A literal HTTP(S) destination in Compose configuration. This is not evidence of an executed runtime call."
+msgstr "Ein wörtliches HTTP(S)-Ziel in der Compose-Konfiguration. Dies ist kein Beleg für einen ausgeführten Aufruf zur Laufzeit."
+
+msgid "Static source candidate, not an observed runtime call."
+msgstr "Statischer Quellkandidat, kein beobachteter Laufzeitaufruf."
+
+msgid "Source evidence (original wording)"
+msgstr "Quellenbelege (Originaltext)"
+
+msgid "No source evidence was included for this connection."
+msgstr "Für diese Dienstbeziehung wurden keine Quellenbelege mitgeliefert."
+
+msgid "Project path: {}"
+msgstr "Projektpfad: {}"
+
+msgid "Manifest: {}"
+msgstr "Manifest: {}"
+
+msgid "Runtime: {}"
+msgstr "Laufzeit: {}"
+
+msgid "Project evidence (original wording)"
+msgstr "Projektbelege (Originaltext)"
+
+msgid "Select a deployment to inspect its connections."
+msgstr "Eine Bereitstellung auswählen, um ihre Dienstbeziehungen zu prüfen."
+
+msgid "No service declaration is associated with this project. Libraries and test tools remain project inventory."
+msgstr "Diesem Projekt ist keine Dienstdeklaration zugeordnet. Bibliotheken und Testwerkzeuge bleiben im Projektinventar."
+
+msgid "Compose service · {}"
+msgstr "Compose-Dienst · {}"
+
+msgid "Local build context: {}"
+msgstr "Lokaler Build-Kontext: {}"
+
+msgid "No local build context identified."
+msgstr "Kein lokaler Build-Kontext erkannt."
+
+msgid "Networks: {}"
+msgstr "Netzwerke: {}"
+
+msgid "none reported"
+msgstr "keine angegeben"
+
+msgid "Profiles: {}"
+msgstr "Profile: {}"
+
+msgid "{} connections"
+msgstr "Dienstbeziehungen: {}"
+
+msgid "No connections of this kind were found for this service."
+msgstr "Für diesen Dienst wurden keine Dienstbeziehungen dieser Art gefunden."
+
+msgid "Monorepo detected"
+msgstr "Monorepo erkannt"
+
+msgid "Monorepo not established"
+msgstr "Kein Monorepo nachgewiesen"
+
+msgid "Show more manifest projects"
+msgstr "Weitere Manifest-Projekte anzeigen"
+
+msgid "{0} Compose file"
+msgid_plural "{0} Compose files"
+msgstr[0] "{0} Compose-Datei"
+msgstr[1] "{0} Compose-Dateien"
+
+msgid "{0} application"
+msgid_plural "{0} applications"
+msgstr[0] "{0} Anwendung"
+msgstr[1] "{0} Anwendungen"
+
+msgid "{0} container"
+msgid_plural "{0} containers"
+msgstr[0] "{0} Container"
+msgstr[1] "{0} Container"
+
+msgid "{0} manifest project · applications, libraries and tools"
+msgid_plural "{0} manifest projects · applications, libraries and tools"
+msgstr[0] "{0} Manifest-Projekt · Anwendungen, Bibliotheken und Werkzeuge"
+msgstr[1] "{0} Manifest-Projekte · Anwendungen, Bibliotheken und Werkzeuge"
+
+msgid "{0} manifest project"
+msgid_plural "{0} manifest projects"
+msgstr[0] "{0} Manifest-Projekt"
+msgstr[1] "{0} Manifest-Projekte"
+
+msgid "{0} service"
+msgid_plural "{0} services"
+msgstr[0] "{0} Dienst"
+msgstr[1] "{0} Dienste"
+
+msgid "{} / {} service relations shown"
+msgstr "{} / {} Dienstbeziehungen angezeigt"
+
+msgid "{} manifest project roots without workspace aggregators, {} local Compose build contexts; at least two establish a monorepo."
+msgstr "{} Manifest-Projektwurzeln ohne Workspace-Aggregatoren, {} lokale Compose-Build-Kontexte; ab zwei liegt ein Monorepo vor."
+
+msgid "The direction is relative to the selected service. Select a service in the diagram to show its incoming, outgoing or both relations."
+msgstr "Die Richtung bezieht sich auf den ausgewählten Dienst. Wähle im Diagramm einen Dienst, um seine eingehenden, ausgehenden oder beide Beziehungen zu zeigen."
+
+msgid "Services come from Docker Compose files, Kubernetes workload manifests, .NET Aspire AppHosts, application project manifests and OpenTelemetry traces in .svelo/otel-traces.json. Helm charts and Kustomize overlays are read only when SVELO_RENDER_MANIFESTS=1 is set."
+msgstr "Dienste stammen aus Docker-Compose-Dateien, Kubernetes-Workload-Manifesten, .NET-Aspire-AppHosts, Projektmanifesten von Anwendungen und OpenTelemetry-Traces in .svelo/otel-traces.json. Helm-Charts und Kustomize-Overlays werden nur gelesen, wenn SVELO_RENDER_MANIFESTS=1 gesetzt ist."
+
+msgid "Rust executables can be command-line tools or jobs, so they become services only with a deployment declaration. The {0} application found is listed under Details."
+msgid_plural "Rust executables can be command-line tools or jobs, so they become services only with a deployment declaration. The {0} applications found are listed under Details."
+msgstr[0] "Rust-Programme können Kommandozeilenwerkzeuge oder Jobs sein und werden daher erst mit einer Deployment-Deklaration zu Diensten. Die gefundene Anwendung steht unter Details."
+msgstr[1] "Rust-Programme können Kommandozeilenwerkzeuge oder Jobs sein und werden daher erst mit einer Deployment-Deklaration zu Diensten. Die {0} gefundenen Anwendungen stehen unter Details."
+
+msgid "Layered architecture"
+msgstr "Schichtenarchitektur"
+
+msgid "Dependency levels"
+msgstr "Abhängigkeitsebenen"
+
+msgid "Dependency inversion"
+msgstr "Abhängigkeitsumkehr"
+
+msgid "Pipeline structure"
+msgstr "Kettenstruktur"
+
+msgid "Modular monolith candidate"
+msgstr "Kandidat für modularen Monolithen"
+
+msgid "Ports and adapters"
+msgstr "Ports und Adapter"
+
+msgid "Microservices candidate"
+msgstr "Microservices-Kandidat"
+
+msgid "Event-driven / messaging candidate"
+msgstr "Ereignis-/nachrichtengetriebener Kandidat"
+
+msgctxt "pattern"
+msgid "Candidate"
+msgstr "Kandidat"
+
+msgid "Candidate with counter-evidence"
+msgstr "Kandidat mit Gegenbelegen"
+
+msgid "Insufficient evidence"
+msgstr "Belege fehlen"
+
+msgid "Rule not matched"
+msgstr "Regel nicht erfüllt"
+
+msgid "Compiler evidence available"
+msgstr "Compilerbelege vorhanden"
+
+msgid "Partial compiler evidence"
+msgstr "Compilerbelege teilweise"
+
+msgid "No source analysis"
+msgstr "Ohne Quellanalyse"
+
+msgid "Compiler evidence unavailable"
+msgstr "Compilerbelege fehlen"
+
+msgid "Reading the pattern candidates …"
+msgstr "Musterkandidaten werden gelesen …"
+
+msgid "{} pattern candidates · {} structural observations · {}"
+msgstr "{} Musterkandidaten · {} Strukturhinweise · {}"
+
+msgid "Patterns are hypotheses from source evidence. Several may coexist; they are not quality gates or probabilities."
+msgstr "Muster sind Hypothesen aus Quellbelegen. Mehrere können gleichzeitig vorliegen; sie sind keine Qualitätsgates oder Wahrscheinlichkeiten."
+
+msgid "Clear pattern highlight"
+msgstr "Mustermarkierung löschen"
+
+msgid "Clear the simulation to highlight original pattern evidence."
+msgstr "Die Simulation leeren, um Originalbelege des Musters zu markieren."
+
+msgid "Detection rule and measurements"
+msgstr "Erkennungsregel und Messwerte"
+
+msgid "Evidence basis: {}"
+msgstr "Beleggrundlage: {}"
+
+msgid "{} / {} source nodes retained"
+msgstr "{} / {} Quellknoten enthalten"
+
+msgid "Highlight evidence in graph"
+msgstr "Belege im Graphen markieren"
+
+msgid "Mark the retained source files and evidence connections in the original graph. Clear simulated changes first."
+msgstr "Enthaltene Quelldateien und belegte Beziehungen im ursprünglichen Graphen markieren. Simulierte Änderungen vorher verwerfen."
+
+msgid "Configured services: {}"
+msgstr "Konfigurierte Dienste: {}"
+
+msgid "Supporting evidence"
+msgstr "Stützende Belege"
+
+msgid "Counter-evidence"
+msgstr "Gegenbelege"
+
+msgid "Show next 20 evidence records"
+msgstr "Nächste 20 Belege"
+
+msgid "Show more pattern assessments"
+msgstr "Weitere Musterbewertungen"
+
+msgid "{} / {} assessments"
+msgstr "{} / {} Bewertungen"
+
+msgid "Reading the API contracts …"
+msgstr "API-Verträge werden gelesen …"
+
+msgid "Compared with the previous explicit import; declared usage is not a runtime trace."
+msgstr "Vergleich mit dem vorherigen expliziten Import; deklarierte Nutzung ist kein Laufzeit-Trace."
+
+msgid "No OpenAPI contract imported yet. Import one per provider service:"
+msgstr "Noch kein OpenAPI-Vertrag importiert. Einen pro Provider-Dienst importieren:"
+
+msgid "{0} declared HTTP operation"
+msgid_plural "{0} declared HTTP operations"
+msgstr[0] "{0} deklarierte HTTP-Operation"
+msgstr[1] "{0} deklarierte HTTP-Operationen"
+
+msgid "Referenced schemas: {}"
+msgstr "Referenzierte Schemas: {}"
+
+msgid "Declared consumers: {}"
+msgstr "Deklarierte Konsumenten: {}"
+
+msgid "Not mapped to a service: {}"
+msgstr "Keinem Dienst zugeordnet: {}"
+
+msgid "Configured callers (operation usage unverified): {}"
+msgstr "Konfigurierte Aufrufer (Operationsnutzung unverifiziert): {}"
+
+msgid "Usage mapping: {}"
+msgstr "Nutzungszuordnung: {}"
+
+msgid "Provider is not mapped to the current service inventory."
+msgstr "Provider ist im aktuellen Dienstinventar nicht zugeordnet."
+
+msgid "Record another import to compare changes."
+msgstr "Für einen Änderungsvergleich erneut importieren."
+
+msgid "No changes in the compared contract projection; this is not a complete compatibility proof."
+msgstr "Keine Änderungen in der verglichenen Vertragsprojektion; dies ist kein vollständiger Kompatibilitätsnachweis."
+
+msgid "Show next 20 operations and changes"
+msgstr "Nächste 20 Operationen und Änderungen"
+
+msgid "Show next 20 contracts"
+msgstr "Nächste 20 Verträge"
+
+msgid "Elasticsearch"
+msgstr "Elasticsearch"
+
+msgid "Artifacts: {}"
+msgstr "Artefakte: {}"
+
+msgid "Findings: {}"
+msgstr "Befunde: {}"
+
+msgid "Declaration"
+msgstr "Deklaration"
+
+msgid "References"
+msgstr "Referenzen"
+
+msgid "Projects: {}"
+msgstr "Projekte: {}"
+
+msgid "Written by: {}"
+msgstr "Schreiber: {}"
+
+msgid "Read by: {}"
+msgstr "Leser: {}"
+
+msgid "Other access: {}"
+msgstr "Sonstiger Zugriff: {}"
+
+msgid "Elasticsearch findings"
+msgstr "Elasticsearch-Befunde"
+
+msgid "Gaps ({})"
+msgstr "Lücken ({})"
+
+msgid "Show more Elasticsearch entries"
+msgstr "Weitere Elasticsearch-Einträge"
+
+msgid "Trust & PII overlay"
+msgstr "Vertrauens- & PII-Overlay"
+
+msgid "Trust boundaries & PII lineage"
+msgstr "Vertrauensgrenzen & PII-Datenfluss"
+
+msgid "Trust boundaries & PII"
+msgstr "Vertrauensgrenzen & PII"
+
+msgid "Trust zone: {}"
+msgstr "Vertrauenszone: {}"
+
+msgid "Endpoint authentication (static)"
+msgstr "Endpunkt-Authentifizierung (statisch)"
+
+msgid "Classified data lineage"
+msgstr "Klassifizierter Datenfluss"
+
+msgid "Trust zones"
+msgstr "Vertrauenszonen"
+
+msgid "Declared classifications"
+msgstr "Deklarierte Klassifikationen"
+
+msgid "Heuristic PII candidates (unverified)"
+msgstr "Heuristische PII-Kandidaten (ungeprüft)"
+
+msgid "Static PII lineage paths"
+msgstr "Statische PII-Datenflusspfade"
+
+msgid "Boundary findings"
+msgstr "Grenzbefunde"
+
+msgid "Service coupling & self-calls"
+msgstr "Dienstkopplung & Selbstaufrufe"
+
+msgid "Computing service coupling and self-calls …"
+msgstr "Dienstkopplung und Selbstaufrufe werden berechnet …"
+
+msgid "{} self-calls · {} coupled service pairs · {} shared public type references"
+msgstr "{} Selbstaufrufe · {} gekoppelte Dienstpaare · {} geteilte öffentliche Typreferenzen"
+
+msgid "Attributed shared libraries: {}"
+msgstr "Zugeordnete Shared Libraries: {}"
+
+msgid "Compiler type-use coverage is unavailable or partial; cross-service shared public types may be unmeasured or incomplete."
+msgstr "Die Compiler-Typnutzungsabdeckung ist nicht verfügbar oder unvollständig; dienstübergreifend geteilte öffentliche Typen können ungemessen oder unvollständig sein."
+
+msgid "Service self-calls"
+msgstr "Dienst-Selbstaufrufe"
+
+msgid "No explicit HTTP or gRPC service self-calls detected."
+msgstr "Keine expliziten HTTP- oder gRPC-Selbstaufrufe erkannt."
+
+msgid "Per-service coupling metrics"
+msgstr "Kopplungsmetriken je Dienst"
+
+msgid "No service coupling metrics available."
+msgstr "Keine Kopplungsmetriken für Dienste verfügbar."
+
+msgid "fan-in {} · fan-out {} · instability {} · shared types {} · self-calls {}"
+msgstr "Fan-In {} · Fan-Out {} · Instabilität {} · geteilte Typen {} · Selbstaufrufe {}"
+
+msgid "Pairwise shared public types"
+msgstr "Paarweise geteilte öffentliche Typen"
+
+msgid "No coupled service pairs recorded."
+msgstr "Keine gekoppelten Dienstpaare erfasst."
+
+msgid "{} calls · {} shared types"
+msgstr "{} Aufrufe · {} geteilte Typen"
+
+msgid "tables: {}"
+msgstr "Tabellen: {}"
+
+msgid "No shared public type references recorded for this pair."
+msgstr "Keine geteilten öffentlichen Typreferenzen für dieses Paar erfasst."
+
+msgid "Show next 20 service pairs"
+msgstr "Nächste 20 Dienstpaare anzeigen"

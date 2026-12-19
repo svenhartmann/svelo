@@ -1,4 +1,4 @@
-# ArchGuard — Architecture
+# Svelo — Architecture
 
 [English](ARCHITECTURE.md) | [Deutsch](ARCHITECTURE_DE.md)
 
@@ -19,7 +19,7 @@ Architecture foundations and implementation reference. Usage and limitations:
 3. supports **drill-down** from the system overview to individual import lines, in both a graph view and a dependency structure matrix (DSM),
 4. suggests **specific edges to cut** and computes their effect by **simulation** (cut edge, move node, merge nodes) without changing code,
 5. stores **snapshots** and outputs metrics across snapshots as a time series (`trend`),
-6. **runs without configuration**: roots, languages, zoom depth and layers are inferred from the project; `archguard.toml` overrides inferred values and turns inferred rules into CI gates (Section 11),
+6. **runs without configuration**: roots, languages, zoom depth and layers are inferred from the project; `svelo.toml` overrides inferred values and turns inferred rules into CI gates (Section 11),
 7. exposes all of this through a **CLI** (CI support and exit codes) and **MCP over stdio** (for AI agents).
 
 Section 15 describes the feature set.
@@ -29,7 +29,7 @@ Section 15 describes the feature set.
 - No general cross-language semantic model or universal DIP/LSP verification. Java, C#, TypeScript/JavaScript and Go add compiler-backed evidence with explicit coverage limits.
 - Imported runtime/build observations are separate from static source evidence; they do not make static dependencies a complete runtime graph.
 - Line-based import scanners remain distinct from compiler helpers. A future tree-sitter backend can implement the `Extractor` trait.
-- The native desktop app (`archguard-desktop`, Slint) is the interactive view, see [ADR 0002](docs/adr/0002-native-desktop-ui.md); the browser web viewer was removed on 2026-11-19. The CLI draws the arc42 diagrams in the terminal (`archguard diagram`) and prints every analysis as JSON.
+- The native desktop app (`svelo-desktop`, Slint) is the interactive view, see [ADR 0002](docs/adr/0002-native-desktop-ui.md); the browser web viewer was removed on 2026-11-19. The CLI draws the arc42 diagrams in the terminal (`svelo diagram`) and prints every analysis as JSON.
 
 ---
 
@@ -38,10 +38,10 @@ Section 15 describes the feature set.
 | Principle | Consequence |
 | --- | --- |
 | **Acyclic crates** | Cargo workspace with separate crates; Cargo rejects cyclic crate dependencies at build time. CI additionally checks the allowed edges with `scripts/checks/check_architecture.py` (Section 12). |
-| **Dependency sink** | Shared types live in `archguard-core` (layer 0, no workspace dependencies). Layer 1 crates have no dependencies on one another. |
+| **Dependency sink** | Shared types live in `svelo-core` (layer 0, no workspace dependencies). Layer 1 crates have no dependencies on one another. |
 | **Bounded response size** | MCP responses are truncated to a 4-KiB budget and paginated (Section 10.1). |
 | **Summary first, details by ID** | No MCP tool returns the complete graph. List tools return IDs; `cycle_get`, `edge_evidence` and others return details. |
-| **Inference before configuration** | Roots, languages, zoom depth and layers are inferred (Section 11). `archguard.toml` contains only deviations; an inferred rule becomes a CI gate only when written to the file ("promotion"). |
+| **Inference before configuration** | Roots, languages, zoom depth and layers are inferred (Section 11). `svelo.toml` contains only deviations; an inferred rule becomes a CI gate only when written to the file ("promotion"). |
 | **Deterministic** | All output is stably sorted. Required for golden-file tests, baseline comparisons and report diffs. |
 | **One binary** | Rust, statically linked, no daemon. The analysis pipeline is single-threaded; `rayon` is not used. The graph database (Section 8) is the optional Cargo feature `db`. |
 | **In-memory analysis, DB as mirror** | Graph algorithms run in memory on `petgraph`. Persistence, ad hoc queries and visualization use an embedded graph database with openCypher (Section 8). |
@@ -71,32 +71,32 @@ graph LR
 ```mermaid
 graph TD
     subgraph L3["Layer 3 — Interfaces"]
-        CLI["archguard-cli (bin)"]
-        MCP["archguard-mcp (lib)"]
-        DESK["archguard-desktop (bin)"]
+        CLI["svelo-cli (bin)"]
+        MCP["svelo-mcp (lib)"]
+        DESK["svelo-desktop (bin)"]
     end
     subgraph L2["Layer 2 — Orchestration"]
-        ENG["archguard-engine"]
-        SVC["archguard-services"]
-        SEM["archguard-semantic"]
-        FLOWS["archguard-flow-jvm · -dotnet · -python<br/>-web · -node · -server · -rust"]
-        BCK["archguard-flow-backend"]
-        CLK["archguard-flow-clike"]
-        COM["archguard-flow-common"]
-        TF["archguard-terraform"]
-        SRCH["archguard-search"]
+        ENG["svelo-engine"]
+        SVC["svelo-services"]
+        SEM["svelo-semantic"]
+        FLOWS["svelo-flow-jvm · -dotnet · -python<br/>-web · -node · -server · -rust"]
+        BCK["svelo-flow-backend"]
+        CLK["svelo-flow-clike"]
+        COM["svelo-flow-common"]
+        TF["svelo-terraform"]
+        SRCH["svelo-search"]
     end
     subgraph L1["Layer 1 — Domain logic"]
-        EXT["archguard-extract"]
-        ANA["archguard-analysis"]
-        REP["archguard-report"]
-        STO["archguard-store"]
+        EXT["svelo-extract"]
+        ANA["svelo-analysis"]
+        REP["svelo-report"]
+        STO["svelo-store"]
     end
     subgraph L0["Layer 0 — Dependency sinks"]
-        CORE["archguard-core"]
-        UPD["archguard-update"]
-        DUI["archguard-desktop-ui"]
-        TSUP["archguard-test-support (dev)"]
+        CORE["svelo-core"]
+        UPD["svelo-update"]
+        DUI["svelo-desktop-ui"]
+        TSUP["svelo-test-support (dev)"]
     end
 
     CLI --> MCP
@@ -149,27 +149,27 @@ graph TD
 ```
 
 Inter-layer edges only lead from a higher to a lower layer; Layer 1 has no internal
-edges, while Layer 2 forms an acyclic orchestration DAG (`archguard-engine` above
+edges, while Layer 2 forms an acyclic orchestration DAG (`svelo-engine` above
 `services`, `semantic`, `search`, `terraform`, `flow-*`, `flow-backend`, `flow-clike`,
-and `flow-common`) and Layer 3 has `archguard-cli → archguard-mcp`. The allowlist in
+and `flow-common`) and Layer 3 has `svelo-cli → svelo-mcp`. The allowlist in
 `scripts/checks/check_architecture.py` is the complete list of edges (the diagram groups
-the seven reader crates `archguard-flow-*` into one node; only `-jvm` and `-dotnet`
-depend on `-clike`, and only `-server` depends on `archguard-extract`) (Section 12).
-`archguard-mcp` is a library; the `archguard` binary starts the MCP server through the
-`archguard mcp` subcommand.
+the seven reader crates `svelo-flow-*` into one node; only `-jvm` and `-dotnet`
+depend on `-clike`, and only `-server` depends on `svelo-extract`) (Section 12).
+`svelo-mcp` is a library; the `svelo` binary starts the MCP server through the
+`svelo mcp` subcommand.
 
 ---
 
 ### 3.3 Review, source evidence and organizational context
 
-Shared data types live in `archguard-core`: `ReviewReport`/`ReviewSources`, `PerformanceReport`, declared
+Shared data types live in `svelo-core`: `ReviewReport`/`ReviewSources`, `PerformanceReport`, declared
 dependency/ownership rules and `ArchitectureContext`. Pure review computation
-lives in `archguard-analysis/src/review.rs`. It receives the full graph, current
+lives in `svelo-analysis/src/review.rs`. It receives the full graph, current
 aggregation view and separately collected source evidence. The versioned score
 and its limits are explained once in the
 [review guide](README.md#common-workflows).
 
-`archguard-engine` collects Git file touches, line counts, CODEOWNERS assignments,
+`svelo-engine` collects Git file touches, line counts, CODEOWNERS assignments,
 co-change and performance indicators. Git runs with fixed process arguments,
 without a shell. Missing, shallow or limited Git history remains visible in the
 report; source paths, lines and changes are optional, never zeros inferred from
@@ -210,9 +210,9 @@ are not opened automatically. CLI and MCP use the same engine path. MCP response
 may be shortened by the response budget; CLI JSON reports include the selected
 result lists, coverage and limits.
 
-The shared review workflow lives in `archguard-engine/src/review_session.rs`.
+The shared review workflow lives in `svelo-engine/src/review_session.rs`.
 It combines existing analyses and imports into a separate
-`review_session::ReviewReport`; the existing `archguard-core::ReviewReport`
+`review_session::ReviewReport`; the existing `svelo-core::ReviewReport`
 remains the structural priority report. Stable finding identities and evidence
 fingerprints bind reasoned decisions to the analyzed state. Analysis and decision
 revisions are checked again before import and recording. Individual project
@@ -226,63 +226,63 @@ formats, gate effects and evidence limits are in the
 ## 4. Crate structure (Cargo workspace)
 
 ```text
-archguard/
+svelo/
 ├── Cargo.toml                 # [workspace] members = crates/*
-├── .archguard/archguard.toml      # architecture rules for this repository
+├── .svelo/svelo.toml      # architecture rules for this repository
 ├── crates/
-│   ├── archguard-core/           # L0: types, no internal logic dependency
-│   ├── archguard-update/         # L0: self-update from GitHub releases (CLI and desktop)
-│   ├── archguard-desktop-ui/     # L0: generated Slint UI code and translations (ADR 0009)
-│   ├── archguard-test-support/   # L0: dev-only shared test utilities (thread CPU clock for growth tests)
-│   ├── archguard-extract/        # L1: Walker, Extractor trait, scanners (Java, Kotlin, C#, Py, TS/JS, PHP, Rust, Go, C++, Swift, Ruby, Scala), Resolver
-│   ├── archguard-analysis/       # L1: SCC, cycles, metrics, layer rules, cut suggestions, baseline
-│   ├── archguard-report/         # L1: Formatter (json, text, mermaid, dot, dsm, graphml, gexf, arc42, structurizr, pr-comment)
-│   ├── archguard-store/          # L1: Graph DB mirror (openCypher), query guard
-│   ├── archguard-flow-common/    # L2: reader substrate: extract context, discovery, no-follow reads, text lexers
-│   ├── archguard-flow-clike/     # L2: Java/Kotlin/C# kernel: sources, declarations, lexing, handler sends
-│   ├── archguard-flow-backend/   # L2: Spring and ASP.NET UI-flow driver, WebFlux
-│   ├── archguard-flow-{jvm,dotnet,python,web,node,server,rust}/  # L2: framework readers per language family
-│   ├── archguard-terraform/      # L2: Terraform HCL expression tools and module walker (ADR 0015)
-│   ├── archguard-search/         # L2: Elasticsearch map: Terraform/template/code sources, merge, findings, graph (ADR 0025)
-│   ├── archguard-services/       # L2: service topology, datastores, SQL/DDL tables, deployments, GraphQL contracts (ADR 0026)
-│   ├── archguard-semantic/       # L2: compiler call/type analyzers, SCIP indexing, code metrics, performance, confinement (ADR 0026)
-│   ├── archguard-engine/         # L2: load config, orchestrate pipeline, graph cache, UI-flow/domain/review facades
-│   ├── archguard-mcp/            # L3: MCP server (stdio), tool registration
-│   ├── archguard-cli/            # L3: Binary `archguard`, clap commands
-│   └── archguard-desktop/        # L3: native desktop app (Slint)
+│   ├── svelo-core/           # L0: types, no internal logic dependency
+│   ├── svelo-update/         # L0: self-update from GitHub releases (CLI and desktop)
+│   ├── svelo-desktop-ui/     # L0: generated Slint UI code and translations (ADR 0009)
+│   ├── svelo-test-support/   # L0: dev-only shared test utilities (thread CPU clock for growth tests)
+│   ├── svelo-extract/        # L1: Walker, Extractor trait, scanners (Java, Kotlin, C#, Py, TS/JS, PHP, Rust, Go, C++, Swift, Ruby, Scala), Resolver
+│   ├── svelo-analysis/       # L1: SCC, cycles, metrics, layer rules, cut suggestions, baseline
+│   ├── svelo-report/         # L1: Formatter (json, text, mermaid, dot, dsm, graphml, gexf, arc42, structurizr, pr-comment)
+│   ├── svelo-store/          # L1: Graph DB mirror (openCypher), query guard
+│   ├── svelo-flow-common/    # L2: reader substrate: extract context, discovery, no-follow reads, text lexers
+│   ├── svelo-flow-clike/     # L2: Java/Kotlin/C# kernel: sources, declarations, lexing, handler sends
+│   ├── svelo-flow-backend/   # L2: Spring and ASP.NET UI-flow driver, WebFlux
+│   ├── svelo-flow-{jvm,dotnet,python,web,node,server,rust}/  # L2: framework readers per language family
+│   ├── svelo-terraform/      # L2: Terraform HCL expression tools and module walker (ADR 0015)
+│   ├── svelo-search/         # L2: Elasticsearch map: Terraform/template/code sources, merge, findings, graph (ADR 0025)
+│   ├── svelo-services/       # L2: service topology, datastores, SQL/DDL tables, deployments, GraphQL contracts (ADR 0026)
+│   ├── svelo-semantic/       # L2: compiler call/type analyzers, SCIP indexing, code metrics, performance, confinement (ADR 0026)
+│   ├── svelo-engine/         # L2: load config, orchestrate pipeline, graph cache, UI-flow/domain/review facades
+│   ├── svelo-mcp/            # L3: MCP server (stdio), tool registration
+│   ├── svelo-cli/            # L3: Binary `svelo`, clap commands
+│   └── svelo-desktop/        # L3: native desktop app (Slint)
 ├── fixtures/                  # test projects (ts-cyclic, py-layers, rs-clean, java-packages, …)
 └── .github/workflows/ci.yml   # fmt, clippy, test, architecture check
 ```
 
 | Crate | Responsibility | External dependencies |
 | --- | --- | --- |
-| `archguard-core` | `Node`, `Edge`, `Ref`, `Graph`, `GraphBuilder`, `Finding`, `Report`, `Config`, `ArchguardError`, `Excludes` | `globset`, `serde`, `serde_json`, `thiserror` |
-| `archguard-update` | Latest-release lookup, version compare, size-limited download, `SHA256SUMS` check; CLI binary install and desktop package install (AppImage, `.app` from `.dmg`, `.msi`) | `ureq`, `sha2`, `tar`, `flate2`, `zip`, `self-replace` |
-| `archguard-desktop-ui` | Rust code generated from the desktop app's Slint UI and bundled translations ([ADR 0009](docs/adr/0009-desktop-ui-crate.md)) | `slint`, `slint-build` |
-| `archguard-test-support` | Dev-only thread CPU clock (`test_clock`) shared by growth-ratio tests across workspace crates | `rustix` (`time`, Unix), `windows-sys` (Windows) |
-| `archguard-extract` | `.gitignore`-aware file discovery, `Extractor` trait, Java/Kotlin/C#/Python/TS/JS/PHP/Rust/Go/C++/Swift/Ruby/Scala scanners; two-stage resolution (path and declaration map/PSR-4) | `ignore`, `serde_json` |
-| `archguard-analysis` | SCC, bounded cycle enumeration, fan-in/out, instability, layer checks, **layer inference (ranking and name affinity)**, cut scoring, baseline diff | `petgraph` |
-| `archguard-report` | Serialize `Report` and `Graph` types into all output formats (JSON, text, Mermaid, DOT, DSM, GraphML, GEXF, arc42 Markdown/AsciiDoc/DOCX, Structurizr, PR comment) | `serde_json` |
-| `archguard-store` | `LadybugStore` DB mirror, read-only openCypher queries, query sanitizer | `lbug = "=0.22.3"` (LadybugDB, only with Cargo feature `db`) |
-| `archguard-flow-common` | Extract context, file discovery, no-follow reads/project writes, bounded subprocess execution, parallel chunking, text lexers (`lang_*`) | `ignore`, `tempfile`, `toml`, `rustix` |
-| `archguard-flow-clike` | Source model, declarations, raw-text lexing and handler sends for Java, Kotlin and C# | none beyond `flow-common` |
-| `archguard-flow-backend` | Spring and ASP.NET driver (one pass over `.cs`/`.java`/`.kt`), WebFlux routes | `roxmltree` |
-| `archguard-flow-jvm`, `-dotnet`, `-python`, `-web`, `-node`, `-server`, `-rust` | One reader family each (ADR 0021, 0022); no reader crate depends on another | `serde`, `serde_yaml_ng`, `serde_json` as needed |
-| `archguard-terraform` | Terraform HCL expression evaluation and module walker ([ADR 0015](docs/adr/0015-terraform-deployment-evidence.md)) | `hcl-edit` |
-| `archguard-search` | Elasticsearch index/alias/template/code map, merge, findings and graph ([ADR 0025](docs/adr/0025-search-crate.md)) | `hcl-edit`, `serde_json`, `serde_yaml_ng` |
-| `archguard-services` | Static service topology, datastores, SQL/DDL tables & access readers, Kubernetes/Helm/Terraform deployments, trace correlation, GraphQL contracts ([ADR 0026](docs/adr/0026-engine-domain-crates.md)) | `sqlparser`, `hcl-edit`, `roxmltree`, `serde`, `serde_json`, `serde_yaml_ng`, `sha2`, `ignore`, `tempfile`, `toml`, `tracing`, `rustix` |
-| `archguard-semantic` | Compiler-backed call/type extraction, Rust SCIP indexing, Rust import resolution, code metrics, class cohesion, structural performance, source fingerprinting, compiler confinement ([ADR 0026](docs/adr/0026-engine-domain-crates.md)) | `scip`, `protobuf`, `syn`, `quote`, `proc-macro2`, `hcl-edit`, `serde`, `serde_json`, `sha2`, `ignore`, `tempfile`, `toml`, `tracing`, `landlock` (Linux), `windows-sys` (Windows) |
-| `archguard-engine` | `analyze(path, config) -> Report`, config parsing **and declared/derived/default resolution** (Section 11), graph cache, UI-flow/domain/review/arc42 orchestration, DB sync | `toml`, `serde`, `serde_json`, `serde_yaml_ng`, `globset`, `ignore`, `sha2`, `roxmltree`, `tempfile`, `tracing`, `tracing-subscriber`, `rustix` |
-| `archguard-mcp` | MCP tools, JSON schemas, pagination guard | `rmcp` (official MCP Rust SDK), `tokio` (only here), `schemars` |
-| `archguard-cli` | Argument parsing, exit codes, format selection | `clap`, `anyhow` |
-| `archguard-desktop` | Native desktop app on the engine API ([ADR 0002](docs/adr/0002-native-desktop-ui.md)) | `slint`, `rfd` |
+| `svelo-core` | `Node`, `Edge`, `Ref`, `Graph`, `GraphBuilder`, `Finding`, `Report`, `Config`, `SveloError`, `Excludes` | `globset`, `serde`, `serde_json`, `thiserror` |
+| `svelo-update` | Latest-release lookup, version compare, size-limited download, `SHA256SUMS` check; CLI binary install and desktop package install (AppImage, `.app` from `.dmg`, `.msi`) | `ureq`, `sha2`, `tar`, `flate2`, `zip`, `self-replace` |
+| `svelo-desktop-ui` | Rust code generated from the desktop app's Slint UI and bundled translations ([ADR 0009](docs/adr/0009-desktop-ui-crate.md)) | `slint`, `slint-build` |
+| `svelo-test-support` | Dev-only thread CPU clock (`test_clock`) shared by growth-ratio tests across workspace crates | `rustix` (`time`, Unix), `windows-sys` (Windows) |
+| `svelo-extract` | `.gitignore`-aware file discovery, `Extractor` trait, Java/Kotlin/C#/Python/TS/JS/PHP/Rust/Go/C++/Swift/Ruby/Scala scanners; two-stage resolution (path and declaration map/PSR-4) | `ignore`, `serde_json` |
+| `svelo-analysis` | SCC, bounded cycle enumeration, fan-in/out, instability, layer checks, **layer inference (ranking and name affinity)**, cut scoring, baseline diff | `petgraph` |
+| `svelo-report` | Serialize `Report` and `Graph` types into all output formats (JSON, text, Mermaid, DOT, DSM, GraphML, GEXF, arc42 Markdown/AsciiDoc/DOCX, Structurizr, PR comment) | `serde_json` |
+| `svelo-store` | `LadybugStore` DB mirror, read-only openCypher queries, query sanitizer | `lbug = "=0.22.3"` (LadybugDB, only with Cargo feature `db`) |
+| `svelo-flow-common` | Extract context, file discovery, no-follow reads/project writes, bounded subprocess execution, parallel chunking, text lexers (`lang_*`) | `ignore`, `tempfile`, `toml`, `rustix` |
+| `svelo-flow-clike` | Source model, declarations, raw-text lexing and handler sends for Java, Kotlin and C# | none beyond `flow-common` |
+| `svelo-flow-backend` | Spring and ASP.NET driver (one pass over `.cs`/`.java`/`.kt`), WebFlux routes | `roxmltree` |
+| `svelo-flow-jvm`, `-dotnet`, `-python`, `-web`, `-node`, `-server`, `-rust` | One reader family each (ADR 0021, 0022); no reader crate depends on another | `serde`, `serde_yaml_ng`, `serde_json` as needed |
+| `svelo-terraform` | Terraform HCL expression evaluation and module walker ([ADR 0015](docs/adr/0015-terraform-deployment-evidence.md)) | `hcl-edit` |
+| `svelo-search` | Elasticsearch index/alias/template/code map, merge, findings and graph ([ADR 0025](docs/adr/0025-search-crate.md)) | `hcl-edit`, `serde_json`, `serde_yaml_ng` |
+| `svelo-services` | Static service topology, datastores, SQL/DDL tables & access readers, Kubernetes/Helm/Terraform deployments, trace correlation, GraphQL contracts ([ADR 0026](docs/adr/0026-engine-domain-crates.md)) | `sqlparser`, `hcl-edit`, `roxmltree`, `serde`, `serde_json`, `serde_yaml_ng`, `sha2`, `ignore`, `tempfile`, `toml`, `tracing`, `rustix` |
+| `svelo-semantic` | Compiler-backed call/type extraction, Rust SCIP indexing, Rust import resolution, code metrics, class cohesion, structural performance, source fingerprinting, compiler confinement ([ADR 0026](docs/adr/0026-engine-domain-crates.md)) | `scip`, `protobuf`, `syn`, `quote`, `proc-macro2`, `hcl-edit`, `serde`, `serde_json`, `sha2`, `ignore`, `tempfile`, `toml`, `tracing`, `landlock` (Linux), `windows-sys` (Windows) |
+| `svelo-engine` | `analyze(path, config) -> Report`, config parsing **and declared/derived/default resolution** (Section 11), graph cache, UI-flow/domain/review/arc42 orchestration, DB sync | `toml`, `serde`, `serde_json`, `serde_yaml_ng`, `globset`, `ignore`, `sha2`, `roxmltree`, `tempfile`, `tracing`, `tracing-subscriber`, `rustix` |
+| `svelo-mcp` | MCP tools, JSON schemas, pagination guard | `rmcp` (official MCP Rust SDK), `tokio` (only here), `schemars` |
+| `svelo-cli` | Argument parsing, exit codes, format selection | `clap`, `anyhow` |
+| `svelo-desktop` | Native desktop app on the engine API ([ADR 0002](docs/adr/0002-native-desktop-ui.md)) | `slint`, `rfd` |
 
-`tokio` is a direct dependency of `archguard-mcp` only. `archguard-engine` and
+`tokio` is a direct dependency of `svelo-mcp` only. `svelo-engine` and
 layers 0–1 are synchronous.
 
 ---
 
-## 5. Data model (in `archguard-core`, canonical JSON)
+## 5. Data model (in `svelo-core`, canonical JSON)
 
 ```jsonc
 // Graph (schema_version for forward compatibility)
@@ -372,11 +372,11 @@ and their `refs` merged. Edges connect only `file` nodes. All lists are stably s
 
 ---
 
-## 6. Analysis pipeline (in `archguard-engine`)
+## 6. Analysis pipeline (in `svelo-engine`)
 
 1. **Load declarations:** read project config using the [file priority](README.md#configuration-and-project-data). Sections and values not written there take their documented default (Section 11); a section header without values declares nothing. Resolution: `declared ⇐ derived ⇐ default`.
 2. **Infer project setup:** if `[project]` is absent, infer source roots and languages from manifests (PSR-4, `Cargo.toml`, tsconfig, pyproject) and extension statistics (Section 7, "Project inference").
-3. **Walk:** use the `ignore` crate (respecting `.gitignore`), filtering known extensions and `exclude` globs (root-anchored; a matched directory is pruned with everything below it, a trailing `/` matches directories only; one rule in `archguard_core::Excludes`).
+3. **Walk:** use the `ignore` crate (respecting `.gitignore`), filtering known extensions and `exclude` globs (root-anchored; a matched directory is pruned with everything below it, a trailing `/` matches directories only; one rule in `svelo_core::Excludes`).
 4. **Extract:** the scanner for each file yields imports (`RawImport` with `TargetSpec::Path` for relative paths or `TargetSpec::Symbol` for package/namespace imports) **and** declarations (the file's `package`/`namespace`).
 5. **Resolve in two stages:** resolve path specs against the file tree and symbol specs against the **declaration map** (module path → declaring files, supplemented by PHP PSR-4 mappings from `composer.json`). A unique file gives a file edge; a known package gives a pseudo-node `package/*`; no match means external, a warning and no edge.
 6. **Build the graph:** `GraphBuilder` creates each file node **and its directory ancestor chain** (`ensure_path`); edges are file → file only (interning, deduplication, discard self-edges).
@@ -385,7 +385,7 @@ and their `refs` merged. Edges connect only `file` nodes. All lists are stably s
 9. **Analyze:** SCC → bounded cycle sampling → layer check (declared ⇒ `Error`, derived ⇒ `Info`, Section 11) → metrics → cut suggestions → optional baseline diff / simulation. The display view does not change the configured gate level; file-cycle and metric gates are evaluated independently (contract in [README.md](README.md#configuration-and-project-data)).
 10. **Produce the report** and return it to the interface (CLI formatter or MCP tool).
 11. **Cache (optional):** CLI and MCP use `analyze_run` with the same effective config/provenance. The cache atomically stores graph, warnings and complete extraction identity; invalidation and safe file access are described in [README.md](README.md#configuration-and-project-data).
-12. **DB sync (optional, `db` feature):** mirror graph and findings to `.archguard/graph.db` (Section 8) for Cypher queries and explorer visualization.
+12. **DB sync (optional, `db` feature):** mirror graph and findings to `.svelo/graph.db` (Section 8) for Cypher queries and explorer visualization.
 
 ### 6.1 Import scanners and hierarchy
 
@@ -400,7 +400,7 @@ and their `refs` merged. Edges connect only `file` nodes. All lists are stably s
 | **PHP** | `namespace A\B;` plus PSR-4 from `composer.json` (logical) | `use A\B\C;` including grouped syntax and `use function/const`, `require`/`include`, fully qualified names `\A\B\C` in code | PSR-4 → file; otherwise pseudo-node; `require` as path |
 | **Rust** | Module tree (`mod`/file, physical) | `use crate::…`, `use super::…`, `mod x;`, paths in code such as `crate::a::B::new()` | Module-path match; workspace crates through local `Cargo.toml` dependencies |
 
-Python adds a syntax-only helper on the standard `ast` module (`archguard-engine/src/python_calls.rs`), run with `-I -S`; its counting rules mirror the Rust syntax analyzer. PHP uses the token scanner `archguard-extract/src/php_structure.rs` with the same rules and needs no PHP installation. Rust call targets come from `rust-analyzer scip` (`archguard-engine/src/rust_scip.rs`) after `ARCHGUARD_TRUST_PROJECT_COMPILER=1`, with the build-script command replaced so no project code runs; SCIP names each symbol, the `syn` call sites decide what is a call. Rust type relations (`archguard-engine/src/rust_types.rs`) need no opt-in: traits are abstract, `impl Trait for Type` and supertraits resolve through the module tree of `rust_imports.rs`; the same SCIP index, when present, decides trait targets and lists each type's references in fields, signatures and impl bodies as type uses. Files with item macro invocations or syntax errors carry an `unknown` class without abstractness.
+Python adds a syntax-only helper on the standard `ast` module (`svelo-engine/src/python_calls.rs`), run with `-I -S`; its counting rules mirror the Rust syntax analyzer. PHP uses the token scanner `svelo-extract/src/php_structure.rs` with the same rules and needs no PHP installation. Rust call targets come from `rust-analyzer scip` (`svelo-engine/src/rust_scip.rs`) after `SVELO_TRUST_PROJECT_COMPILER=1`, with the build-script command replaced so no project code runs; SCIP names each symbol, the `syn` call sites decide what is a call. Rust type relations (`svelo-engine/src/rust_types.rs`) need no opt-in: traits are abstract, `impl Trait for Type` and supertraits resolve through the module tree of `rust_imports.rs`; the same SCIP index, when present, decides trait targets and lists each type's references in fields, signatures and impl bodies as type uses. Files with item macro invocations or syntax errors carry an `unknown` class without abstractness.
 
 Go additionally uses module/package imports and a Go SDK parser/type helper.
 Its semantic model includes packages, structs, interfaces and function groups,
@@ -409,11 +409,11 @@ partial coverage; DIT/NOC are not applicable. Compiler helpers for Java, C# and
 TypeScript/JavaScript likewise supplement import evidence; the README documents
 current coverage and requirements.
 
-The scanners in `archguard-extract` are line-based with lexical shielding and
-implement the `Extractor` trait (`archguard-extract/src/extract.rs`).
+The scanners in `svelo-extract` are line-based with lexical shielding and
+implement the `Extractor` trait (`svelo-extract/src/extract.rs`).
 `registry()` registers them; scanners do not import one another. A new language
 requires a new scanner and an entry in `registry()`. Rust import edges come from
-the `syn`-based resolver in `archguard-engine/src/rust_imports.rs`, which also
+the `syn`-based resolver in `svelo-engine/src/rust_imports.rs`, which also
 links paths written in code and imports of local workspace crates.
 
 ---
@@ -439,7 +439,7 @@ links paths written in code and imports of local workspace crates.
 ## 8. Graph storage, queries and visualization
 
 Analysis algorithms (Section 7) run in memory on `petgraph` and do not read from
-the database. `archguard-store` mirrors the graph and analysis results into an
+the database. `svelo-store` mirrors the graph and analysis results into an
 embedded graph database for persistence, ad hoc queries and visualization.
 
 ### 8.1 Backend: LadybugDB behind a trait
@@ -453,8 +453,8 @@ dialect. Its storage format (version 49 in 0.22.x) cannot read Kuzu 0.11.3 files
 Implementation:
 
 1. **Direct dependency on the one backend:** CLI and MCP call `LadybugStore::{sync, query, record_snapshot}` directly. *Changed 2026-11-09:* the former `GraphStore` trait (and the unused `NullStore`) had a single implementation and was removed (YAGNI). A second backend would bring the trait back together with its second implementation.
-2. **Binding:** pinned `lbug = "=0.22.3"`, LadybugDB's official Rust crate, built from the crate's C++ sources (`LBUG_BUILD_FROM_SOURCE` in `.cargo/config.toml`; needs CMake and OpenSSL 3). A `graph.db` written by the former `kuzu = "=0.11.3"` backend cannot be opened: delete `.archguard/graph.db*` and run `archguard db sync` again. Trend snapshots stored in the old file are lost.
-3. **Optional Cargo feature `db`:** the C++ backend increases build time and binary size. Without `db`, only the `db` commands and `graph_query` are absent; all analyses are included. Release archives contain the build without `db` ([RELEASES.md](RELEASES.md)); `cargo build -p archguard-cli --features db` adds it.
+2. **Binding:** pinned `lbug = "=0.22.3"`, LadybugDB's official Rust crate, built from the crate's C++ sources (`LBUG_BUILD_FROM_SOURCE` in `.cargo/config.toml`; needs CMake and OpenSSL 3). A `graph.db` written by the former `kuzu = "=0.11.3"` backend cannot be opened: delete `.svelo/graph.db*` and run `svelo db sync` again. Trend snapshots stored in the old file are lost.
+3. **Optional Cargo feature `db`:** the C++ backend increases build time and binary size. Without `db`, only the `db` commands and `graph_query` are absent; all analyses are included. Release archives contain the build without `db` ([RELEASES.md](RELEASES.md)); `cargo build -p svelo-cli --features db` adds it.
 4. **Read-only external access:** CLI/MCP queries pass through a sanitizer allowing only `MATCH`/`RETURN` and enforcing `LIMIT`. Only `sync` can write.
 
 ### 8.2 DB schema
@@ -486,35 +486,35 @@ RETURN DISTINCT a.name LIMIT 25;
 
 | Option | Purpose | Setup |
 | --- | --- | --- |
-| `archguard graph --format mermaid\|dot` | Documentation, PR comments, READMEs | None (text output) |
-| `archguard-desktop [PATH]` | **Desktop app**: World view, graph/tree, matrix, calls, services, quality, security and arc42 with explicit simulation and SimOp export | Install the desktop app |
-| `archguard diagram [PATH] [ID]` | The arc42 diagram catalogue and one diagram drawn in the terminal | None (text output) |
-| Ladybug Explorer web UI on `.archguard/graph.db` | Interactive Cypher exploration and graph rendering | Start a Docker container |
-| [G.V()](https://gdotv.com/) on `.archguard/graph.db` | Graph IDE: query editor, layouts, debugging | Desktop app |
-| `archguard graph --format graphml\|gexf` → Gephi Lite / yEd | Large graphs, layout algorithms, cluster analysis | Import the file |
+| `svelo graph --format mermaid\|dot` | Documentation, PR comments, READMEs | None (text output) |
+| `svelo-desktop [PATH]` | **Desktop app**: World view, graph/tree, matrix, calls, services, quality, security and arc42 with explicit simulation and SimOp export | Install the desktop app |
+| `svelo diagram [PATH] [ID]` | The arc42 diagram catalogue and one diagram drawn in the terminal | None (text output) |
+| Ladybug Explorer web UI on `.svelo/graph.db` | Interactive Cypher exploration and graph rendering | Start a Docker container |
+| [G.V()](https://gdotv.com/) on `.svelo/graph.db` | Graph IDE: query editor, layouts, debugging | Desktop app |
+| `svelo graph --format graphml\|gexf` → Gephi Lite / yEd | Large graphs, layout algorithms, cluster analysis | Import the file |
 
 ---
 
 ## 9. CLI specification
 
-One binary: `archguard`. Global flags: `--config <path>`, `--format`
+One binary: `svelo`. Global flags: `--config <path>`, `--format`
 (default `text`), `--quiet`, `-v`. For reproducible comparisons without layer
 inference, set `derive_layers = false` in the config.
 
 The command catalog is in [site/docs/cli.html](site/docs/cli.html); the
 everyday commands are in [README.md](README.md#common-workflows).
-`archguard --help` and `archguard <command> --help` show the exact arguments.
+`svelo --help` and `svelo <command> --help` show the exact arguments.
 
 **Exit codes:** `0` success · `1` violations found (`check`, `cycles --fail-on-found`; `security --fail-on-found` also counts configuration findings)
 · `2` usage error · `3` analysis error, such as an unreadable path.
 
-CI example: `archguard check . --baseline --format sarif > archguard.sarif`
+CI example: `svelo check . --baseline --format sarif > svelo.sarif`
 
 ---
 
 ## 10. MCP specification
 
-Transport: **stdio**, the standard for local agents. Register `archguard mcp
+Transport: **stdio**, the standard for local agents. Register `svelo mcp
 --root .` as the server command in your MCP client. The canonical server root
 bounds all project, baseline and DB paths, including symlink targets. Relative
 arguments resolve against this root, not the process working directory. Only CLI
@@ -533,7 +533,7 @@ context and are therefore short.
 ### 10.2 Tool interface
 
 The server reports its current tools and their schemas through MCP
-`tools/list`; the definitions are in `crates/archguard-mcp/src/`. Response limits
+`tools/list`; the definitions are in `crates/svelo-mcp/src/`. Response limits
 are in Section 10.1. Finding queries share `generate_review` with the CLI; they
 neither introduce a second error classification nor save reviews or decisions.
 
@@ -552,16 +552,16 @@ Agent: check {}                          → current gate status
 
 ---
 
-## 11. Configuration (`archguard.toml`)
+## 11. Configuration (`svelo.toml`)
 
 Default paths, legacy compatibility and analysis data storage are described in
 [project conventions](README.md#configuration-and-project-data).
 
 **Resolution: `declared ⇐ derived ⇐ default`.** Each value comes first from
-`archguard.toml`, otherwise from the analyzed project, otherwise from its default.
-A run does not require `archguard.toml`. The file contains only deviations from
+`svelo.toml`, otherwise from the analyzed project, otherwise from its default.
+A run does not require `svelo.toml`. The file contains only deviations from
 inference and inferred rules that should act as CI gates. Per-section provenance appears in the report's `config` block (Section 5);
-`archguard config` and MCP `config_view` show for each value whether it is
+`svelo config` and MCP `config_view` show for each value whether it is
 declared, derived or default.
 
 | Section | Inference when not declared |
@@ -578,8 +578,8 @@ layer definition comes from:
 
 | Layer provenance | `LayerViolation` severity | `check` behavior |
 | --- | --- | --- |
-| Derived (absent from `archguard.toml`) | `Info` | Remains `pass` |
-| Declared (`archguard.toml`) | `Error` | Blocks (`status: fail`, exit code 1) |
+| Derived (absent from `svelo.toml`) | `Info` | Remains `pass` |
+| Declared (`svelo.toml`) | `Error` | Blocks (`status: fail`, exit code 1) |
 
 Modules **in** cycles cannot be ranked. They receive an informational
 `layer_unranked` finding ("cycle prevents layering") instead of layer violations.
@@ -604,7 +604,7 @@ deny_cycles = "module"
 max_scc_size = 1
 ```
 
-**Example — file generated by `archguard init`:**
+**Example — file generated by `svelo init`:**
 
 ```toml
 derive_layers = true
@@ -635,12 +635,12 @@ may_depend_on = ["domain", "application"]
 [rules]
 deny_cycles = "module"      # intent (default)
 max_scc_size = 1            # intent (default)
-baseline = ".archguard/baseline.json"  # relative, no `..`/symlinks; `baseline write` only below .archguard
+baseline = ".svelo/baseline.json"  # relative, no `..`/symlinks; `baseline write` only below .svelo
 # max_acd = 3.42                  # measured: 3.42; suggested gate from init (0 = off)
 # max_instability_core = 0.05     # measured core instability; suggested gate (0 = off)
 
 [store]                     # default
-db = ".archguard/graph.db"
+db = ".svelo/graph.db"
 sync_on_check = false
 
 [arc42]                     # default; diagrams of arc42.md (ADR 0006)
@@ -656,16 +656,16 @@ deny = []                   # SPDX ids that always violate
 unknown = "allow"           # "deny": no stated licence violates
 ```
 
-`archguard init` writes the inferred values and measured thresholds as
+`svelo init` writes the inferred values and measured thresholds as
 commented-out suggestions.
 
 ---
 
-## 12. Safeguards for ArchGuard's architecture
+## 12. Safeguards for Svelo's architecture
 
-1. **Cargo metadata allowlist:** `scripts/checks/check_architecture.py` checks the twenty-six workspace crates and every manifest dependency against Section 3.2, including build, dev, optional and target-specific entries. Seventy-six edges are currently allowed and present (including ten dev-only edges to `archguard-test-support`). Cargo alone does not prevent forbidden acyclic layer edges.
-2. **Dependency sink:** shared types live in `archguard-core`. L1 crates (`extract`, `analysis`, `report`, `store`) have no dependencies on one another; a type needed by several L1 crates belongs in `archguard-core`.
-3. **CI source scan:** `archguard check .` additionally runs with ArchGuard's own `archguard.toml`. It resolves imports between the workspace crates, but only those used in scanned non-test source; the manifest allowlist also covers declared build, dev, optional and target-specific dependencies, so the scan does not replace it.
+1. **Cargo metadata allowlist:** `scripts/checks/check_architecture.py` checks the twenty-six workspace crates and every manifest dependency against Section 3.2, including build, dev, optional and target-specific entries. Seventy-six edges are currently allowed and present (including ten dev-only edges to `svelo-test-support`). Cargo alone does not prevent forbidden acyclic layer edges.
+2. **Dependency sink:** shared types live in `svelo-core`. L1 crates (`extract`, `analysis`, `report`, `store`) have no dependencies on one another; a type needed by several L1 crates belongs in `svelo-core`.
+3. **CI source scan:** `svelo check .` additionally runs with Svelo's own `svelo.toml`. It resolves imports between the workspace crates, but only those used in scanned non-test source; the manifest allowlist also covers declared build, dev, optional and target-specific dependencies, so the scan does not replace it.
 
 ---
 
@@ -673,8 +673,8 @@ commented-out suggestions.
 
 - **Unit tests** in every crate.
 - **Fixtures:** test projects under `fixtures/`, including `ts-cyclic/` (cycles), `py-layers/` (layer violation), `rs-clean/` (no findings), `java-packages/`, `cs-namespaces/`, `php-psr4/`.
-- **Golden-file tests:** `crates/archguard-cli/tests/goldens.rs` compares JSON output for the fixtures with `crates/archguard-cli/tests/goldens/*.json`.
-- **CLI integration tests:** `assert_cmd` in `crates/archguard-cli/tests/` checks exit codes and output.
+- **Golden-file tests:** `crates/svelo-cli/tests/goldens.rs` compares JSON output for the fixtures with `crates/svelo-cli/tests/goldens/*.json`.
+- **CLI integration tests:** `assert_cmd` in `crates/svelo-cli/tests/` checks exit codes and output.
 - **CI (GitHub Actions):** reproducible slim/DB checks, real CLI/MCP transport tests, architecture allowlist, source scan and weekly dependency checks. Commands: [ci.yml](.github/workflows/ci.yml); advisory decisions: [SECURITY.md](SECURITY.md).
 
 ---
@@ -694,65 +694,65 @@ commented-out suggestions.
 | Stateless zoom: clients send `expanded` | Per-client server sessions | MCP server without session state; the desktop app keeps its own zoom state |
 | Containment hierarchy, views as aggregated graphs | Separate graph per level | One data model; every zoom level is a `Graph`, analyses and formatters have no level-specific code |
 | Config inference and promotion (`declared ⇐ derived ⇐ default`) | Fully manual configuration or inference alone | Inference alone produces no violation on its own graph. Severity by provenance (derived ⇒ Info, declared ⇒ Error) allows runs without configuration and CI gates from declared rules |
-| Shared SimOps JSON contract (desktop export, CLI `--ops`, MCP `simulate`) | UI that writes source directly, or CLI-only simulation | One format for desktop, CLI and MCP; ArchGuard does not write source code |
+| Shared SimOps JSON contract (desktop export, CLI `--ops`, MCP `simulate`) | UI that writes source directly, or CLI-only simulation | One format for desktop, CLI and MCP; Svelo does not write source code |
 
 ---
 
 ## 15. Feature set
 
-ArchGuard combines dependency analysis, architecture rules and simulation through
+Svelo combines dependency analysis, architecture rules and simulation through
 the CLI, MCP and desktop app. Analysis limits are in [README.md](README.md).
 
 | Feature | Implementation | Status |
 | --- | --- | --- |
 | Cycle detection and breakup suggestions | SCC, cycle sampling, cut scoring with explanations | Implemented |
-| Architecture rules (layers, components) | `archguard.toml` layer rules and layer **inference** with promotion (Section 11) | Implemented |
+| Architecture rules (layers, components) | `svelo.toml` layer rules and layer **inference** with promotion (Section 11) | Implemented |
 | Basic metrics (Martin: Ca/Ce/instability) | Incoming/outgoing coupling and instability from the dependency graph | Implemented |
 | Hierarchical drill-down / zoom | Containment tree and views (Section 5.2): `graph_expand`, `--expand`, desktop double-click zoom | Implemented |
 | Cycle visualization | Desktop cycle views, DSM markers, terminal diagrams, Mermaid/DOT export | Implemented |
-| Dependency structure matrix (DSM) | `archguard dsm`, MCP `dsm`, desktop Matrix tab | Implemented |
+| Dependency structure matrix (DSM) | `svelo dsm`, MCP `dsm`, desktop Matrix tab | Implemented |
 | Lakos metrics (ACD/CCD/NCCD) | Section 7, at every zoom level | Implemented |
-| Virtual refactoring (simulation) | `archguard simulate` / MCP `simulate`: move/cut/merge, findings delta | Implemented |
+| Virtual refactoring (simulation) | `svelo simulate` / MCP `simulate`: move/cut/merge, findings delta | Implemented |
 | Trends / history | `snapshot`/`trend` and graph DB time series | Implemented |
 | Quality gates | `[rules]` thresholds (`max_scc_size`, `max_acd`, …) and exit code | Implemented |
 | Graph queries | openCypher through `graph_query`/`db query` | Implemented (`db` feature) |
 | Symbol-level analysis and quality metrics | Java/C#/TypeScript/JavaScript/Go compiler helpers; scope and measurement rules in [README: Extended quality metrics](README.md#languages-and-source-metrics) | Implemented; measurement coverage is reported |
-| Duplicate detection | [CPD XML import](README.md#languages-and-source-metrics) or the opt-in built-in token scanner (`archguard-extract::clones`: rolling hash over lexer tokens, Type 1 and optionally Type 2), both with locations, source freshness and review findings in the same snapshot, marked by `producer` | Implemented |
+| Duplicate detection | [CPD XML import](README.md#languages-and-source-metrics) or the opt-in built-in token scanner (`svelo-extract::clones`: rolling hash over lexer tokens, Type 1 and optionally Type 2), both with locations, source freshness and review findings in the same snapshot, marked by `producer` | Implemented |
 | Review metrics | Analysis payload `review_kpis` block: propagation cost, SDP, zones, tangledness, hub Gini, layer drift, debt density, API surface, leaks, risk gaps and health; definitions and limits below | Implemented; measurement limits below |
-| Decision register | `archguard review-decision` / MCP `review_decisions`; `.archguard/reviews.json`, atomic upsert by ID (format below) | Implemented |
-| PR comment | `archguard review --format pr-comment --base <ref>` / MCP `pr_comment`; format below | Implemented |
-| Evaluation against an expert assessment | `archguard evaluate` / MCP `evaluation`: recall and precision against `.archguard/assessment.toml`, written by a human expert; format, matching rule and metrics in [ADR 0005](docs/adr/0005-evaluation-against-expert-assessment.md) | Implemented; no assessments shipped |
-| Native desktop app | `archguard-desktop` (Slint) on the engine API; decision and scope in [ADR 0002](docs/adr/0002-native-desktop-ui.md) | Prototype |
-| Quality goal assessment | `[[architecture.goals]]` with optional ISO/IEC 25010 `attribute`, `scope` globs and `scenario`; `archguard-analysis/src/goals.rs` links findings, review KPIs and saved evidence to goals by a fixed mapping; shown in `architecture_context`, `archguard doc` and arc42 chapters 1 and 10 ([ADR 0003](docs/adr/0003-quality-goal-assessment.md)) | Implemented |
+| Decision register | `svelo review-decision` / MCP `review_decisions`; `.svelo/reviews.json`, atomic upsert by ID (format below) | Implemented |
+| PR comment | `svelo review --format pr-comment --base <ref>` / MCP `pr_comment`; format below | Implemented |
+| Evaluation against an expert assessment | `svelo evaluate` / MCP `evaluation`: recall and precision against `.svelo/assessment.toml`, written by a human expert; format, matching rule and metrics in [ADR 0005](docs/adr/0005-evaluation-against-expert-assessment.md) | Implemented; no assessments shipped |
+| Native desktop app | `svelo-desktop` (Slint) on the engine API; decision and scope in [ADR 0002](docs/adr/0002-native-desktop-ui.md) | Prototype |
+| Quality goal assessment | `[[architecture.goals]]` with optional ISO/IEC 25010 `attribute`, `scope` globs and `scenario`; `svelo-analysis/src/goals.rs` links findings, review KPIs and saved evidence to goals by a fixed mapping; shown in `architecture_context`, `svelo doc` and arc42 chapters 1 and 10 ([ADR 0003](docs/adr/0003-quality-goal-assessment.md)) | Implemented |
 | IDE plugins | Not planned; desktop app, DB explorer UI and G.V() instead | — |
 
 ### Review metrics and their limits
 
-All values originate in pure `archguard-analysis` computations and
-`archguard-extract` scanners; the engine aggregates them in
-`archguard-engine/src/kpi_payload.rs`. Everywhere, `null` means "not measured",
+All values originate in pure `svelo-analysis` computations and
+`svelo-extract` scanners; the engine aggregates them in
+`svelo-engine/src/kpi_payload.rs`. Everywhere, `null` means "not measured",
 never "clean" or zero.
 
 - **Propagation cost** (`pc.rs`): for each cyclic SCC, its members plus all nodes reachable through original edges, divided by the view's node count. An acyclic view returns no entries: this records the state, not a measurement of 0. Edges to unknown node IDs are omitted. This measures static import reachability, not runtime behavior.
 - **SDP violations** (`sdp.rs`): an edge A → B in the configured `[modules].depth` view where `I(B) > I(A)`, with `I = Fan-out / (Fan-in + Fan-out)` computed in `f32`. Missing endpoint metrics cause the edge to be skipped, never guessed. Equal instability is not a violation.
-- **A/I zones** (`zones.rs`): classify by `D′ = |A + I − 1|` outside the ±1/3 corridor; `A + I < 1` is the Zone of Pain, `A + I > 1` the Zone of Uselessness. `A` requires compiler evidence. Boundaries without abstractness measurements remain `unmeasured`. The pipeline runs no compiler, so the cached KPI block keeps `zones` at `None`. The desktop app fills it from the node-scope abstraction metrics of the performance analysis (Java and C#, Rust from syntax declarations; Rust impl blocks and function groups are no types); SCC metrics are not counted again. Without a single measurable boundary it stays `None` and the panel displays "not measured". The text report (`archguard scan`, `archguard check`) and the MCP `review_kpis` tool read the cached block and report zones as not measured unless asked otherwise: `--measure-zones` on `scan`/`check` and `measure_zones=true` on `review_kpis` run the same call and performance analysis (`archguard_engine::measure_review_zones`) and fill `zones` before output. The opt-in exists because the compiler helpers are slow; it does not change the rule that zones stay `None` without a measurable Java, C# or Rust boundary.
+- **A/I zones** (`zones.rs`): classify by `D′ = |A + I − 1|` outside the ±1/3 corridor; `A + I < 1` is the Zone of Pain, `A + I > 1` the Zone of Uselessness. `A` requires compiler evidence. Boundaries without abstractness measurements remain `unmeasured`. The pipeline runs no compiler, so the cached KPI block keeps `zones` at `None`. The desktop app fills it from the node-scope abstraction metrics of the performance analysis (Java and C#, Rust from syntax declarations; Rust impl blocks and function groups are no types); SCC metrics are not counted again. Without a single measurable boundary it stays `None` and the panel displays "not measured". The text report (`svelo scan`, `svelo check`) and the MCP `review_kpis` tool read the cached block and report zones as not measured unless asked otherwise: `--measure-zones` on `scan`/`check` and `measure_zones=true` on `review_kpis` run the same call and performance analysis (`svelo_engine::measure_review_zones`) and fill `zones` before output. The opt-in exists because the compiler helpers are slow; it does not change the rule that zones stay `None` without a measurable Java, C# or Rust boundary.
 - **Tangledness** (`tangles.rs`): proportion of view nodes belonging to a cyclic SCC with more than one member.
 - **Hub Gini** (`tangles.rs`): Gini coefficient of fan-in distribution plus the edge share of the five largest hubs (`top_share`). Without total reference counts in the graph, edge load is a sample lower bound and labeled accordingly.
 - **Layer drift** (`layer_drift.rs`): deviation of inferred rankings from declared layers. Without declared layers, the value stays `None`; inferred layers do not establish a drift finding.
 - **Debt density** (`debt.rs`): TODO/FIXME/HACK/XXX markers in comments per thousand lines. This uses a documented line heuristic, not a parser: a marker inside a string literal can match when the line opens a comment token. At 0 lines, `per_kloc` remains `null`.
 - **Health index** (`health.rs`): weighted mean of normalized parts (`tangledness`, `hubs`, `sdp`, optionally `coverage`), score 0–100, green from 80 and yellow from 50. Weights come from `[review] health_weights`, with 1.0 for unconfigured parts. Parts without evidence are excluded; if no part has a positive finite weight, the score stays `None`. Trends require a previous snapshot.
 
-The **decision register** is `.archguard/reviews.json`, formatted as
+The **decision register** is `.svelo/reviews.json`, formatted as
 `ReviewRegister { version, decisions[] }`. Entries contain `id` (default: finding
 ID), `finding_ref`, `decision` (`fix`/`defer`/`accept-risk`), `adr_link`, `note`,
 `author` (CLI: `cli`, MCP: `mcp`) and ISO-8601 UTC `ts`. Recording the same ID again
 replaces its entry (upsert by ID). Only the engine writes it
-(`archguard-engine/src/review_register.rs`): serialize to a temporary file in the
+(`svelo-engine/src/review_register.rs`): serialize to a temporary file in the
 same directory, then rename. A crash leaves no partially written register, and a
 rejected input never reaches the writer. `accept-risk` without an ADR link triggers
 the `[review]` gate `adr_required_on_accept_risk` (CLI: exit 2, MCP: Invalid Params).
 
-`archguard review --decisions FILE` uses the same register. Its entries are bound
+`svelo review --decisions FILE` uses the same register. Its entries are bound
 to a review finding: `id` and `finding_ref` are the finding's SHA-256 ID, plus
 `finding_fingerprint`, optional `expires_on` (inclusive UTC day, required for
 `accept-risk`) and `links`. A changed fingerprint reopens the finding; `fix` shows
@@ -760,13 +760,13 @@ as planned, `defer` as deferred. The import file is a decision document
 (`schema_version` 2, `review_revision`, `decision_revision`, `decisions[]`); it
 replaces the review-bound entries and keeps entries recorded with
 `review-decision` or MCP. Older versions kept review decisions in
-`.archguard/review-decisions.json`: reads merge that file, and the next register
+`.svelo/review-decisions.json`: reads merge that file, and the next register
 write moves its entries into `reviews.json` and deletes it. One engine function
-builds the document (`review_decision_document`): `archguard review-decision
+builds the document (`review_decision_document`): `svelo review-decision
 export [--out FILE]` prints it for a review generated now, and the desktop app
 (View → Review decisions…) records it through the same import or exports it.
 
-The **PR comment** (`archguard-report/src/pr_comment.rs`) renders fixed sections:
+The **PR comment** (`svelo-report/src/pr_comment.rs`) renders fixed sections:
 `## Architektur-Review`, `### Zusammenfassung` (deltas for prioritized findings, cyclic
 nodes, largest SCC, ACD and NCCD), `### Neue Befunde seit base`,
 `### Behoben seit base` and `### Akzeptierte Risiken` (only `accept-risk` decisions,

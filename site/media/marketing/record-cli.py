@@ -54,7 +54,7 @@ def main():
     if result.returncode not in (0, 1) or not result.stdout.strip():
         raise ValueError(f"review did not produce a PR comment: exit {result.returncode}")
     (site / "assets/marketing/petclinic-pr-comment.md").write_text(normalized(result.stdout, root))
-    policy = (root / "archguard.toml").read_text()
+    policy = (root / "svelo.toml").read_text()
     provenance = {
         "kind": "Local generated PR-comment artifact; no GitHub PR was created or posted to.",
         "scenario": "Deliberately restrictive local teaching policy; not an upstream defect report.",
@@ -62,8 +62,8 @@ def main():
         "cli_version": subprocess.check_output([str(args.cli.resolve()), "--version"], text=True).strip(),
         "target": "working tree with unchanged tracked sources and a local illustrative policy",
         "tracked_source_changes": subprocess.check_output(["git", "-C", str(root), "diff", "HEAD", "--name-only"], text=True).splitlines(),
-        "policy_file": "archguard.toml", "policy_sha256": hashlib.sha256(policy.encode()).hexdigest(),
-        "policy": policy, "command": ["archguard", "review", ".", "--base", base, "--format", "pr-comment"],
+        "policy_file": "svelo.toml", "policy_sha256": hashlib.sha256(policy.encode()).hexdigest(),
+        "policy": policy, "command": ["svelo", "review", ".", "--base", base, "--format", "pr-comment"],
         "exit_code": result.returncode,
         "policy_application": "The review command passes its current effective configuration to compare_to_ref for the base comparison.",
         "interpretation": "Review candidates are not a claim of a source-code regression or a real pull request; inspect the raw generated result.",

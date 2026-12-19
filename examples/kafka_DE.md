@@ -13,7 +13,7 @@ ausgeschlossen. Die Analyse führt keinen Kafka-Build und keinen Kafka-Code aus.
 
 ## Gemessener Stand
 
-Auswertung vom 10.11.2026 mit ArchGuard 0.3.1 auf dem obigen Commit:
+Auswertung vom 10.11.2026 mit Svelo 0.3.1 auf dem obigen Commit:
 
 | Messung | Ergebnis |
 | --- | ---: |
@@ -47,23 +47,23 @@ sind dadurch begrenzt.
 
 ## Wiederholen
 
-Vom ArchGuard-Repository aus:
+Vom Svelo-Repository aus:
 
 ```bash
 git clone --depth 1 --single-branch --branch 4.1.0 \
   https://github.com/apache/kafka.git examples/checkouts/kafka
-mkdir -p examples/checkouts/kafka/.archguard .archguard/reports/kafka-world
-cp -n examples/kafka.toml examples/checkouts/kafka/.archguard/archguard.toml
+mkdir -p examples/checkouts/kafka/.svelo .svelo/reports/kafka-world
+cp -n examples/kafka.toml examples/checkouts/kafka/.svelo/svelo.toml
 
-target/release/archguard scan examples/checkouts/kafka --level file --format json \
-  --out .archguard/reports/kafka-world/graph.json \
-  > .archguard/reports/kafka-world/scan.json
+target/release/svelo scan examples/checkouts/kafka --level file --format json \
+  --out .svelo/reports/kafka-world/graph.json \
+  > .svelo/reports/kafka-world/scan.json
 python3 scripts/integration/test_kafka_example.py
 
-python3 scripts/integration/test_kafka_mcp.py target/release/archguard
+python3 scripts/integration/test_kafka_mcp.py target/release/svelo
 ```
 
-Den Checkout in der Desktop-App öffnen (`archguard-desktop examples/checkouts/kafka`);
+Den Checkout in der Desktop-App öffnen (`svelo-desktop examples/checkouts/kafka`);
 ihre World-Ansicht beginnt mit der Übersicht einschließlich des zweiten Wurzelpakets.
 Für die Klassenmessungen wird ein JDK 17+
 benötigt. Die zusätzliche JSON-Ausgabeprüfung läuft mit

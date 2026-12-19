@@ -18,17 +18,17 @@
 [Apache Commons Collections](https://commons.apache.org/proper/commons-collections/)
 ergänzt Javas Collections unter anderem um Maps, Bags, Iteratoren, Tries und
 Bloomfilter. Die Paketstruktur und expliziten Java-Imports eignen sich für den
-gegenwärtigen ArchGuard-Scanner.
+gegenwärtigen Svelo-Scanner.
 
 Verwendet wird **4.6.0**, Tag `rel/commons-collections-4.6.0`, festgehalten auf
 Commit [`4107624de41aeed37985d2a069fad41992fd71a2`](https://github.com/apache/commons-collections/tree/4107624de41aeed37985d2a069fad41992fd71a2).
 Upstream-Lizenz: Apache-2.0; `LICENSE.txt` und `NOTICE.txt` bleiben im Checkout.
-Der fremde Quellcode liegt unter `checkouts/`, das im ArchGuard-Repository ignoriert
+Der fremde Quellcode liegt unter `checkouts/`, das im Svelo-Repository ignoriert
 wird. Die Analyse benötigt keinen Build und keine installierten Java-Abhängigkeiten.
 
 ## Starten
 
-Alle Befehle vom ArchGuard-Repository-Root ausführen. Den Clone-Befehl einmal
+Alle Befehle vom Svelo-Repository-Root ausführen. Den Clone-Befehl einmal
 für eine frische Arbeitskopie ausführen.
 
 ```bash
@@ -36,20 +36,20 @@ git clone --depth 1 --single-branch --branch rel/commons-collections-4.6.0 \
   https://github.com/apache/commons-collections.git examples/checkouts/commons-collections
 git -C examples/checkouts/commons-collections rev-parse HEAD
 
-mkdir -p examples/checkouts/commons-collections/.archguard
+mkdir -p examples/checkouts/commons-collections/.svelo
 cp -n examples/commons-collections.toml \
-  examples/checkouts/commons-collections/.archguard/archguard.toml
+  examples/checkouts/commons-collections/.svelo/svelo.toml
 
-archguard-desktop examples/checkouts/commons-collections
+svelo-desktop examples/checkouts/commons-collections
 ```
 
 Die ausgegebene Commit-ID muss mit dem oben verlinkten Stand übereinstimmen.
 
 Die [Konfigurationsvorlage](commons-collections.toml) wird beim Setup in den
 analysierten Checkout kopiert; `cp -n` erhält eine dort bereits vorhandene Config.
-Danach wird `.archguard/archguard.toml` automatisch geladen. Graph, effektive
+Danach wird `.svelo/svelo.toml` automatisch geladen. Graph, effektive
 Config und Berichte liegen ebenfalls im Checkout unter
-`.archguard`, wie im [Projektstandard](../README_DE.md#konfiguration-und-projektdaten)
+`.svelo`, wie im [Projektstandard](../README_DE.md#konfiguration-und-projektdaten)
 beschrieben. `--config examples/commons-collections.toml` bleibt als explizite
 Alternative verfügbar.
 
@@ -62,7 +62,7 @@ Der Graph startet mit den 18 direkten Unterpaketen; die 55 direkten Dateien lass
 
 ## Gemessener Umfang
 
-Analyse vom 27.10.2026 mit ArchGuard 0.1.0 und der obigen Konfiguration:
+Analyse vom 27.10.2026 mit Svelo 0.1.0 und der obigen Konfiguration:
 
 | Ebene | Ergebnis |
 | --- | --- |
@@ -84,7 +84,7 @@ Quelltext geprüft. Diese Calls-Daten sind unabhängig von den Importkanten.
 
 ## Einstieg im Graphen
 
-> Aufgezeichnet im Browser-Web-Viewer, der am 2026-11-19 entfernt wurde. Die Desktop-App zeigt dieselben Belege in den Tabs Graph, Matrix und Calls (Bedienelemente können anders heißen); `archguard cycles` und `archguard calls` mit `--format json` geben sie aus.
+> Aufgezeichnet im Browser-Web-Viewer, der am 2026-11-19 entfernt wurde. Die Desktop-App zeigt dieselben Belege in den Tabs Graph, Matrix und Calls (Bedienelemente können anders heißen); `svelo cycles` und `svelo calls` mit `--format json` geben sie aus.
 
 1. **Cycles → scc-2** fokussiert den kleinen Zyklus zwischen `ComparatorUtils.java`
    und dem Paket `comparators`. Er eignet sich als überschaubarer Einstieg.
@@ -109,20 +109,20 @@ der statischen Analyse stehen in der [README](../README_DE.md).
 CLI-Abfragen für denselben Stand:
 
 ```bash
-target/debug/archguard scan examples/checkouts/commons-collections \
+target/debug/svelo scan examples/checkouts/commons-collections \
   --level file
-target/debug/archguard cycles examples/checkouts/commons-collections \
+target/debug/svelo cycles examples/checkouts/commons-collections \
   --format json
-target/debug/archguard hotspots examples/checkouts/commons-collections \
+target/debug/svelo hotspots examples/checkouts/commons-collections \
   --top 20 --format json
-target/debug/archguard performance examples/checkouts/commons-collections \
+target/debug/svelo performance examples/checkouts/commons-collections \
   --format json
-target/debug/archguard co-change examples/checkouts/commons-collections \
+target/debug/svelo co-change examples/checkouts/commons-collections \
   --since 6.months --format json
 ```
 
 Der Scan speichert seinen vollständigen Importgraph unter
-`examples/checkouts/commons-collections/.archguard/graph.json`.
+`examples/checkouts/commons-collections/.svelo/graph.json`.
 
 **Review priorities** öffnete im Web-Viewer eine begründete Rangliste. Gelbe P1/P2-Marken
 zeigen Kandidaten, der Inspektor erklärt Kopplung, Zyklusbeitrag, transitive Nutzer

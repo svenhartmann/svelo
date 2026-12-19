@@ -5,7 +5,7 @@
 Die [OpenTelemetry Demo](https://github.com/open-telemetry/opentelemetry-demo) ist
 ein Onlineshop, dessen Dienste in Go, Java, C#, TypeScript, Rust, PHP, Ruby, C++,
 Kotlin und weiteren Sprachen geschrieben sind und über eine Docker-Compose-Datei
-zusammenspielen. ArchGuard liest die Compose-Datei, die Collector-Konfiguration
+zusammenspielen. Svelo liest die Compose-Datei, die Collector-Konfiguration
 und die Quellen der Dienste. Es baut und startet keinen Container.
 
 Verwendet wird Commit
@@ -15,14 +15,14 @@ Der Quellcode liegt ausschließlich unter dem ignorierten `examples/checkouts/op
 
 ## Start
 
-Im ArchGuard-Repository ausführen:
+Im Svelo-Repository ausführen:
 
 ```bash
 git clone https://github.com/open-telemetry/opentelemetry-demo.git \
   examples/checkouts/opentelemetry-demo
 git -C examples/checkouts/opentelemetry-demo checkout 33bd823107b1b38eaa88dd4ef625cc16d60475d4
 
-archguard-desktop examples/checkouts/opentelemetry-demo
+svelo-desktop examples/checkouts/opentelemetry-demo
 ```
 
 **Services** wählen. Eine Konfigurationsdatei
@@ -30,7 +30,7 @@ ist nicht nötig.
 
 ## Gemessener Stand
 
-Auswertung vom 10.11.2026 mit ArchGuard 0.3.1 auf dem obigen Commit:
+Auswertung vom 10.11.2026 mit Svelo 0.3.1 auf dem obigen Commit:
 
 | Messung | Ergebnis |
 | --- | ---: |
@@ -64,10 +64,10 @@ nginx-Status des Image-Providers liest
 `/services/otel-collector/environment/FRONTEND_PROXY_ADDR` in `compose.yaml`.
 
 Das ist ein Monitoring-Rückverweis, kein fachlicher Aufrufzyklus. Genau deshalb
-hält ArchGuard Konfigurationsverweise, API-Aufrufe und Startreihenfolge getrennt.
+hält Svelo Konfigurationsverweise, API-Aufrufe und Startreihenfolge getrennt.
 
 ```bash
-archguard services examples/checkouts/opentelemetry-demo --format json
+svelo services examples/checkouts/opentelemetry-demo --format json
 ```
 
 ## Grenzen der Aussage

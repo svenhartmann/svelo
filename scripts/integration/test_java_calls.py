@@ -6,12 +6,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-HELPER = Path(__file__).resolve().parents[2] / "crates/archguard-semantic/src/ArchguardCallScanner.java"
+HELPER = Path(__file__).resolve().parents[2] / "crates/svelo-semantic/src/SveloCallScanner.java"
 JAVAC_API = "jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"
 
 
 def analyze(sources, max_calls=None, max_errors=None):
-    with tempfile.TemporaryDirectory(prefix="archguard-java-test-") as temp:
+    with tempfile.TemporaryDirectory(prefix="svelo-java-test-") as temp:
         root = Path(temp)
         empty = root / "empty"
         empty.mkdir()
@@ -23,7 +23,7 @@ def analyze(sources, max_calls=None, max_errors=None):
             manifest.extend((str(path), name, name))
         manifest_path = root / "sources"
         manifest_path.write_text("\0".join(manifest) + "\0")
-        cap = [] if max_errors is None else [f"-Darchguard.maxErrors={max_errors}"]
+        cap = [] if max_errors is None else [f"-Dsvelo.maxErrors={max_errors}"]
         command = ["java", "-Xmx512m", *cap, "--add-exports", JAVAC_API, "--class-path", str(empty), str(HELPER), str(manifest_path), str(empty)]
         if max_calls is not None:
             context_path = root / "context"

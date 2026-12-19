@@ -17,26 +17,26 @@ only in the ignored `examples/checkouts/jellyfin` directory.
 
 ## Start
 
-Run commands from the ArchGuard repository. Clone once for a fresh checkout:
+Run commands from the Svelo repository. Clone once for a fresh checkout:
 
 ```bash
 git clone --depth 1 --single-branch --branch v10.11.11 \
   https://github.com/jellyfin/jellyfin.git examples/checkouts/jellyfin
 git -C examples/checkouts/jellyfin rev-parse HEAD
 
-mkdir -p examples/checkouts/jellyfin/.archguard
-cp -n examples/jellyfin.toml examples/checkouts/jellyfin/.archguard/archguard.toml
+mkdir -p examples/checkouts/jellyfin/.svelo
+cp -n examples/jellyfin.toml examples/checkouts/jellyfin/.svelo/svelo.toml
 
-archguard-desktop examples/checkouts/jellyfin
+svelo-desktop examples/checkouts/jellyfin
 ```
 
 The commit ID must match the linked revision above. Other examples can be open
 alongside it.
 
 Setup copies the [configuration template](jellyfin.toml) into the analyzed
-checkout; `cp -n` preserves an existing config. `.archguard/archguard.toml` is then
+checkout; `cp -n` preserves an existing config. `.svelo/svelo.toml` is then
 loaded automatically. The graph, effective config and reports
-also live under the checkout's `.archguard`, following the
+also live under the checkout's `.svelo`, following the
 [project convention](../README.md#configuration-and-project-data).
 `--config examples/jellyfin.toml` remains an explicit alternative.
 
@@ -68,7 +68,7 @@ against the sources. The file cycle includes `ExtraRuleResolver.cs:28` calling
 `ExtraRuleResolver.GetExtraInfo`. Reproduce the automated check with .NET SDK 8+:
 
 ```bash
-cargo build -p archguard-cli --all-features --locked
+cargo build -p svelo-cli --all-features --locked
 python3 scripts/integration/test_jellyfin_example.py
 ```
 
@@ -79,7 +79,7 @@ selection. This was not a browser acceptance test.
 
 ## Explore the graph
 
-> Recorded in the browser web viewer, removed on 2026-11-19. The desktop app shows the same evidence in its Graph, Matrix and Calls tabs (control names can differ); `archguard cycles` and `archguard calls` with `--format json` print it.
+> Recorded in the browser web viewer, removed on 2026-11-19. The desktop app shows the same evidence in its Graph, Matrix and Calls tabs (control names can differ); `svelo cycles` and `svelo calls` with `--format json` print it.
 
 1. **Cycles → scc-3** shows `Jellyfin/MediaEncoding` and `MediaBrowser/Controller` as a small group at the initial depth.
 2. Select a direction and read evidence in the inspector: `src/Jellyfin.MediaEncoding.Hls/Cache/CacheDecorator.cs:9` imports `MediaBrowser.Controller.Persistence`; in the other direction, `MediaBrowser.Controller/Library/IKeyframeManager.cs:5` imports `Jellyfin.MediaEncoding.Keyframes`.
@@ -87,18 +87,18 @@ selection. This was not a browser acceptance test.
 4. **Return to overview**, then explore `Jellyfin/Api/Controllers`, `MediaBrowser/Controller/Entities` or `MediaBrowser/Providers`. **Review priorities** shows evidence-backed candidates for closer inspection.
 
 ```bash
-target/debug/archguard scan examples/checkouts/jellyfin \
+target/debug/svelo scan examples/checkouts/jellyfin \
   --level file
-target/debug/archguard cycles examples/checkouts/jellyfin \
+target/debug/svelo cycles examples/checkouts/jellyfin \
   --format json
-target/debug/archguard hotspots examples/checkouts/jellyfin \
+target/debug/svelo hotspots examples/checkouts/jellyfin \
   --top 20 --format json
-target/debug/archguard calls examples/checkouts/jellyfin \
+target/debug/svelo calls examples/checkouts/jellyfin \
   --format json
 ```
 
 The scan saves its full dependency graph to
-`examples/checkouts/jellyfin/.archguard/graph.json`.
+`examples/checkouts/jellyfin/.svelo/graph.json`.
 
 ## Interpretation limits
 

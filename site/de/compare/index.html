@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="ArchGuard im sachlichen Vergleich mit Structure101, Sonargraph, jQAssistant und dependency-cruiser: Lizenz, Sprachen, Desktop-App, CI-Gates, MCP-Server und Deployment-Topologie.">
+  <meta name="description" content="Svelo im sachlichen Vergleich mit Structure101, Sonargraph, jQAssistant und dependency-cruiser: Lizenz, Sprachen, Desktop-App, CI-Gates, MCP-Server und Deployment-Topologie.">
   <meta name="theme-color" content="#f4f6f8">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="ArchGuard im Vergleich — Structure101, Sonargraph, jQAssistant &amp; dependency-cruiser">
+  <meta property="og:title" content="Svelo im Vergleich — Structure101, Sonargraph, jQAssistant &amp; dependency-cruiser">
   <meta property="og:description" content="Sachlicher Vergleich von Architekturwerkzeugen nach Open-Source-Lizenz, Sprachbreite, Desktop-App, CI-Gates, MCP und K8s/Terraform-Topologie.">
   <meta property="og:image" content="../../assets/world.png">
-  <title>Welches Architekturwerkzeug passt? — ArchGuard</title>
+  <title>Welches Architekturwerkzeug passt? — Svelo</title>
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../styles.css">
   <link rel="stylesheet" href="../../compare/editorial.css">
@@ -18,7 +18,7 @@
 <body>
 <a class="skip" href="#main">Zum Inhalt</a>
 <header class="header wrap editorial-header">
-  <a class="brand" href="../index.html"><span class="mark" aria-hidden="true">A<span>G</span></span> ArchGuard</a>
+  <a class="brand" href="../index.html"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>
   <nav aria-label="Hauptnavigation">
     <a href="../index.html">Start</a>
     <a href="../docs/index.html">Doku</a>
@@ -28,19 +28,19 @@
   </nav>
 </header>
 <main id="main" class="wrap editorial">
-  <div class="eyebrow">ARCHGUARD IM VERGLEICH</div>
+  <div class="eyebrow">SVELO IM VERGLEICH</div>
   <h1>Welches Architekturwerkzeug passt zu deinem Team?</h1>
-  <p class="lead">Jedes Architekturwerkzeug optimiert für einen anderen Arbeitsablauf. Hier ist ein transparenter Direktvergleich, wo ArchGuard stark ist — und wann Structure101, Sonargraph, jQAssistant oder dependency-cruiser besser passen.</p>
+  <p class="lead">Jedes Architekturwerkzeug optimiert für einen anderen Arbeitsablauf. Hier ist ein transparenter Direktvergleich, wo Svelo stark ist — und wann Structure101, Sonargraph, jQAssistant oder dependency-cruiser besser passen.</p>
   <p class="reviewed">Quellen geprüft am 20. November 2026 anhand der offiziellen Herstellerdokumentation. Keine synthetischen Benchmarks; aktuelle Lizenzen und Sprachumfänge bitte direkt beim jeweiligen Anbieter prüfen.</p>
 
   <h2>Funktionsvergleich auf einen Blick</h2>
   <div class="table-wrap comparison comparison-matrix" role="region" aria-label="Funktionsvergleich, horizontal scrollbar" tabindex="0">
     <table>
-      <caption class="sr-only">Funktionsvergleich von ArchGuard mit vier etablierten Architekturwerkzeugen</caption>
+      <caption class="sr-only">Funktionsvergleich von Svelo mit vier etablierten Architekturwerkzeugen</caption>
       <thead>
         <tr>
           <th scope="col">Kriterium</th>
-          <th scope="col" class="col-archguard">ArchGuard</th>
+          <th scope="col" class="col-svelo">Svelo</th>
           <th scope="col">Structure101</th>
           <th scope="col">Sonargraph</th>
           <th scope="col">jQAssistant</th>
@@ -50,7 +50,7 @@
       <tbody>
         <tr>
           <th scope="row">Lizenz &amp; Modell</th>
-          <td class="col-archguard"><strong>Open Source</strong> (MIT OR Apache-2.0, auch kommerziell nutzbar)</td>
+          <td class="col-svelo"><strong>Open Source</strong> (MIT OR Apache-2.0, auch kommerziell nutzbar)</td>
           <td>Kommerziell (SonarSource)</td>
           <td>Kommerziell (hello2morrow)</td>
           <td>Open-Source-Kern (GPLv3) + kommerzielle Plugins</td>
@@ -58,7 +58,7 @@
         </tr>
         <tr>
           <th scope="row">Sprachen</th>
-          <td class="col-archguard"><strong>@@LANGUAGE_COUNT@@ Sprachen</strong> in einem Modell (Java, C#, TS/JS, Go, Rust, Python, PHP, Kotlin, C/C++, Swift, Ruby, Scala)</td>
+          <td class="col-svelo"><strong>@@LANGUAGE_COUNT@@ Sprachen</strong> in einem Modell (Java, C#, TS/JS, Go, Rust, Python, PHP, Kotlin, C/C++, Swift, Ruby, Scala)</td>
           <td>Java, C/C++, .NET, Python (je nach Edition)</td>
           <td>Java, Kotlin, C#, C/C++, Python, TypeScript (je nach Edition)</td>
           <td>Fokus auf JVM + Plugin-Ökosystem (Maven, Git, YAML usw.)</td>
@@ -66,7 +66,7 @@
         </tr>
         <tr>
           <th scope="row">Zero-Config-Einstieg</th>
-          <td class="col-archguard"><strong>Ja</strong> — direkt auf jedes Repo, ohne Build oder Konfigurationsdatei</td>
+          <td class="col-svelo"><strong>Ja</strong> — direkt auf jedes Repo, ohne Build oder Konfigurationsdatei</td>
           <td>Projekt-/Build-Einrichtung nötig</td>
           <td>Workspace- &amp; System-Konfiguration nötig</td>
           <td>Neo4j-Scan &amp; Build-Plugin nötig</td>
@@ -74,7 +74,7 @@
         </tr>
         <tr>
           <th scope="row">Interaktive Desktop-App</th>
-          <td class="col-archguard"><strong>Native Rust-App</strong> (World View, Graph, Matrix, UI-Flows, Domäne, arc42)</td>
+          <td class="col-svelo"><strong>Native Rust-App</strong> (World View, Graph, Matrix, UI-Flows, Domäne, arc42)</td>
           <td>Desktop Studio (visuelles Modell &amp; Strukturierung)</td>
           <td>Desktop Architect &amp; Explorer</td>
           <td>Neo4j-Browser &amp; generierte Reports</td>
@@ -82,7 +82,7 @@
         </tr>
         <tr>
           <th scope="row">CLI &amp; CI-Gates</th>
-          <td class="col-archguard"><strong>Ja</strong> — Baselines, Schichtregeln, PR-Kommentare &amp; GitHub Action</td>
+          <td class="col-svelo"><strong>Ja</strong> — Baselines, Schichtregeln, PR-Kommentare &amp; GitHub Action</td>
           <td>Ja (Structure101 Build)</td>
           <td>Ja (Sonargraph Build + DSL-Regeln)</td>
           <td>Ja (Cypher-Constraints in Maven/CLI)</td>
@@ -90,7 +90,7 @@
         </tr>
         <tr>
           <th scope="row">MCP-Server für Coding-Agents</th>
-          <td class="col-archguard"><strong>Eingebauter lokaler stdio-MCP</strong> (<code>change_context</code>, <code>edge_evidence</code>, <code>compare</code>)</td>
+          <td class="col-svelo"><strong>Eingebauter lokaler stdio-MCP</strong> (<code>change_context</code>, <code>edge_evidence</code>, <code>compare</code>)</td>
           <td>Kein eingebauter MCP dokumentiert</td>
           <td>Kein eingebauter MCP dokumentiert</td>
           <td>Graph extern über Neo4j abfragbar</td>
@@ -98,7 +98,7 @@
         </tr>
         <tr>
           <th scope="row">Infra, Services &amp; DB-Tabellen</th>
-          <td class="col-archguard"><strong>Ja</strong> — Compose, K8s, Helm, Terraform, Shared-DB/Tabelle, Elasticsearch/OpenSearch &amp; OTel-Traces</td>
+          <td class="col-svelo"><strong>Ja</strong> — Compose, K8s, Helm, Terraform, Shared-DB/Tabelle, Elasticsearch/OpenSearch &amp; OTel-Traces</td>
           <td>Fokus auf Code-Ebene</td>
           <td>Fokus auf Code-Ebene</td>
           <td>Über eigene/Community-Plugins</td>
@@ -106,7 +106,7 @@
         </tr>
         <tr>
           <th scope="row">Lebende arc42 &amp; Simulation</th>
-          <td class="col-archguard"><strong>Beides eingebaut</strong> — 12-Kapitel-arc42-Abgleich + virtuelle Schnitte/Moves</td>
+          <td class="col-svelo"><strong>Beides eingebaut</strong> — 12-Kapitel-arc42-Abgleich + virtuelle Schnitte/Moves</td>
           <td>Virtuelle Struktursimulationen</td>
           <td>Virtuelles Refactoring &amp; Zyklusauflösung</td>
           <td>Eigene Report-Generierung</td>
@@ -152,9 +152,9 @@
     </table>
   </div>
 
-  <h2>Wann ArchGuard am besten passt</h2>
-  <p>Wähle ArchGuard, wenn du <strong>ein einziges lokales Open-Source-Werkzeug</strong> suchst, das ohne Konfiguration startet, mehrsprachige Codebasen mit Infrastruktur (Compose, Kubernetes, Terraform, Datenbanken) verbindet, eine schnelle native Desktop-App bietet, Regeln in CI prüft, arc42 aktuell hält und Coding-Agents über MCP präzisen Architekturkontext liefert.</p>
-  <p><a href="../index.html#start">ArchGuard in 30 Sekunden ausprobieren</a> · <a href="../docs/overview.html">Funktionsumfang</a> · <a href="../docs/mcp.html">MCP-Anleitung</a></p>
+  <h2>Wann Svelo am besten passt</h2>
+  <p>Wähle Svelo, wenn du <strong>ein einziges lokales Open-Source-Werkzeug</strong> suchst, das ohne Konfiguration startet, mehrsprachige Codebasen mit Infrastruktur (Compose, Kubernetes, Terraform, Datenbanken) verbindet, eine schnelle native Desktop-App bietet, Regeln in CI prüft, arc42 aktuell hält und Coding-Agents über MCP präzisen Architekturkontext liefert.</p>
+  <p><a href="../index.html#start">Svelo in 30 Sekunden ausprobieren</a> · <a href="../docs/overview.html">Funktionsumfang</a> · <a href="../docs/mcp.html">MCP-Anleitung</a></p>
 
   <div class="callout">
     <p><strong>Fehlende Evidenz ist keine Null.</strong> Prüfe bei jedem Werkzeug-Test, ob fehlende Referenzen oder nicht gelaufene Compiler stillschweigend als Null gemeldet werden. <a href="../stories/evidence/index.html">Warum diese Unterscheidung zählt →</a></p>
@@ -162,12 +162,12 @@
 
   <h2>Werkzeuge direkt am eigenen Projekt testen</h2>
   <p>Lass alle Kandidaten auf demselben Repository, demselben Commit und demselben Scope laufen. Nimm einen bekannten Zyklus und prüfe: Welche exakten Code-Zeilen belegen ihn? Welche Beziehungen fehlen? Lässt sich eure Grenze ohne Build-Umbau in CI absichern?</p>
-  <pre><code>archguard cycles .
-archguard check .</code></pre>
-  <p><a href="../../examples/commons-collections.html" hreflang="en">Commons Collections reproduzierbar erkunden (EN)</a>. Die genannten Drittprojekte und Anbieter stehen in keiner Verbindung zu ArchGuard und sprechen keine Empfehlung aus.</p>
+  <pre><code>svelo cycles .
+svelo check .</code></pre>
+  <p><a href="../../examples/commons-collections.html" hreflang="en">Commons Collections reproduzierbar erkunden (EN)</a>. Die genannten Drittprojekte und Anbieter stehen in keiner Verbindung zu Svelo und sprechen keine Empfehlung aus.</p>
 </main>
 <footer class="wrap footer editorial-footer">
-  <a class="brand" href="../index.html">ArchGuard</a>
+  <a class="brand" href="../index.html">Svelo</a>
   <p>Fehlende Evidenz ist keine Null.<br>Open-Source-Projekt · MIT OR Apache-2.0.</p>
   <a href="../about.html">Über die Beispiele</a>
   <a href="#main">Nach oben</a>

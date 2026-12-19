@@ -2,7 +2,7 @@
   "scenario": "Deliberately restrictive local teaching policy; not an upstream defect report.",
   "normalization": "Only the local checkout prefix is replaced with '.'; measurements are unchanged.",
   "commit": "500158f732419217507c7656904b8e6aa1bcc0d6",
-  "cli_version": "archguard 0.3.5",
+  "cli_version": "svelo 0.3.5",
   "exit_code": 1,
   "report": {
     "schema_version": 1,

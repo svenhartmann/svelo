@@ -1,6 +1,6 @@
 """Exercise the built CLI and actual MCP stdio transport in temporary roots.
 
-Usage: python3 scripts/integration/smoke_cli.py target/debug/archguard [--db]
+Usage: python3 scripts/integration/smoke_cli.py target/debug/svelo [--db]
 The optional DB checks require a binary built with --features db.
 """
 import argparse
@@ -21,7 +21,7 @@ def main():
     binary = args.binary.resolve()
     repository = Path(__file__).resolve().parents[2]
 
-    with tempfile.TemporaryDirectory(prefix="archguard-smoke-") as directory:
+    with tempfile.TemporaryDirectory(prefix="svelo-smoke-") as directory:
         base = Path(directory)
         root = base / "project"
         root.mkdir()
@@ -33,8 +33,8 @@ def main():
         (root / "entry").mkdir()
         (root / "entry/index.ts").write_text('import { a } from "../A";\nexport const start = a;\n')
         (root / "CODEOWNERS").write_text('* @example/core\n/entry/ @example/cli\n')
-        (root / ".gitignore").write_text('.archguard/\narchitecture.md\n')
-        (root / "archguard.toml").write_text(
+        (root / ".gitignore").write_text('.svelo/\narchitecture.md\n')
+        (root / "svelo.toml").write_text(
             'derive_layers = false\n[project]\nlanguages = ["ts"]\n'
             '[modules]\ndepth = 0\n[rules]\ndeny_cycles = "file"\nmax_scc_size = 1\n'
             '[[architecture.goals]]\nname = "Independent releases"\npriority = "high"\n'
@@ -47,8 +47,8 @@ def main():
             **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_SYSTEM": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_AUTHOR_NAME": "ArchGuard smoke", "GIT_AUTHOR_EMAIL": "smoke@example.invalid",
-            "GIT_COMMITTER_NAME": "ArchGuard smoke", "GIT_COMMITTER_EMAIL": "smoke@example.invalid",
+            "GIT_AUTHOR_NAME": "Svelo smoke", "GIT_AUTHOR_EMAIL": "smoke@example.invalid",
+            "GIT_COMMITTER_NAME": "Svelo smoke", "GIT_COMMITTER_EMAIL": "smoke@example.invalid",
         }
 
         def git(*arguments):
@@ -58,10 +58,10 @@ def main():
             ).stdout.strip()
 
         git("init", "-b", "main", "--template=")
-        git("config", "--local", "user.name", "ArchGuard smoke")
+        git("config", "--local", "user.name", "Svelo smoke")
         git("config", "--local", "user.email", "smoke@example.invalid")
         git("config", "--local", "commit.gpgsign", "false")
-        git("add", "A.ts", "B.ts", "entry/index.ts", "CODEOWNERS", ".gitignore", "archguard.toml")
+        git("add", "A.ts", "B.ts", "entry/index.ts", "CODEOWNERS", ".gitignore", "svelo.toml")
         git("commit", "-m", "Smoke baseline")
         commits = [git("rev-parse", "HEAD")]
         for revision in range(2):
@@ -84,7 +84,7 @@ def main():
         report = json.loads(cli("check", root, "--format", "json", code=1))
         assert report["summary"]["status"] == "fail"
         assert any(f["kind"] == "metric_threshold" for f in report["findings"])
-        assert (root / ".archguard/cache.json").is_file()
+        assert (root / ".svelo/cache.json").is_file()
         assert json.loads(cli("check", root, "--format", "json", code=1)) == report
         graph = json.loads(cli("graph", root, "--format", "json"))
         assert {"A.ts", "B.ts", "entry/index.ts"} <= {node["name"] for node in graph["nodes"]}, graph["nodes"]
@@ -152,12 +152,12 @@ def main():
         try:
             initialized = rpc("initialize", {
                 "protocolVersion": "2024-11-05", "capabilities": {},
-                "clientInfo": {"name": "archguard-smoke", "version": "1"},
+                "clientInfo": {"name": "svelo-smoke", "version": "1"},
             })
             assert "result" in initialized, initialized
             send({"method": "notifications/initialized"})
             names = {item["name"] for item in rpc("tools/list", {})["result"]["tools"]}
-            assert len(names) == (65 if args.db else 64), names  # same count as archguard-mcp lib.rs tool list test
+            assert len(names) == (65 if args.db else 64), names  # same count as svelo-mcp lib.rs tool list test
             assert {"workspace_context", "review_context", "architecture_patterns", "architecture_findings", "architecture_finding"} <= names, names
             assert {"hotspots", "co_change", "ownership", "performance", "compare",
                     "architecture_context", "architecture_document", "service_topology", "semantic_model", "security_findings", "test_coverage", "quality_findings",
@@ -165,18 +165,18 @@ def main():
             for name, snapshot in [("test_impact", "tests.json"), ("mutation_findings", "mutation.json"), ("duplication_findings", "duplicates.json"), ("api_contracts", "contracts.json")]:
                 evidence = value(tool(name, {"path": "."}))
                 assert evidence["status"] == "not_imported" and evidence["total"] == 0, evidence
-                assert not (root / ".archguard" / snapshot).exists(), f"{name} must not import evidence"
+                assert not (root / ".svelo" / snapshot).exists(), f"{name} must not import evidence"
                 assert "error" in tool(name, {"path": "../outside"})
             hypotheses = value(tool("architecture_patterns", {"path": ".", "limit": 1}))
             assert hypotheses["status"] == "assessed" and hypotheses["metadata"]["assessments_total"] >= 6, hypotheses
             assert hypotheses["next_offset"] is not None
             assert "error" in tool("architecture_patterns", {"path": "../outside"})
-            assert not (root / ".archguard/patterns.json").exists()
+            assert not (root / ".svelo/patterns.json").exists()
             history = value(tool("quality_history", {"path": "."}))
             assert history["status"] == "not_recorded" and history["total"] == 0, history
             review = value(tool("review_context", {"path": "."}))
             assert review["status"] == "not_recorded" and review["total"] == 0, review
-            assert not (root / ".archguard/review.json").exists(), "MCP must not record a review"
+            assert not (root / ".svelo/review.json").exists(), "MCP must not record a review"
             assert "error" in tool("review_context", {"path": "../outside"})
             cohesion = value(tool("package_cohesion", {"path": "."}))
             workspace = value(tool("workspace_context", {"path": "."}))
@@ -189,17 +189,17 @@ def main():
             quality = value(tool("quality_findings", {"path": "."}))
             assert quality["status"] == "not_imported" and quality["total"] == 0, quality
             assert quality["source_revision_verified"] is False, quality
-            assert not (root / ".archguard/quality.json").exists(), "MCP must not create a quality report"
+            assert not (root / ".svelo/quality.json").exists(), "MCP must not create a quality report"
             assert "error" in tool("quality_findings", {"path": "../outside"})
             coverage = value(tool("test_coverage", {"path": "."}))
             assert coverage["status"] == "not_imported" and coverage["total"] == 0, coverage
             assert coverage["source_revision_verified"] is False, coverage
-            assert not (root / ".archguard/coverage.json").exists(), "MCP must not create a test report"
+            assert not (root / ".svelo/coverage.json").exists(), "MCP must not create a test report"
             assert "error" in tool("test_coverage", {"path": "../outside"})
             security = value(tool("security_findings", {"path": "."}))
             assert security["status"] == "not_scanned", security
             assert security["findings_total"] == 0 and security["coverage_scope"] == "whole_report", security
-            assert not (root / ".archguard/security.json").exists(), "MCP must not start a dependency scan"
+            assert not (root / ".svelo/security.json").exists(), "MCP must not start a dependency scan"
             assert "error" in tool("security_findings", {"path": "../outside"})
             semantic = value(tool("semantic_model", {"path": ".", "kind": "calls", "language": "typescript"}))
             assert semantic["status"] == "unavailable" and semantic["total"] == 0, semantic
@@ -239,8 +239,8 @@ def main():
             assert compared["base_commit"] == commit and compared["acd_delta"] == 0, compared
 
             # Explicit imports are separate from read-only MCP requests. Evidence
-            # lives in ignored .archguard reports and never changes production code.
-            reports = root / ".archguard/reports"
+            # lives in ignored .svelo reports and never changes production code.
+            reports = root / ".svelo/reports"
             reports.mkdir(exist_ok=True)
             (reports / "junit.xml").write_text("<testsuite name='unit'><testcase name='b works' time='0.25'/></testsuite>")
             (reports / "mapping.json").write_text(json.dumps({"schema_version": 1, "tests": [{"name": "b works", "sources": [{"path": "B.ts", "lines": [2]}]}]}))
@@ -255,7 +255,7 @@ def main():
             assert mutations["status"] == "ready" and mutations["metadata"]["summary"]["survived"] == 1, mutations
             (reports / "cpd.xml").write_text("<pmd-cpd><duplication lines='1' tokens='8'><file path='A.ts' line='1'/><file path='B.ts' line='1'/><codefragment>import</codefragment></duplication></pmd-cpd>")
             cli("duplicates", root, "--report", reports / "cpd.xml")
-            duplicate_path = root / ".archguard/duplicates.json"
+            duplicate_path = root / ".svelo/duplicates.json"
             duplicate_bytes = duplicate_path.read_bytes()
             duplicate_rows, offset = [], 0
             while True:
@@ -276,7 +276,7 @@ def main():
             assert history["metadata"]["records_total"] == 1, history
 
             recorded = json.loads(cli("review", root, "--base", "HEAD", "--save", "--format", "json"))
-            record_path = root / ".archguard/review.json"
+            record_path = root / ".svelo/review.json"
             record_bytes = record_path.read_bytes()
             review = value(tool("review_context", {"path": ".", "limit": 1}))
             assert review["status"] == "current", review
@@ -287,7 +287,7 @@ def main():
                                                        "expected_revision": review["metadata"]["revision"]}))
             assert following["status"] == "current", following
             assert record_path.read_bytes() == record_bytes
-            assert not (root / ".archguard/reviews.json").exists(), "MCP must not create decisions"
+            assert not (root / ".svelo/reviews.json").exists(), "MCP must not create decisions"
             original_source = (root / "B.ts").read_text()
             (root / "B.ts").write_text(original_source + "// Change after the recorded review\n")
             try:
@@ -315,7 +315,7 @@ def main():
             assert not mcp_topology.get("truncated"), mcp_topology
             assert "error" in tool("service_topology", {"path": "../outside"})
 
-            contract_reports = deployment / ".archguard/reports"
+            contract_reports = deployment / ".svelo/reports"
             contract_reports.mkdir(parents=True, exist_ok=True)
             api_file = contract_reports / "api.json"
             api_file.write_text(json.dumps({"openapi": "3.0.3", "info": {"title": "Smoke API", "version": "1"}, "paths": {"/items": {"get": {"responses": {"200": {"description": "ok"}}}}}}))
@@ -355,7 +355,7 @@ def main():
             assert (outside / "sentinel").read_text() == "unchanged"
 
             if args.db:
-                db = root / ".archguard/graph.db"
+                db = root / ".svelo/graph.db"
                 missing = base / "missing/graph.db"
                 cli("db", "query", "RETURN 1", "--db", missing, code=3)
                 assert not missing.parent.exists()
@@ -365,7 +365,7 @@ def main():
                 assert queried["rows"], queried
                 cli("db", "query", "CREATE (:module {id: 'unsafe'})", "--db", db, code=2)
                 assert hashlib.sha256(db.read_bytes()).hexdigest() == digest
-                result = value(tool("graph_query", {"cypher": "MATCH (m:module) RETURN m.name", "db": ".archguard/graph.db"}))
+                result = value(tool("graph_query", {"cypher": "MATCH (m:module) RETURN m.name", "db": ".svelo/graph.db"}))
                 assert result["rows"], result
                 assert hashlib.sha256(db.read_bytes()).hexdigest() == digest
         finally:

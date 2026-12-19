@@ -1,0 +1,18 @@
+[package]
+name = "svelo-flow-server"
+description = "L2: the server-framework readers: Laravel, Rails, Phoenix and Go UI-flow (ADR 0021)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+svelo-core = { path = "../svelo-core" }
+svelo-extract = { path = "../svelo-extract" }
+svelo-flow-common = { path = "../svelo-flow-common" }
+serde_yaml_ng.workspace = true
+
+[dev-dependencies]
+svelo-test-support = { path = "../svelo-test-support" }
+tempfile.workspace = true
+toml.workspace = true
+

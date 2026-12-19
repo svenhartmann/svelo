@@ -9,12 +9,12 @@ import tempfile
 
 
 def main():
-    binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/archguard").resolve())
-    with tempfile.TemporaryDirectory(prefix="archguard-csharp-live-") as temporary:
+    binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/svelo").resolve())
+    with tempfile.TemporaryDirectory(prefix="svelo-csharp-live-") as temporary:
         root = Path(temporary)
         (root / "src").mkdir()
         (root / "src/excluded").mkdir()
-        (root / "archguard.toml").write_text("derive_layers = false\n[project]\nsource_roots = ['src']\nlanguages = ['cs']\nexclude = ['src/excluded/**']\n")
+        (root / "svelo.toml").write_text("derive_layers = false\n[project]\nsource_roots = ['src']\nlanguages = ['cs']\nexclude = ['src/excluded/**']\n")
         project = root / "Example.csproj"
         project.write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><DefineConstants>FIRST</DefineConstants></PropertyGroup><Target Name="Forbidden" BeforeTargets="Build"><Error Text="Project builds must not run" /></Target></Project>')
         (root / "src/A.cs").write_text("""namespace Example;
@@ -60,7 +60,7 @@ public class A {
         assert not any(c["to_method"].endswith("#First()") for c in after["calls"]["calls"])
         assert read()["calls"] == after["calls"], "an unchanged project gives the same calls"
         assert not list(root.rglob("obj")) and not list(root.rglob("bin")) and not list(root.rglob("*.dll")), "source projects must not be built/restored"
-        assert (root / ".archguard/reports/graph.json").is_file(), "exports stay in the project artifact directory"
+        assert (root / ".svelo/reports/graph.json").is_file(), "exports stay in the project artifact directory"
         print("C# CLI: real Roslyn, source exclusions, context-only graph evidence invalidation, stable result and no project build passed")
 
 

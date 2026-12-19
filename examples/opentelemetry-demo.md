@@ -5,7 +5,7 @@
 The [OpenTelemetry Demo](https://github.com/open-telemetry/opentelemetry-demo) is
 an online shop whose services are written in Go, Java, C#, TypeScript, Rust, PHP,
 Ruby, C++, Kotlin and other languages, wired together by one Docker Compose file.
-ArchGuard reads the Compose file, the collector configuration and the service
+Svelo reads the Compose file, the collector configuration and the service
 sources. It neither builds nor starts a container.
 
 Uses commit
@@ -15,14 +15,14 @@ Source code lives only in the ignored `examples/checkouts/opentelemetry-demo` di
 
 ## Start
 
-Run from the ArchGuard repository:
+Run from the Svelo repository:
 
 ```bash
 git clone https://github.com/open-telemetry/opentelemetry-demo.git \
   examples/checkouts/opentelemetry-demo
 git -C examples/checkouts/opentelemetry-demo checkout 33bd823107b1b38eaa88dd4ef625cc16d60475d4
 
-archguard-desktop examples/checkouts/opentelemetry-demo
+svelo-desktop examples/checkouts/opentelemetry-demo
 ```
 
 Choose **Services**. No configuration file is
@@ -30,7 +30,7 @@ needed.
 
 ## Recorded scope
 
-Analysis on 2026-11-10 with ArchGuard 0.3.1 and the commit above:
+Analysis on 2026-11-10 with Svelo 0.3.1 and the commit above:
 
 | Measurement | Result |
 | --- | ---: |
@@ -64,10 +64,10 @@ nginx status of the image provider
 `/services/otel-collector/environment/FRONTEND_PROXY_ADDR` in `compose.yaml`.
 
 This is a monitoring back-reference, not a business call cycle. It shows why
-ArchGuard keeps configuration references, API calls and startup order apart.
+Svelo keeps configuration references, API calls and startup order apart.
 
 ```bash
-archguard services examples/checkouts/opentelemetry-demo --format json
+svelo services examples/checkouts/opentelemetry-demo --format json
 ```
 
 ## Interpretation limits

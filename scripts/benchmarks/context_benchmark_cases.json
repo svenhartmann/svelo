@@ -10,7 +10,7 @@
         "--files",
         "--hidden",
         "-g",
-        "archguard.toml",
+        "svelo.toml",
         "-g",
         "AGENTS.md",
         "-g",
@@ -35,7 +35,7 @@
         "--hidden",
         "--no-ignore",
         "-g",
-        "archguard.toml",
+        "svelo.toml",
         "-g",
         "!node_modules",
         "-g",
@@ -64,7 +64,7 @@
         "--hidden",
         "--no-ignore",
         "-g",
-        "archguard.toml",
+        "svelo.toml",
         "-g",
         "AGENTS.md",
         "-g",
@@ -79,7 +79,7 @@
       ],
       [
         "cat",
-        ".archguard/archguard.toml"
+        ".svelo/svelo.toml"
       ],
       [
         "rg",
@@ -112,7 +112,7 @@
         "--hidden",
         "--no-ignore",
         "-g",
-        "archguard.toml",
+        "svelo.toml",
         "-g",
         "AGENTS.md",
         "-g",
@@ -129,7 +129,7 @@
       ],
       [
         "cat",
-        ".archguard/archguard.toml"
+        ".svelo/svelo.toml"
       ],
       [
         "rg",

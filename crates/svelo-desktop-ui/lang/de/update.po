@@ -1,0 +1,47 @@
+msgid "Check for updates…"
+msgstr "Nach Updates suchen …"
+
+msgid "Checking for updates …"
+msgstr "Suche nach Updates …"
+
+msgid "Svelo is up to date (version {})."
+msgstr "Svelo ist aktuell (Version {})."
+
+msgid "Could not check for updates: {}"
+msgstr "Suche nach Updates fehlgeschlagen: {}"
+
+msgid "Svelo {} is available."
+msgstr "Svelo {} ist verfügbar."
+
+msgid "Downloading and installing Svelo {} …"
+msgstr "Svelo {} wird geladen und installiert …"
+
+msgid "Svelo {} is installed. Restart to use it."
+msgstr "Svelo {} ist installiert. Nach einem Neustart ist die neue Version aktiv."
+
+msgid "The installer for Svelo {} runs when Svelo quits."
+msgstr "Das Installationsprogramm für Svelo {} startet, wenn Svelo beendet wird."
+
+msgid "This installation cannot update itself. Download Svelo {} from the release page."
+msgstr "Diese Installation kann sich nicht selbst aktualisieren. Svelo {} steht auf der Release-Seite zum Download bereit."
+
+msgid "Could not install Svelo {}: {}"
+msgstr "Svelo {} konnte nicht installiert werden: {}"
+
+msgid "Install"
+msgstr "Installieren"
+
+msgid "Restart now"
+msgstr "Jetzt neu starten"
+
+msgid "Quit and install"
+msgstr "Beenden und installieren"
+
+msgid "Try again"
+msgstr "Erneut versuchen"
+
+msgid "Release notes"
+msgstr "Versionshinweise"
+
+msgid "Later"
+msgstr "Später"

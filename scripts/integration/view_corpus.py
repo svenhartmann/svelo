@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Golden-corpus harness for the ui-flow and domain views (stdlib only).
 
-Runs `archguard ui-flow` and `archguard domain` (--format json) on every top-level
+Runs `svelo ui-flow` and `svelo domain` (--format json) on every top-level
 directory of a read-only corpus, stores raw outputs under target/view-corpus/<label>/
 and compares two labelled runs, so "byte-identical on the corpus" is one command.
 
-  view_corpus.py run --bin target/release/archguard --label before [--apps a,b] [--corpus DIR] [--jobs N] [--timeout 600]
+  view_corpus.py run --bin target/release/svelo --label before [--apps a,b] [--corpus DIR] [--jobs N] [--timeout 600]
   view_corpus.py compare before after [--expect-changed a,b]   # exit 0 iff all other apps are identical
   view_corpus.py access-diff DIR_BASE DIR_HEAD                  # exit 1 iff an element moved towards Open
   view_corpus.py table after                                  # markdown table of summary.json

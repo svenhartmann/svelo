@@ -1,0 +1,24 @@
+[package]
+name = "svelo-analysis"
+description = "L1: SCCs, cycles, metrics, layer rules, cut scoring, baseline diff."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+svelo-core = { path = "../svelo-core" }
+# Only the SCC detection needs an external crate; Kosaraju is petgraph's.
+petgraph.workspace = true
+# The layer check matches `contains` globs against node names (Kap. 9).
+globset.workspace = true
+# The baseline hashes cycle memberships with SHA-256 (Kap. 7, T17).
+sha2.workspace = true
+# Spans for Svelo's self-instrumentation (ADR 0004); inert without a subscriber.
+tracing.workspace = true
+# `Baseline` is persisted as `.svelo/baseline.json` via serde (Kap. 9).
+serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+svelo-test-support = { path = "../svelo-test-support" }
+serde_json.workspace = true
+

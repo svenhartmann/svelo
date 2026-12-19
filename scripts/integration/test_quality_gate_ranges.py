@@ -29,7 +29,7 @@ def main():
         check(analyze_java({"Example.java": SOURCE}))
         print("Java exact method declaration ranges passed")
     if args.language in ("csharp", "all"):
-        with tempfile.TemporaryDirectory(prefix="archguard-method-ranges-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="svelo-method-ranges-") as tmp:
             directory=Path(tmp)
             binary, home=compile_helper(directory)
             root=directory/"project";root.mkdir()

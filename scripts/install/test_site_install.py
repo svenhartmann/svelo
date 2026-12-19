@@ -30,7 +30,7 @@ class SiteInstallTest(unittest.TestCase):
         for page in ('index.html', 'docs/getting-started.html'):
             text = (out / page).read_text()
             self.assertNotIn('install.sh', text, page)
-            self.assertIn('cargo install --path crates/archguard-cli --locked', text, page)
+            self.assertIn('cargo install --path crates/svelo-cli --locked', text, page)
 
 
 if __name__ == '__main__':

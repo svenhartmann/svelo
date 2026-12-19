@@ -1,5 +1,5 @@
-name: ArchGuard
-description: Install ArchGuard, gate the architecture with `archguard check` (SARIF) and post one sticky PR review comment.
+name: Svelo
+description: Install Svelo, gate the architecture with `svelo check` (SARIF) and post one sticky PR review comment.
 author: Sven Hartmann
 branding:
   icon: layers
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   version:
-    description: ArchGuard release to install, e.g. 0.2.1, or latest.
+    description: Svelo release to install, e.g. 0.2.1, or latest.
     required: false
     default: latest
   path:
@@ -19,15 +19,15 @@ inputs:
     required: false
     default: ''
   comment:
-    description: On pull_request, create or update one sticky ArchGuard review comment (true or false).
+    description: On pull_request, create or update one sticky Svelo review comment (true or false).
     required: false
     default: 'true'
   fail-on-violation:
-    description: Fail the step when `archguard check` finds gate violations (exit 1). Exit codes 2 and 3 always fail.
+    description: Fail the step when `svelo check` finds gate violations (exit 1). Exit codes 2 and 3 always fail.
     required: false
     default: 'true'
   sarif-file:
-    description: Where to write the SARIF report. Default is archguard.sarif in the runner's temp directory.
+    description: Where to write the SARIF report. Default is svelo.sarif in the runner's temp directory.
     required: false
     default: ''
   token:
@@ -39,20 +39,20 @@ inputs:
     required: false
     default: 'false'
   html-report-file:
-    description: Where to write the interactive HTML report. Default is archguard-report.html in the runner's temp directory.
+    description: Where to write the interactive HTML report. Default is svelo-report.html in the runner's temp directory.
     required: false
     default: ''
   html-report-artifact:
     description: Artifact name for actions/upload-artifact@v4. Set to an empty string to skip artifact upload while keeping the file.
     required: false
-    default: 'archguard-report'
+    default: 'svelo-report'
 
 outputs:
   sarif-file:
     description: Path of the SARIF report, for github/codeql-action/upload-sarif.
     value: ${{ steps.check.outputs.sarif-file }}
   exit-code:
-    description: Exit code of `archguard check` (0 ok, 1 gate violations, 2 usage error, 3 analysis/IO/config error).
+    description: Exit code of `svelo check` (0 ok, 1 gate violations, 2 usage error, 3 analysis/IO/config error).
     value: ${{ steps.check.outputs.exit-code }}
   comment-file:
     description: Path of the rendered PR comment Markdown (pull_request only).
@@ -72,45 +72,45 @@ runs:
         HTML_REPORT: ${{ inputs.html-report }}
       run: |
         if [ "$RUNNER_OS_NAME" = Windows ]; then
-          echo "::error title=ArchGuard::this action supports Linux and macOS runners only"
+          echo "::error title=Svelo::this action supports Linux and macOS runners only"
           exit 2
         fi
         case "$COMMENT" in
           true | false) ;;
-          *) echo "::error title=ArchGuard::comment must be true or false, got '$COMMENT'"; exit 2 ;;
+          *) echo "::error title=Svelo::comment must be true or false, got '$COMMENT'"; exit 2 ;;
         esac
         case "$HTML_REPORT" in
           true | false) ;;
-          *) echo "::error title=ArchGuard::html-report must be true or false, got '$HTML_REPORT'"; exit 2 ;;
+          *) echo "::error title=Svelo::html-report must be true or false, got '$HTML_REPORT'"; exit 2 ;;
         esac
 
-    - name: Install ArchGuard
+    - name: Install Svelo
       id: install
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
         GH_TOKEN: ${{ inputs.token }}
-        ARCHGUARD_INSTALL_DIR: ${{ runner.temp }}/archguard-bin
+        SVELO_INSTALL_DIR: ${{ runner.temp }}/svelo-bin
       run: |
         if [ "$VERSION" = latest ]; then
           # Authenticated lookup avoids the anonymous API rate limit; if it
           # fails, the installer resolves the latest release itself.
-          VERSION="$(gh api repos/svenhartmann/ArchGuard/releases/latest --jq .tag_name 2>/dev/null || true)"
+          VERSION="$(gh api repos/svenhartmann/svelo/releases/latest --jq .tag_name 2>/dev/null || true)"
         fi
         # The installer verifies the archive against the release's SHA256SUMS.
-        ARCHGUARD_VERSION="$VERSION" sh "$GITHUB_ACTION_PATH/scripts/install/install.sh"
-        echo "$ARCHGUARD_INSTALL_DIR" >> "$GITHUB_PATH"
-        echo "bin=$ARCHGUARD_INSTALL_DIR/archguard" >> "$GITHUB_OUTPUT"
-        "$ARCHGUARD_INSTALL_DIR/archguard" --version
+        SVELO_VERSION="$VERSION" sh "$GITHUB_ACTION_PATH/scripts/install/install.sh"
+        echo "$SVELO_INSTALL_DIR" >> "$GITHUB_PATH"
+        echo "bin=$SVELO_INSTALL_DIR/svelo" >> "$GITHUB_OUTPUT"
+        "$SVELO_INSTALL_DIR/svelo" --version
 
-    - name: Run archguard check
+    - name: Run svelo check
       id: check
       shell: bash
       env:
-        ARCHGUARD_BIN: ${{ steps.install.outputs.bin }}
-        ARCHGUARD_PATH: ${{ inputs.path }}
-        ARCHGUARD_SARIF: ${{ inputs.sarif-file || format('{0}/archguard.sarif', runner.temp) }}
-        ARCHGUARD_FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+        SVELO_BIN: ${{ steps.install.outputs.bin }}
+        SVELO_PATH: ${{ inputs.path }}
+        SVELO_SARIF: ${{ inputs.sarif-file || format('{0}/svelo.sarif', runner.temp) }}
+        SVELO_FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
       run: sh "$GITHUB_ACTION_PATH/scripts/action/check.sh" run
 
     - name: Render PR comment
@@ -118,10 +118,10 @@ runs:
       if: github.event_name == 'pull_request' && inputs.comment == 'true'
       shell: bash
       env:
-        ARCHGUARD_BIN: ${{ steps.install.outputs.bin }}
-        ARCHGUARD_PATH: ${{ inputs.path }}
-        ARCHGUARD_BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
-        ARCHGUARD_COMMENT_FILE: ${{ runner.temp }}/archguard-pr-comment.md
+        SVELO_BIN: ${{ steps.install.outputs.bin }}
+        SVELO_PATH: ${{ inputs.path }}
+        SVELO_BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        SVELO_COMMENT_FILE: ${{ runner.temp }}/svelo-pr-comment.md
       run: sh "$GITHUB_ACTION_PATH/scripts/action/review.sh"
 
     - name: Post sticky PR comment
@@ -136,7 +136,7 @@ runs:
       run: |
         if [ "$HEAD_REPO" != "$REPO" ]; then
           # GITHUB_TOKEN is read-only for pull requests from forks.
-          echo "::notice title=ArchGuard::PR from a fork; comment not posted, see the job summary"
+          echo "::notice title=Svelo::PR from a fork; comment not posted, see the job summary"
           exit 0
         fi
         python3 "$GITHUB_ACTION_PATH/scripts/action/pr_comment.py" --repo "$REPO" --pr "$PR" --body "$BODY"
@@ -146,9 +146,9 @@ runs:
       if: inputs.html-report == 'true'
       shell: bash
       env:
-        ARCHGUARD_BIN: ${{ steps.install.outputs.bin }}
-        ARCHGUARD_PATH: ${{ inputs.path }}
-        ARCHGUARD_HTML_REPORT_FILE: ${{ inputs.html-report-file || format('{0}/archguard-report.html', runner.temp) }}
+        SVELO_BIN: ${{ steps.install.outputs.bin }}
+        SVELO_PATH: ${{ inputs.path }}
+        SVELO_HTML_REPORT_FILE: ${{ inputs.html-report-file || format('{0}/svelo-report.html', runner.temp) }}
       run: sh "$GITHUB_ACTION_PATH/scripts/action/report_html.sh"
 
     - name: Upload HTML report artifact
@@ -159,9 +159,9 @@ runs:
         path: ${{ steps.html-report.outputs.html-report-file }}
         if-no-files-found: error
 
-    - name: Gate on archguard check
+    - name: Gate on svelo check
       shell: bash
       env:
-        ARCHGUARD_EXIT_CODE: ${{ steps.check.outputs.exit-code }}
-        ARCHGUARD_FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+        SVELO_EXIT_CODE: ${{ steps.check.outputs.exit-code }}
+        SVELO_FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
       run: sh "$GITHUB_ACTION_PATH/scripts/action/check.sh" gate

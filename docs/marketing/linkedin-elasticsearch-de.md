@@ -1,4 +1,4 @@
-# LinkedIn-Post: Elasticsearch in ArchGuard
+# LinkedIn-Post: Elasticsearch in Svelo
 
 Status: Entwurf zum [Blogbeitrag](blog-elasticsearch-de.md). Erst nach dessen Veröffentlichung posten; `<LINK>` durch die veröffentlichte Adresse ersetzen. Bild: `media/es-field-focus.png` (nach Korrektur der Überlappung neu aufnehmen).
 
@@ -8,7 +8,7 @@ Welcher Analyzer läuft eigentlich auf diesem Feld?
 
 In Projekten mit Elasticsearch ist das eine erstaunlich zähe Frage. Das Mapping steht in Terraform oder in einer JSON-Datei, der Analyzer verweist auf Tokenizer und Filter, und wer in den Index schreibt, steht im Code der Dienste.
 
-ArchGuard liest das jetzt zusammen und zeigt es als Index-Diagramm:
+Svelo liest das jetzt zusammen und zeigt es als Index-Diagramm:
 
 → jeder Index mit Feldern, Settings und Analyse
 → Analyzer als Kette aus Tokenizer und Filtern, mit Parametern
@@ -21,6 +21,6 @@ Was sich nicht sicher bestimmen lässt, erscheint als Lücke und wird nicht gera
 
 Den ausführlichen Beitrag mit Screenshots gibt es hier: <LINK>
 
-ArchGuard ist Open Source (MIT/Apache-2.0).
+Svelo ist Open Source (MIT/Apache-2.0).
 
 #Elasticsearch #OpenSearch #Softwarearchitektur #OpenSource

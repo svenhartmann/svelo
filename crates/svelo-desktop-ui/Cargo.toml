@@ -1,0 +1,29 @@
+[package]
+name = "svelo-desktop-ui"
+description = "Rust code generated from the desktop app's Slint UI, with bundled translations (ADR 0009)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# No tests here: a test target would compile the generated ~60 MB app.rs a second
+# time (~9 GB rustc peak), which ended CI jobs with exit 143 (2026-11-27).
+[lib]
+test = false
+doctest = false
+
+# Its own crate so that Rust changes in the desktop app do not recompile
+# the generated code (ADR 0009).
+[dependencies]
+slint.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Same renderer choice as svelo-desktop (src/platform.rs).
+slint = { workspace = true, features = ["renderer-skia"] }
+
+[features]
+# Thin live-preview shell instead of the full generated code (ADR 0009);
+# the binary reads the .slint files from the checkout at run time.
+ui-live = ["slint/live-preview"]
+
+[build-dependencies]
+slint-build = "1.18"

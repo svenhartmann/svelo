@@ -1,0 +1,633 @@
+// Parts of the Settings view (settings_view.slint): one form item per
+// row, the value widgets by field kind and the preview panel. Built from
+// src/settings_view_ui.rs.
+import { Switch, ScrollView, Spinner } from "std-widgets.slint";
+import { LineEdit, TextEdit } from "fields.slint";
+import { ComboBox } from "combo.slint";
+import { Theme } from "theme.slint";
+import { Fmt } from "format.slint";
+import { Button, Badge, Icons, SectionHeading, HelpTip } from "widgets.slint";
+
+// One built-in fitness pack toggle for `rules.packs`.
+export struct PackToggle {
+    id: string,
+    active: bool,
+}
+
+// One item of the form, flat: headings, field rows, table arrays and
+// their entries follow each other.
+export struct SettingsItem {
+    // 0 heading, 1 field, 2 table array, 3 entry of a table array,
+    // 4 note (a table array without entries).
+    kind: int,
+    // The concrete path the callbacks take (`rules.max_acd`,
+    // `layers[0].name`); the array's path for kinds 2 and 3.
+    path: string,
+    label: string,
+    // English description from the field catalogue.
+    description: string,
+    // 0 switch, 1 whole number, 2 number, 3 choice, 4 text,
+    // 5 list (one entry per line), 6 map (name = value per line),
+    // 7 built-in pack toggles + list.
+    widget: int,
+    text: string,
+    // Lines of `text`, at least 1: the height of a list or map value.
+    lines: int,
+    checked: bool,
+    options: [string],
+    option: int,
+    packs: [PackToggle],
+    // 0 none, 1 file, 2 default, 3 derived.
+    provenance: int,
+    read-only: bool,
+    can-reset: bool,
+    error: string,
+    // A field of a table array's entry.
+    nested: bool,
+    // Entry index in the file; -1 for a derived layer.
+    index: int,
+    can-up: bool,
+    can-down: bool,
+}
+
+export struct SettingsGroupItem {
+    label: string,
+    edited: bool,
+    failed: bool,
+    // Fields matching the search; -1 without a search.
+    matches: int,
+}
+
+export struct SettingsFinding {
+    severity: string,
+    id: string,
+    text: string,
+}
+
+export struct SettingsPreview {
+    // 0 none, 1 running, 2 done, 3 failed.
+    state: int,
+    error: string,
+    // The saved configuration's check; `before-error` when it did not run.
+    before-error: string,
+    before-pass: bool,
+    before-errors: int,
+    before-warnings: int,
+    before-infos: int,
+    after-pass: bool,
+    after-errors: int,
+    after-warnings: int,
+    after-infos: int,
+    changed: bool,
+    added: [SettingsFinding],
+    removed: [SettingsFinding],
+    added-more: int,
+    removed-more: int,
+}
+
+// What the callbacks of a row do; set by the view.
+export global SettingsEdit {
+    callback set-bool(string, bool);
+    callback set-text(string, string);
+    callback set-option(string, int);
+    callback reset(string);
+    callback toggle-pack(string);
+    callback add-entry(string);
+    callback remove-entry(string, int);
+    callback move-entry(string, int, int);
+}
+
+// Readable labels of the configuration keys the form shows (the last
+// segment of a catalogue path, or a nested section's whole path); the
+// key itself when there is none. A test checks that every key has one.
+export global FieldLabels {
+    public pure function of(key: string) -> string {
+        if key == "source_roots" { return @tr("Settings" => "Source directories"); }
+        if key == "exclude" { return @tr("Settings" => "Excluded paths"); }
+        if key == "languages" { return @tr("Settings" => "Languages"); }
+        if key == "depth" { return @tr("Settings" => "Module depth"); }
+        if key == "derive_layers" { return @tr("Settings" => "Derive layers"); }
+        if key == "layers" { return @tr("Settings" => "Declared layers"); }
+        if key == "name" { return @tr("Settings" => "Name"); }
+        if key == "contains" { return @tr("Settings" => "Contained modules"); }
+        if key == "may_depend_on" { return @tr("Settings" => "May depend on"); }
+        if key == "dependency_rules" { return @tr("Settings" => "Forbidden dependencies"); }
+        if key == "from" { return @tr("Settings" => "From"); }
+        if key == "to" { return @tr("Settings" => "To"); }
+        if key == "severity" { return @tr("Settings" => "Severity"); }
+        if key == "message" { return @tr("Settings" => "Message"); }
+        if key == "ownership_rules" { return @tr("Settings" => "Forbidden owner dependencies"); }
+        if key == "deny_cycles" { return @tr("Settings" => "Forbidden cycles"); }
+        if key == "max_scc_size" { return @tr("Settings" => "Largest cycle group"); }
+        if key == "baseline" { return @tr("Settings" => "Baseline file"); }
+        if key == "max_acd" { return @tr("Settings" => "Maximum ACD"); }
+        if key == "max_instability_core" { return @tr("Settings" => "Maximum instability of the bottom layer"); }
+        if key == "packs" { return @tr("Settings" => "Fitness rule packs"); }
+        if key == "pack_mapping" { return @tr("Settings" => "Pack slot mapping"); }
+        if key == "rules.pack_overrides" { return @tr("Settings" => "Pack rule overrides"); }
+        if key == "disabled" { return @tr("Settings" => "Disabled pack rules"); }
+        if key == "warn" { return @tr("Settings" => "Downgraded to warning"); }
+        if key == "error" { return @tr("Settings" => "Upgraded to error"); }
+        if key == "custom" { return @tr("Settings" => "Custom fitness rules"); }
+        if key == "kind" { return @tr("Settings" => "Rule kind"); }
+        if key == "unless" { return @tr("Settings" => "Exceptions"); }
+        if key == "modules" { return @tr("Settings" => "Module roots"); }
+        if key == "public_api" { return @tr("Settings" => "Public API globs"); }
+        if key == "must_match" { return @tr("Settings" => "Must match"); }
+        if key == "must_not_match" { return @tr("Settings" => "Must not match"); }
+        if key == "level" { return @tr("Settings" => "Metric level"); }
+        if key == "max_lcom4" { return @tr("Settings" => "Maximum LCOM4"); }
+        if key == "max_cbo" { return @tr("Settings" => "Maximum CBO"); }
+        if key == "max_wmc" { return @tr("Settings" => "Maximum WMC"); }
+        if key == "max_fan_in" { return @tr("Settings" => "Maximum fan-in"); }
+        if key == "max_fan_out" { return @tr("Settings" => "Maximum fan-out"); }
+        if key == "max_file_lines" { return @tr("Settings" => "Maximum file lines"); }
+        if key == "on_unmeasured" { return @tr("Settings" => "On unmeasured evidence"); }
+        if key == "access_mode" { return @tr("Settings" => "Table access mode"); }
+        if key == "unless_contracted" { return @tr("Settings" => "Exempt ODCS contracts"); }
+        if key == "cypher" { return @tr("Settings" => "Cypher graph rules"); }
+        if key == "query" { return @tr("Settings" => "openCypher query"); }
+        if key == "rich_graph" { return @tr("Settings" => "Require rich graph"); }
+        if key == "conventions" { return @tr("Settings" => "View conventions"); }
+        if key == "views.access_layers" { return @tr("Settings" => "Access layers view"); }
+        if key == "show_unguarded" { return @tr("Settings" => "Show unguarded layers"); }
+        if key == "backends" { return @tr("Settings" => "Backend repositories"); }
+        if key == "git_since" { return @tr("Settings" => "History window"); }
+        if key == "entry_points" { return @tr("Settings" => "Entry points"); }
+        if key == "orphans" { return @tr("Settings" => "Orphan files"); }
+        if key == "health_weights" { return @tr("Settings" => "Health index weights"); }
+        if key == "max_sdp_violations" { return @tr("Settings" => "Maximum SDP violations"); }
+        if key == "max_tangledness" { return @tr("Settings" => "Maximum tangledness"); }
+        if key == "max_propagation_cost" { return @tr("Settings" => "Maximum propagation cost"); }
+        if key == "adr_required_on_accept_risk" { return @tr("Settings" => "ADR required to accept a risk"); }
+        if key == "review.hotspot_thresholds" { return @tr("Settings" => "Hotspot thresholds"); }
+        if key == "critical" { return @tr("Settings" => "Critical score"); }
+        if key == "high" { return @tr("Settings" => "High score"); }
+        if key == "medium" { return @tr("Settings" => "Medium score"); }
+        if key == "low" { return @tr("Settings" => "Low score"); }
+        if key == "min_complexity" { return @tr("Settings" => "Minimum complexity"); }
+        if key == "min_lines" { return @tr("Settings" => "Minimum lines (LOC)"); }
+        if key == "min_churn" { return @tr("Settings" => "Minimum churn"); }
+        if key == "min_active_days" { return @tr("Settings" => "Minimum active days"); }
+        if key == "max_bus_factor" { return @tr("Settings" => "Maximum bus factor"); }
+        if key == "heavy_imports" { return @tr("Settings" => "Heavy imports"); }
+        if key == "min_barrel_exports" { return @tr("Settings" => "Minimum re-exports of a barrel"); }
+        if key == "min_barrel_ratio" { return @tr("Settings" => "Minimum re-export share of a barrel"); }
+        if key == "n_plus_one_min_calls" { return @tr("Settings" => "Minimum calls for N+1"); }
+        if key == "chatty_endpoint_db_calls" { return @tr("Settings" => "Database calls of a chatty endpoint"); }
+        if key == "slow_statement_ms" { return @tr("Settings" => "Slow statement (ms)"); }
+        if key == "allow" { return @tr("Settings" => "Allowed licences"); }
+        if key == "deny" { return @tr("Settings" => "Denied licences"); }
+        if key == "unknown" { return @tr("Settings" => "Dependencies without licence"); }
+        if key == "goals" { return @tr("Settings" => "Quality goals"); }
+        if key == "priority" { return @tr("Settings" => "Priority"); }
+        if key == "rationale" { return @tr("Settings" => "Rationale"); }
+        if key == "attribute" { return @tr("Settings" => "Quality attribute"); }
+        if key == "scope" { return @tr("Settings" => "Scope"); }
+        if key == "scenario" { return @tr("Settings" => "Quality scenario"); }
+        if key == "constraints" { return @tr("Settings" => "Constraints"); }
+        if key == "decisions" { return @tr("Settings" => "Decisions"); }
+        if key == "id" { return @tr("Settings" => "ID"); }
+        if key == "title" { return @tr("Settings" => "Title"); }
+        if key == "status" { return @tr("Settings" => "Status"); }
+        if key == "chosen_option" { return @tr("Settings" => "Chosen option"); }
+        if key == "alternatives" { return @tr("Settings" => "Alternatives"); }
+        if key == "trade_offs" { return @tr("Settings" => "Accepted trade-offs"); }
+        if key == "links" { return @tr("Settings" => "Links"); }
+        if key == "architecture.model" { return @tr("Settings" => "Target architecture"); }
+        if key == "require_assignment" { return @tr("Settings" => "Every module in a component"); }
+        if key == "components" { return @tr("Settings" => "Components"); }
+        if key == "include" { return @tr("Settings" => "Included modules"); }
+        if key == "public" { return @tr("Settings" => "Public modules"); }
+        if key == "max_incoming_components" { return @tr("Settings" => "Maximum incoming components"); }
+        if key == "max_outgoing_components" { return @tr("Settings" => "Maximum outgoing components"); }
+        if key == "allowed_dependencies" { return @tr("Settings" => "Allowed dependencies"); }
+        if key == "asyncapi" { return @tr("Settings" => "AsyncAPI documents"); }
+        if key == "semantic.java" { return @tr("Settings" => "Java"); }
+        if key == "release" { return @tr("Settings" => "Java release"); }
+        if key == "classpath" { return @tr("Settings" => "Class path"); }
+        if key == "semantic.csharp" { return @tr("Settings" => "C#"); }
+        if key == "project" { return @tr("Settings" => "Project file"); }
+        if key == "configuration" { return @tr("Settings" => "Build configuration"); }
+        if key == "target_framework" { return @tr("Settings" => "Target framework"); }
+        if key == "semantic.typescript" { return @tr("Settings" => "TypeScript"); }
+        if key == "compiler" { return @tr("Settings" => "TypeScript compiler"); }
+        if key == "db" { return @tr("Settings" => "Database file"); }
+        if key == "sync_on_check" { return @tr("Settings" => "Refresh on every check"); }
+        if key == "rich_sync" { return @tr("Settings" => "Rich multi-layer sync"); }
+        if key == "shared_libraries" { return @tr("Settings" => "Shared libraries"); }
+        if key == "module_mappings" { return @tr("Settings" => "Module mappings"); }
+        if key == "diagram_format" { return @tr("Settings" => "Diagram format"); }
+        if key == "hidden_diagrams" { return @tr("Settings" => "Hidden diagrams"); }
+        if key == "shown_diagrams" { return @tr("Settings" => "Package map levels"); }
+        return key;
+    }
+}
+
+component ProvenanceBadge inherits Badge {
+    in property <int> provenance;
+    text: provenance == 1 ? @tr("Settings" => "File")
+        : provenance == 3 ? @tr("Settings" => "Derived") : @tr("Settings" => "Default");
+    variant: provenance == 1 ? "accent" : "neutral";
+}
+
+// A one-line value. The text follows the model unless the user is typing.
+component LineValue inherits LineEdit {
+    in property <string> value;
+    in property <string> path;
+    in property <bool> number;
+    text: value;
+    changed value => {
+        if self.text != root.value {
+            self.text = root.value;
+        }
+    }
+    placeholder-text: @tr("Settings" => "Not set");
+    edited(t) => { SettingsEdit.set-text(root.path, t); }
+    accepted(t) => { SettingsEdit.set-text(root.path, t); }
+}
+
+// A list or map value, one entry per line.
+component LinesValue inherits TextEdit {
+    in property <string> value;
+    in property <string> path;
+    text: value;
+    changed value => {
+        if self.text != root.value {
+            self.text = root.value;
+        }
+    }
+    // As high as its lines (up to 8), so a one-entry list is one line.
+    in property <int> lines;
+    height: min(max(root.lines, 1), 8) * Theme.font-body * 1.4 + 14px;
+    wrap: no-wrap;
+    edited(t) => { SettingsEdit.set-text(root.path, t); }
+}
+
+component ChoiceValue inherits ComboBox {
+    in property <int> option;
+    in property <string> path;
+    current-index: option;
+    changed option => { self.current-index = root.option; }
+    selected => { SettingsEdit.set-option(root.path, self.current-index); }
+}
+
+component SwitchValue inherits Switch {
+    in property <bool> value;
+    in property <string> path;
+    checked: value;
+    changed value => { self.checked = root.value; }
+    toggled => { SettingsEdit.set-bool(root.path, self.checked); }
+}
+
+// The value widget of a field row by `item.widget`; read-only rows show text.
+component ValueWidget inherits VerticalLayout {
+    in property <SettingsItem> item;
+    alignment: center;
+    if item.read-only: Text {
+        text: item.text != "" ? item.text : @tr("Settings" => "Known after the analysis");
+        color: item.text != "" ? Theme.text : Theme.muted;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+    }
+    if !item.read-only && item.widget == 0: HorizontalLayout {
+        alignment: start;
+        SwitchValue { value: item.checked; path: item.path; }
+    }
+    if !item.read-only && (item.widget == 1 || item.widget == 2 || item.widget == 4): LineValue {
+        value: item.text;
+        path: item.path;
+    }
+    if !item.read-only && item.widget == 3: ChoiceValue {
+        model: item.options;
+        option: item.option;
+        path: item.path;
+    }
+    if !item.read-only && (item.widget == 5 || item.widget == 6): LinesValue {
+        value: item.text;
+        lines: item.lines;
+        path: item.path;
+    }
+    if !item.read-only && item.widget == 7: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            for p in item.packs: Button {
+                text: p.id;
+                compact: true;
+                pressed-state: p.active;
+                clicked => { SettingsEdit.toggle-pack(p.id); }
+            }
+        }
+        LinesValue {
+            value: item.text;
+            lines: item.lines;
+            path: item.path;
+        }
+    }
+}
+
+// A field: label and description, the value, provenance and Reset.
+component FieldRow inherits Rectangle {
+    in property <SettingsItem> item;
+    background: item.nested ? Theme.panel-2 : transparent;
+    VerticalLayout {
+        padding-left: item.nested ? 26px : 4px;
+        padding-right: item.nested ? 14px : 4px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                width: 30%;
+                spacing: 2px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text { text: FieldLabels.of(item.label); color: Theme.text; font-size: Theme.font-body; font-weight: Theme.weight-strong; wrap: word-wrap; }
+                    if item.description != "": VerticalLayout {
+                        alignment: start;
+                        horizontal-stretch: 0;
+                        HelpTip { size: 18px; tip: item.description; }
+                    }
+                }
+                // The key as written in svelo.toml.
+                if FieldLabels.of(item.label) != item.label: Text {
+                    text: item.label;
+                    color: Theme.muted;
+                    font-size: Theme.font-caption;
+                    font-family: Theme.mono-family;
+                    wrap: char-wrap;
+                }
+            }
+            ValueWidget { item: item; horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 0;
+                ProvenanceBadge { provenance: item.provenance; }
+            }
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 0;
+                min-width: 64px;
+                if item.can-reset: Button {
+                    compact: true;
+                    text: @tr("Settings" => "Reset");
+                    clicked => { SettingsEdit.reset(item.path); }
+                }
+            }
+        }
+        if item.provenance == 3: Text {
+            text: @tr("Settings" => "Derived from the project. Write a value in Text to override it.");
+            color: Theme.muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+        if item.error != "": Text {
+            text: item.error;
+            color: Theme.danger;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// A table array: name, description, number of entries and "Add entry".
+component ArrayHead inherits VerticalLayout {
+    in property <SettingsItem> item;
+    padding-top: 16px;
+    padding-bottom: 6px;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 10px;
+        SectionHeading { label: FieldLabels.of(item.label); horizontal-stretch: 0; }
+        if item.description != "": HelpTip { size: 18px; y: (parent.height - self.height) / 2; tip: item.description; }
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            compact: true;
+            icon: Icons.plus;
+            text: @tr("Settings" => "Add entry");
+            clicked => { SettingsEdit.add-entry(item.path); }
+        }
+    }
+    if item.error != "": Text { text: item.error; color: Theme.danger; font-size: Theme.font-small; wrap: word-wrap; }
+}
+
+// The top of an entry card: its number and title, provenance and moves.
+component EntryHead inherits Rectangle {
+    in property <SettingsItem> item;
+    background: Theme.panel-2;
+    border-radius: Theme.radius-sm;
+    // The card continues below with the entry's rows.
+    Rectangle {
+        y: parent.height / 2;
+        height: parent.height / 2;
+        background: Theme.panel-2;
+    }
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 4px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: item.index < 0 ? item.text : "#" + (item.index + 1) + (item.text != "" ? " · " + item.text : "");
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: Theme.weight-strong;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            ProvenanceBadge { provenance: item.provenance; y: (parent.height - self.height) / 2; }
+            if !item.read-only: Button {
+                compact: true;
+                text: "↑";
+                enabled: item.can-up;
+                clicked => { SettingsEdit.move-entry(item.path, item.index, item.index - 1); }
+            }
+            if !item.read-only: Button {
+                compact: true;
+                text: "↓";
+                enabled: item.can-down;
+                clicked => { SettingsEdit.move-entry(item.path, item.index, item.index + 1); }
+            }
+            if !item.read-only: Button {
+                compact: true;
+                text: @tr("Settings" => "Remove");
+                clicked => { SettingsEdit.remove-entry(item.path, item.index); }
+            }
+        }
+        if item.read-only: Text {
+            text: @tr("Settings" => "Derived from the project; declare a layer of the same name to change it.");
+            color: Theme.muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+        if item.error != "": Text { text: item.error; color: Theme.danger; font-size: Theme.font-small; wrap: word-wrap; }
+    }
+}
+
+// One form item by kind.
+export component SettingsFormItem inherits VerticalLayout {
+    in property <SettingsItem> item;
+    if item.kind == 0: VerticalLayout {
+        padding-top: 18px;
+        padding-bottom: 4px;
+        SectionHeading { label: FieldLabels.of(item.label); }
+    }
+    if item.kind == 1: FieldRow { item: item; }
+    if item.kind == 2: ArrayHead { item: item; }
+    if item.kind == 3: VerticalLayout {
+        padding-top: 8px;
+        EntryHead { item: item; }
+    }
+    if item.kind == 4: Text {
+        text: @tr("Settings" => "No entries.");
+        color: Theme.muted;
+        font-size: Theme.font-small;
+    }
+}
+
+// A group of the list on the left, with a dot for edits or errors.
+export component GroupRow inherits Rectangle {
+    in property <SettingsGroupItem> group;
+    in property <bool> selected;
+    callback clicked;
+    height: 28px;
+    border-radius: 6px;
+    background: selected ? Theme.accent.with-alpha(0.14) : touch.has-hover ? Theme.panel-2 : transparent;
+    opacity: group.matches == 0 ? 0.5 : 1;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        Text {
+            text: group.label;
+            color: selected ? Theme.accent : Theme.text;
+            font-size: Theme.font-body;
+            font-weight: selected ? Theme.weight-strong : Theme.weight-regular;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if group.matches > 0: Text {
+            text: Fmt.int(group.matches);
+            color: Theme.muted;
+            font-size: Theme.font-caption;
+            vertical-alignment: center;
+        }
+        if group.failed || group.edited: Rectangle {
+            width: 7px;
+            height: 7px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3.5px;
+            background: group.failed ? Theme.danger : Theme.accent;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Summary inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> error;
+    in property <bool> pass;
+    in property <int> errors;
+    in property <int> warnings;
+    in property <int> infos;
+    spacing: 8px;
+    Text { text: label; color: Theme.muted; font-size: Theme.font-small; min-width: 80px; vertical-alignment: center; }
+    if error != "": Text { text: error; color: Theme.danger; font-size: Theme.font-small; wrap: word-wrap; horizontal-stretch: 1; }
+    if error == "": Badge {
+        text: pass ? @tr("Settings" => "pass") : @tr("Settings" => "fail");
+        variant: pass ? "success" : "danger";
+        y: (parent.height - self.height) / 2;
+    }
+    if error == "": Text {
+        text: @tr("Settings" => "{} errors · {} warnings · {} infos", Fmt.int(errors), Fmt.int(warnings), Fmt.int(infos));
+        color: Theme.text;
+        font-size: Theme.font-small;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
+}
+
+component FindingList inherits VerticalLayout {
+    in property <string> label;
+    in property <[SettingsFinding]> findings;
+    in property <int> more;
+    spacing: 2px;
+    if findings.length > 0: Text { text: label; color: Theme.text; font-size: Theme.font-small; font-weight: Theme.weight-strong; }
+    for f in findings: HorizontalLayout {
+        spacing: 6px;
+        Text { text: f.severity; color: f.severity == "error" ? Theme.danger : f.severity == "warning" ? Theme.warning : Theme.muted; font-size: Theme.font-caption; min-width: 52px; }
+        Text { text: f.id; color: Theme.muted; font-size: Theme.font-caption; font-family: Theme.mono-family; }
+        Text { text: f.text; color: Theme.text; font-size: Theme.font-caption; overflow: elide; horizontal-stretch: 1; }
+    }
+    if more > 0: Text {
+        text: @tr("Settings" => "… and {} more", Fmt.int(more));
+        color: Theme.muted;
+        font-size: Theme.font-caption;
+    }
+}
+
+// What the edit changes in `svelo check`, before saving.
+export component PreviewPanel inherits Rectangle {
+    in property <SettingsPreview> preview;
+    callback close();
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.border;
+    border-radius: Theme.radius-sm;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: @tr("Settings" => "Preview of svelo check"); color: Theme.text; font-size: Theme.font-body; font-weight: Theme.weight-strong; horizontal-stretch: 1; vertical-alignment: center; }
+            Button { compact: true; icon: Icons.close; clicked => { root.close(); } }
+        }
+        if preview.state == 1: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Spinner { indeterminate: true; width: 18px; height: 18px; }
+            Text { text: @tr("Settings" => "Running …"); color: Theme.muted; font-size: Theme.font-small; vertical-alignment: center; }
+        }
+        if preview.state == 3: Text { text: preview.error; color: Theme.danger; font-size: Theme.font-small; wrap: word-wrap; }
+        if preview.state == 2: VerticalLayout {
+            spacing: 6px;
+            Summary {
+                label: @tr("Settings" => "Saved");
+                error: preview.before-error;
+                pass: preview.before-pass;
+                errors: preview.before-errors;
+                warnings: preview.before-warnings;
+                infos: preview.before-infos;
+            }
+            Summary {
+                label: @tr("Settings" => "With edits");
+                pass: preview.after-pass;
+                errors: preview.after-errors;
+                warnings: preview.after-warnings;
+                infos: preview.after-infos;
+            }
+            if !preview.changed: Text { text: @tr("Settings" => "The edits change no finding."); color: Theme.muted; font-size: Theme.font-small; }
+            FindingList { label: @tr("Settings" => "Added findings"); findings: preview.added; more: preview.added-more; }
+            FindingList { label: @tr("Settings" => "Removed findings"); findings: preview.removed; more: preview.removed-more; }
+        }
+        Text {
+            text: @tr("Settings" => "Not included: baseline acceptance and the review key-figure gates that svelo check adds.");
+            color: Theme.muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+    }
+}

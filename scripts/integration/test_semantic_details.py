@@ -39,7 +39,7 @@ public class Service {
  int shadow(){int left=1;return left;}
 }'''})
     elif args.language=='csharp':
-        with tempfile.TemporaryDirectory(prefix='archguard-details-cs-') as directory:
+        with tempfile.TemporaryDirectory(prefix='svelo-details-cs-') as directory:
             binary,home=compile_helper(Path(directory));root=Path(directory)/'source';root.mkdir()
             (root/'App.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>')
             (root/'Port.cs').write_text('namespace p; public interface Port {}')

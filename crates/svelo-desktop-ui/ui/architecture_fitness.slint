@@ -1,0 +1,254 @@
+// Architecture tab, "Fitness rules" (ADR 0032): active built-in rule packs,
+// custom declarative rules, and live fitness findings with source jumps.
+import { Theme } from "theme.slint";
+import { Button, Badge, PageTitle, SectionHeading } from "widgets.slint";
+import { Fmt } from "format.slint";
+
+export struct ArcFitnessPack {
+    name: string,
+    active: bool,
+    rules: int,
+    summary: string,
+}
+
+export struct ArcFitnessFinding {
+    id: string,
+    rule: string,
+    severity: string,
+    unmeasured: bool,
+    message: string,
+    file: string,
+    line: int,
+    location: string,
+}
+
+export struct ArcFitness {
+    configured: bool,
+    error: string,
+    active-packs: int,
+    custom-rules: int,
+    error-count: int,
+    warning-count: int,
+    unmeasured-count: int,
+    packs: [ArcFitnessPack],
+    findings: [ArcFitnessFinding],
+}
+
+component SummaryPill inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tint: Theme.text;
+    background: Theme.panel-2;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+    horizontal-stretch: 1;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 2px;
+        Text { text: root.label; color: Theme.muted; font-size: Theme.font-caption; }
+        Text { text: root.value; color: root.tint; font-size: Theme.font-section; font-weight: Theme.weight-strong; }
+    }
+}
+
+export component FitnessPanel inherits Rectangle {
+    in property <ArcFitness> fitness;
+    in property <bool> narrow;
+    callback open-settings();
+    callback open-source(string, int);
+
+    background: Theme.panel;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding-left: root.narrow ? Theme.page-pad : 30px;
+        padding-right: root.narrow ? Theme.page-pad : 30px;
+        padding-top: 26px;
+        padding-bottom: 24px;
+        spacing: 16px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            PageTitle {
+                horizontal-stretch: 1;
+                text: @tr("Fitness rules");
+                sub: @tr("Declarative polyglot architecture rules and built-in rule packs from svelo.toml.");
+            }
+            VerticalLayout {
+                alignment: start;
+                Button {
+                    compact: true;
+                    primary: true;
+                    text: @tr("Edit in Settings");
+                    clicked => { root.open-settings(); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            SummaryPill {
+                label: @tr("Active packs");
+                value: Fmt.int(root.fitness.active-packs);
+                tint: root.fitness.active-packs > 0 ? Theme.accent : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("Custom rules");
+                value: Fmt.int(root.fitness.custom-rules);
+                tint: root.fitness.custom-rules > 0 ? Theme.accent : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("Errors");
+                value: Fmt.int(root.fitness.error-count);
+                tint: root.fitness.error-count > 0 ? Theme.danger : Theme.success;
+            }
+            SummaryPill {
+                label: @tr("Warnings");
+                value: Fmt.int(root.fitness.warning-count);
+                tint: root.fitness.warning-count > 0 ? Theme.warning : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("Unmeasured");
+                value: Fmt.int(root.fitness.unmeasured-count);
+                tint: root.fitness.unmeasured-count > 0 ? Theme.warning : Theme.muted;
+            }
+        }
+
+        if root.fitness.error != "": Rectangle {
+            background: Theme.danger.with-alpha(0.12);
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.danger;
+            VerticalLayout {
+                padding: 10px;
+                Text { text: root.fitness.error; color: Theme.danger; font-size: Theme.font-small; wrap: word-wrap; }
+            }
+        }
+
+        SectionHeading { text: @tr("Findings"); }
+        if !root.fitness.configured: Rectangle {
+            background: Theme.panel-2;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                Text {
+                    text: @tr("No fitness rule packs or custom rules are active for this project yet. Enable a built-in pack or define custom rules in Settings → Rules to check architecture invariants automatically.");
+                    color: Theme.muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        compact: true;
+                        text: @tr("Configure rules in Settings");
+                        clicked => { root.open-settings(); }
+                    }
+                }
+            }
+        }
+        if root.fitness.configured && root.fitness.error == "" && root.fitness.findings.length == 0: Rectangle {
+            background: Theme.success.with-alpha(0.10);
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.success;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Badge { text: @tr("Pass"); variant: "success"; }
+                Text {
+                    text: @tr("All active fitness rules passed with zero violations.");
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        for f in root.fitness.findings: Rectangle {
+            background: Theme.panel-2;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: f.unmeasured ? Theme.warning : f.severity == "error" ? Theme.danger : Theme.border;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Badge {
+                        text: f.unmeasured ? @tr("Unmeasured") : f.severity;
+                        variant: f.unmeasured ? "warning" : f.severity == "error" ? "danger" : f.severity == "warning" ? "warning" : "accent";
+                    }
+                    Badge { text: f.rule; variant: "accent"; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Text {
+                    text: f.message;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if f.location != "": HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: f.location;
+                        color: Theme.muted;
+                        font-size: Theme.font-mono;
+                        font-family: Theme.mono-family;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    Button {
+                        compact: true;
+                        text: @tr("Open file");
+                        clicked => { root.open-source(f.file, f.line); }
+                    }
+                }
+            }
+        }
+
+        SectionHeading { text: @tr("Built-in rule packs"); }
+        for p in root.fitness.packs: Rectangle {
+            background: Theme.panel-2;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: p.active ? Theme.accent : Theme.border;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: p.name;
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: Theme.weight-strong;
+                        font-family: Theme.mono-family;
+                        vertical-alignment: center;
+                    }
+                    Badge {
+                        text: p.active ? @tr("Active") : @tr("Available");
+                        variant: p.active ? "success" : "neutral";
+                    }
+                    Badge {
+                        text: @tr("{} rules", Fmt.int(p.rules));
+                        variant: "neutral";
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Text {
+                    text: p.summary;
+                    color: Theme.muted;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

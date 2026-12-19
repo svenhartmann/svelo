@@ -1,6 +1,6 @@
 # GitHub Pages site
 
-A static English and German introduction and handbook for ArchGuard with actual desktop app screenshots,
+A static English and German introduction and handbook for Svelo with actual desktop app screenshots,
 reproducible examples, practical guides and CLI/MCP reference. No npm
 packages, external fonts, analytics or third-party runtime scripts are needed.
 
@@ -9,9 +9,9 @@ packages, external fonts, analytics or third-party runtime scripts are needed.
 From the repository root, choose a fresh output directory:
 
 ```sh
-python3 site/build.py --out /tmp/archguard-pages-preview
-python3 site/check.py /tmp/archguard-pages-preview
-python3 site/preview.py --port 8870 --directory /tmp/archguard-pages-preview
+python3 site/build.py --out /tmp/svelo-pages-preview
+python3 site/check.py /tmp/svelo-pages-preview
+python3 site/preview.py --port 8870 --directory /tmp/svelo-pages-preview
 ```
 
 Open http://127.0.0.1:8870/. The build refuses to overwrite a nonempty output
@@ -38,7 +38,7 @@ Actions are pinned to verified commit IDs.
 
 ## Update screenshots
 
-The gallery screenshots come from the ArchGuard desktop app. `media/capture-app.sh`
+The gallery screenshots come from the Svelo desktop app. `media/capture-app.sh`
 recreates the 18 gallery views at 2960 × 1840 pixels with English labels. It needs
 the pinned checkouts from the walkthroughs under `examples/` (Commons Collections
 and Kafka with their example configuration copied into the checkout), and an app
@@ -47,8 +47,8 @@ Screens, Domain and Security captures have their own record in
 `assets/screenshot-provenance.json`; Domain uses 4400 × 1840 pixels.
 
 ```sh
-cargo build --release -p archguard-desktop --features snapshot
-site/media/capture-app.sh target/release/archguard-desktop
+cargo build --release -p svelo-desktop --features snapshot
+site/media/capture-app.sh target/release/svelo-desktop
 ```
 
 The script lists what each image shows. Review the images before committing: keep
@@ -84,7 +84,7 @@ Results link to the matching section. The sidebar and article content remain
 usable without JavaScript or if the search index cannot be fetched.
 
 Maintain these pages alongside the CLI and desktop app. Verify commands against
-`archguard --help` and each command's `--help`; verify configuration examples
+`svelo --help` and each command's `--help`; verify configuration examples
 against the engine schema. Keep missing measurements and inferred connections
 explicit rather than promising complete analysis. Never include machine-specific
 paths or invented release URLs.

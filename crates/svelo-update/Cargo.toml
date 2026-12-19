@@ -1,0 +1,18 @@
+[package]
+name = "svelo-update"
+description = "Self-update from published GitHub releases, shared by the CLI and the desktop app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+flate2.workspace = true
+self-replace = "1"
+serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
+ureq = "3"
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

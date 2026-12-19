@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-HELPER = ROOT / "crates/archguard-semantic/src/ArchguardCallScanner.java"
+HELPER = ROOT / "crates/svelo-semantic/src/SveloCallScanner.java"
 JAVAC_API = "jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"
 ENV = {k: v for k, v in os.environ.items() if k not in ("JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH")}
 PROBE = r'''
@@ -20,11 +20,11 @@ class JsonMemoryProbe {
     Object value = Collections.nCopies(200000, text);
     var out = new BufferedWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8));
     try {
-      ArchguardCallScanner.class.getDeclaredMethod("writeJson", Object.class, Appendable.class).invoke(null, value, out);
+      SveloCallScanner.class.getDeclaredMethod("writeJson", Object.class, Appendable.class).invoke(null, value, out);
     } catch (NoSuchMethodException legacy) {
       // Exercise the pre-streaming serializer too: its actual heap exhaustion
       // is the regression, not a missing-method/compilation failure.
-      out.write((String) ArchguardCallScanner.class.getDeclaredMethod("json", Object.class).invoke(null, value));
+      out.write((String) SveloCallScanner.class.getDeclaredMethod("json", Object.class).invoke(null, value));
     }
     out.flush();
   }
@@ -33,7 +33,7 @@ class JsonMemoryProbe {
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="archguard-json-memory-") as directory:
+    with tempfile.TemporaryDirectory(prefix="svelo-json-memory-") as directory:
         temp = Path(directory)
         probe = temp / "JsonMemoryProbe.java"
         probe.write_text(PROBE)

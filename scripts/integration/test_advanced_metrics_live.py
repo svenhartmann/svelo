@@ -4,10 +4,10 @@ import argparse, hashlib, json, os, select, subprocess, tempfile
 from pathlib import Path
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('binary',type=Path,nargs='?',default=Path('target/debug/archguard'));parser.add_argument('--out',type=Path,required=True);args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('binary',type=Path,nargs='?',default=Path('target/debug/svelo'));parser.add_argument('--out',type=Path,required=True);args=parser.parse_args()
     binary=args.binary.resolve();out=args.out.resolve();out.mkdir(parents=True,exist_ok=True)
     env={k:v for k,v in os.environ.items() if not k.startswith('GIT_')};env.update(GIT_CONFIG_GLOBAL=os.devnull,GIT_CONFIG_SYSTEM=os.devnull,GIT_CONFIG_NOSYSTEM='1')
-    with tempfile.TemporaryDirectory(prefix='archguard-kpi-live-') as directory:
+    with tempfile.TemporaryDirectory(prefix='svelo-kpi-live-') as directory:
         root=Path(directory)
         def git(*a,author='Alice'):
             return subprocess.check_output(['git','-C',str(root),'-c','core.hooksPath=/dev/null','-c','commit.gpgsign=false',*a],env={**env,'GIT_AUTHOR_NAME':author,'GIT_COMMITTER_NAME':author,'GIT_AUTHOR_EMAIL':author+'@example.invalid','GIT_COMMITTER_EMAIL':author+'@example.invalid'},stderr=subprocess.DEVNULL)
@@ -15,7 +15,7 @@ def main():
             result=subprocess.run([str(binary),command,str(root),*a],capture_output=True,text=True,env=env,timeout=120)
             assert result.returncode==0,(command,result.stderr,result.stdout[:500]);return result.stdout
         for package in ['p','q']:(root/'src'/package).mkdir(parents=True)
-        (root/'archguard.toml').write_text("derive_layers=false\n[project]\nsource_roots=['src']\nlanguages=['java']\n[modules]\ndepth=0\n")
+        (root/'svelo.toml').write_text("derive_layers=false\n[project]\nsource_roots=['src']\nlanguages=['java']\n[modules]\ndepth=0\n")
         (root/'src/p/Base.java').write_text('package p; public class Base { public int base(){return 1;} }')
         source=root/'src/p/A.java'
         source.write_text('package p; public class A extends Base { int state; public int run(int n){if(n>0){while(n>1){if(n>2)n--;else n--;}} return new q.B().value()+state;} }')

@@ -1,0 +1,18 @@
+[package]
+name = "svelo-flow-jvm"
+description = "L2: the Java/Kotlin readers: Quarkus and Micronaut UI-flow access (ADR 0021) and the Java domain model (ADR 0022)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+svelo-core = { path = "../svelo-core" }
+svelo-flow-common = { path = "../svelo-flow-common" }
+svelo-flow-clike = { path = "../svelo-flow-clike" }
+serde = { workspace = true, features = ["derive"] }
+serde_yaml_ng.workspace = true
+
+[dev-dependencies]
+svelo-test-support = { path = "../svelo-test-support" }
+tempfile.workspace = true
+

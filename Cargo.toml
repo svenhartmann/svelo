@@ -1,33 +1,33 @@
-# ArchGuard — CLI + MCP tool for software architecture analysis.
+# Svelo — CLI + MCP tool for software architecture analysis.
 [workspace]
 resolver = "3"
 members = [
-    "crates/archguard-analysis",
-    "crates/archguard-cli",
-    "crates/archguard-core",
-    "crates/archguard-desktop",
-    "crates/archguard-desktop-ui",
-    "crates/archguard-engine",
-    "crates/archguard-extract",
-    "crates/archguard-flow-backend",
-    "crates/archguard-flow-clike",
-    "crates/archguard-flow-common",
-    "crates/archguard-flow-dotnet",
-    "crates/archguard-flow-jvm",
-    "crates/archguard-flow-node",
-    "crates/archguard-flow-python",
-    "crates/archguard-flow-rust",
-    "crates/archguard-flow-server",
-    "crates/archguard-flow-web",
-    "crates/archguard-mcp",
-    "crates/archguard-report",
-    "crates/archguard-search",
-    "crates/archguard-semantic",
-    "crates/archguard-services",
-    "crates/archguard-store",
-    "crates/archguard-terraform",
-    "crates/archguard-test-support",
-    "crates/archguard-update",
+    "crates/svelo-analysis",
+    "crates/svelo-cli",
+    "crates/svelo-core",
+    "crates/svelo-desktop",
+    "crates/svelo-desktop-ui",
+    "crates/svelo-engine",
+    "crates/svelo-extract",
+    "crates/svelo-flow-backend",
+    "crates/svelo-flow-clike",
+    "crates/svelo-flow-common",
+    "crates/svelo-flow-dotnet",
+    "crates/svelo-flow-jvm",
+    "crates/svelo-flow-node",
+    "crates/svelo-flow-python",
+    "crates/svelo-flow-rust",
+    "crates/svelo-flow-server",
+    "crates/svelo-flow-web",
+    "crates/svelo-mcp",
+    "crates/svelo-report",
+    "crates/svelo-search",
+    "crates/svelo-semantic",
+    "crates/svelo-services",
+    "crates/svelo-store",
+    "crates/svelo-terraform",
+    "crates/svelo-test-support",
+    "crates/svelo-update",
 ]
 
 [workspace.package]
@@ -67,7 +67,7 @@ debug = false
 opt-level = 2
 
 # Thin LTO enables cross-crate inlining (core/extract/analysis/engine) without
-# fat-LTO memory spikes (important for archguard-desktop-ui's generated app.rs),
+# fat-LTO memory spikes (important for svelo-desktop-ui's generated app.rs),
 # and stripping symbols keeps release binaries compact across platforms.
 [profile.release]
 lto = "thin"

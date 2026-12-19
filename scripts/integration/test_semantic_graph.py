@@ -11,13 +11,13 @@ import tempfile
 
 
 def main():
-    binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/archguard").resolve())
+    binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/svelo").resolve())
     for language, extension in [("java", "java"), ("cs", "cs")]:
-        with tempfile.TemporaryDirectory(prefix="archguard-semantic-graph-") as directory:
+        with tempfile.TemporaryDirectory(prefix="svelo-semantic-graph-") as directory:
             root = Path(directory)
             for package in ("a", "b"):
                 (root / "src" / package).mkdir(parents=True)
-            (root / "archguard.toml").write_text(
+            (root / "svelo.toml").write_text(
                 "derive_layers = false\n[project]\nsource_roots = ['src']\n"
                 f"languages = ['{language}']\n[modules]\ndepth = 0\n"
                 "[rules]\ndeny_cycles = 'file'\nmax_scc_size = 100\n"
@@ -54,7 +54,7 @@ def main():
             run("check", "--format", "json", code=1)
             run("cycles", "--level", "file", "--format", "json", "--fail-on-found", code=1)
             run("scan", "--format", "json")
-            graph = json.loads((root / ".archguard/graph.json").read_text())
+            graph = json.loads((root / ".svelo/graph.json").read_text())
             assert len(graph["edges"]) == 2, graph
             assert all(any(r["raw"].startswith("[semantic call]") and r["line"] == 1 for r in e["refs"]) for e in graph["edges"])
             assert graph["semantic"] == file_report["semantic"]
@@ -64,8 +64,8 @@ def main():
                 subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True, timeout=30)
 
             git("init", "--quiet", "--template=")
-            git("add", "src", "archguard.toml", "pom.xml" if language == "java" else "Example.csproj")
-            git("-c", "user.name=ArchGuard test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Compiler-only cycle fixture")
+            git("add", "src", "svelo.toml", "pom.xml" if language == "java" else "Example.csproj")
+            git("-c", "user.name=Svelo test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Compiler-only cycle fixture")
             unchanged = run("check", "--base", "HEAD", "--format", "json")
             assert unchanged["comparison"]["new_findings"] == [], unchanged
             assert unchanged["comparison"]["resolved_findings"] == [], unchanged

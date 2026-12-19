@@ -1,4 +1,4 @@
-"""Verify a pinned, ignored Kafka checkout and saved ArchGuard analysis; no upstream build."""
+"""Verify a pinned, ignored Kafka checkout and saved Svelo analysis; no upstream build."""
 import json
 from pathlib import Path
 import subprocess
@@ -16,7 +16,7 @@ def verify(directory):
     assert graph["semantic"]["status"] in {"ready", "partial"}, graph["semantic"]["diagnostics"]
     assert subprocess.check_output(["git", "-C", str(CHECKOUT), "rev-parse", "HEAD"], text=True).strip() == PIN
     subprocess.run(["git", "-C", str(CHECKOUT), "diff", "--exit-code", "HEAD", "--"], check=True, capture_output=True)
-    config = tomllib.loads((CHECKOUT / ".archguard/archguard.toml").read_text())
+    config = tomllib.loads((CHECKOUT / ".svelo/svelo.toml").read_text())
     paths = [p for root in config["project"]["source_roots"] for p in (CHECKOUT / root).rglob("*.java")]
     assert len(paths) == 3369
     java = [n for n in graph["nodes"] if n["kind"] == "file" and n.get("lang") == "java"]
@@ -39,7 +39,7 @@ def verify(directory):
             assert ref["file"] in sources, ref
             assert sources[ref["file"]][ref["line"] - 1] == ref["raw"], ref
             count += 1
-    # Independently count SCCs on real Java files, without ArchGuard's algorithm.
+    # Independently count SCCs on real Java files, without Svelo's algorithm.
     ids = {n["id"] for n in java}
     outgoing = {i: [] for i in ids}; incoming = {i: [] for i in ids}
     for edge in graph["edges"]:
@@ -86,4 +86,4 @@ def verify(directory):
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / ".archguard/reports/kafka-world")
+    verify(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / ".svelo/reports/kafka-world")

@@ -2,7 +2,7 @@
 """Capture unmodified MCP responses for local context-token comparisons.
 
 Usage: python3 scripts/benchmarks/capture_context_benchmark.py [--output PATH]
-Requires an already-built archguard binary and the three checked-out examples.
+Requires an already-built svelo binary and the three checked-out examples.
 No tokenizer, external API, or browser is used. Normal MCP caches may be updated.
 """
 import argparse
@@ -114,7 +114,7 @@ def mcp(binary, root, timeout):
 
         try:
             rpc('initialize', {'protocolVersion': '2024-11-05', 'capabilities': {},
-                              'clientInfo': {'name': 'archguard-context-benchmark', 'version': '1'}})
+                              'clientInfo': {'name': 'svelo-context-benchmark', 'version': '1'}})
             send({'method': 'notifications/initialized'})
             yield rpc
         finally:
@@ -164,9 +164,9 @@ def write_json(path, value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--binary', type=Path, default=Path('target/debug/archguard'))
+    parser.add_argument('--binary', type=Path, default=Path('target/debug/svelo'))
     parser.add_argument('--output', type=Path,
-                        default=Path('.archguard/reports/context-token-benchmark/mcp'))
+                        default=Path('.svelo/reports/context-token-benchmark/mcp'))
     parser.add_argument('--case', choices=[case[0] for case in CASES], action='append')
     parser.add_argument('--timeout', type=int, default=180)
     args = parser.parse_args()
@@ -203,7 +203,7 @@ def main():
             record['same_items'] = default['items'] == large['items']
             record['sources'] = source_manifest(root, default['items'])
             record['config_files'] = [str(path) for path in
-                                      (root / '.archguard/archguard.toml', root / 'archguard.toml')
+                                      (root / '.svelo/svelo.toml', root / 'svelo.toml')
                                       if path.is_file()]
             write_json(args.output / f'{name}.json', record)
         summary = {'case': name, 'same_items': record['same_items'],

@@ -1,0 +1,476 @@
+msgid "Download chapter"
+msgstr "Kapitel herunterladen"
+
+msgid "Download all chapters"
+msgstr "Alle Kapitel herunterladen"
+
+msgid "Saved {}"
+msgstr "Gespeichert: {}"
+
+msgid "Writing the architecture documentation …"
+msgstr "Architekturdokumentation wird erstellt …"
+
+msgid "No arc42 documentation in this report"
+msgstr "Keine arc42-Dokumentation in diesem Bericht"
+
+msgid "Generate a new report to see the architecture documentation."
+msgstr "Einen neuen Bericht erzeugen, um die Architekturdokumentation anzuzeigen."
+
+msgid "Markdown source"
+msgstr "Markdown-Quelltext"
+
+msgid "Source and update"
+msgstr "Quelle und Aktualisierung"
+
+msgid "Generated from the original project evidence. View filters and simulations do not change this document. Add project context in the exported Markdown; svelo doc --arc42 preserves your text outside generated blocks."
+msgstr "Aus den ursprünglichen Projektbelegen erzeugt. Ansichtfilter und Simulationen ändern dieses Dokument nicht. Projektkontext im exportierten Markdown ergänzen; svelo doc --arc42 erhält eigene Texte außerhalb erzeugter Blöcke."
+
+msgid "No entries recorded."
+msgstr "Nichts erfasst."
+
+msgid "Diagram source · this diagram syntax is not supported in the viewer."
+msgstr "Diagrammquelle · diese Diagrammsyntax wird im Viewer nicht unterstützt."
+
+msgid "Files without a package"
+msgstr "Dateien ohne Paket"
+
+msgid "Other project packages"
+msgstr "Andere Projektpakete"
+
+msgid "Building blocks · Level {} of 3"
+msgstr "Bausteine · Ebene {} von 3"
+
+msgid "UML · Packages and dependencies"
+msgstr "UML · Pakete und Abhängigkeiten"
+
+msgid "Static calls between packages"
+msgstr "Statische Aufrufe zwischen Paketen"
+
+msgid "Cyclic package relationships"
+msgstr "Zyklische Paketbeziehungen"
+
+msgid "source connections"
+msgstr "Quellverbindungen"
+
+msgid "recorded call sites"
+msgstr "erfasste Aufrufstellen"
+
+msgid "{} · {} inside the shown groups"
+msgstr "{} · {} innerhalb der dargestellten Gruppen"
+
+msgid "{0} recorded call site"
+msgid_plural "{0} recorded call sites"
+msgstr[0] "{0} erfasste Aufrufstelle"
+msgstr[1] "{0} erfasste Aufrufstellen"
+
+msgid "{0} source connection"
+msgid_plural "{0} source connections"
+msgstr[0] "{0} Quellverbindung"
+msgstr[1] "{0} Quellverbindungen"
+
+msgid "Compiler status: {} · Only retained, resolved project calls with a source mapping. Call sites do not establish runtime order."
+msgstr "Compilerstatus: {} · Enthaltene, aufgelöste Projektaufrufe mit Quellzuordnung. Aufrufstellen belegen keine Laufzeitreihenfolge."
+
+msgid "No relationships of this kind are recorded in this scope."
+msgstr "In diesem Bereich sind keine Beziehungen dieser Art erfasst."
+
+msgid "{} / {} bundled relationships shown. Select a package to highlight its relationships. Arrows: source → dependency. Red: package cycle."
+msgstr "{} / {} gebündelte Beziehungen sichtbar. Paket auswählen, um seine Beziehungen hervorzuheben. Pfeile: Quelle → Abhängigkeit. Rot: Paketzyklus."
+
+msgid "Arrows show the dependency direction; edge labels show recorded counts."
+msgstr "Pfeile zeigen die Abhängigkeitsrichtung; Kantenbeschriftungen die erfasste Anzahl."
+
+msgid "Source package"
+msgstr "Quellpaket"
+
+msgid "Direct source nodes"
+msgstr "Direkte Quellknoten"
+
+msgid "Project context"
+msgstr "Projektkontext"
+
+msgid "{} source nodes"
+msgstr "{} Quellknoten"
+
+msgid "Open level {}"
+msgstr "Ebene {} öffnen"
+
+msgid "Open in graph"
+msgstr "Im Graph öffnen"
+
+msgid "Open package"
+msgstr "Paket öffnen"
+
+msgid "Relationships and counts"
+msgstr "Beziehungen und Anzahl"
+
+msgid "More relationships"
+msgstr "Weitere Beziehungen"
+
+msgid "This project has no arc42.md and no arc42 folder. Where should the architecture documentation be created?"
+msgstr "Dieses Projekt hat keine arc42.md und keinen arc42-Ordner. Wo soll die Architekturdokumentation angelegt werden?"
+
+msgid "arc42.md in the project folder"
+msgstr "arc42.md im Projektordner"
+
+msgid "Other place …"
+msgstr "Anderer Ort …"
+
+msgid "Preview"
+msgstr "Vorschau"
+
+msgid "Edit"
+msgstr "Bearbeiten"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "Edit Markdown"
+msgstr "Markdown bearbeiten"
+
+msgid "Edit in the text"
+msgstr "Im Text bearbeiten"
+
+msgid "The project's arc42 text could not be read: {}"
+msgstr "Der arc42-Text des Projekts konnte nicht gelesen werden: {}"
+
+msgid "Choose a place inside the project folder, so the app finds the file next time."
+msgstr "Bitte einen Ort im Projektordner wählen, damit die App die Datei beim nächsten Mal findet."
+
+msgid "Create the arc42 documentation"
+msgstr "arc42-Dokumentation anlegen"
+
+msgid "Diagrams"
+msgstr "Diagramme"
+
+msgid "Chapter"
+msgstr "Kapitel"
+
+msgid "starts first"
+msgstr "startet zuerst"
+
+msgid "event"
+msgstr "Event"
+
+msgid "reference"
+msgstr "Verweis"
+
+msgid "uses"
+msgstr "nutzt"
+
+msgid "Further packages"
+msgstr "Weitere Pakete"
+
+msgid "Container"
+msgstr "Container"
+
+msgid "Database"
+msgstr "Datenbank"
+
+msgid "External container"
+msgstr "Externer Container"
+
+msgid "Blue: HTTP · cyan: gRPC · violet: events · green: datastore use · grey: startup order · light grey: configured reference. Counts are evidence: configuration, code or recorded traces."
+msgstr "Blau: HTTP · Cyan: gRPC · Violett: Events · Grün: Datenbanknutzung · Grau: Startreihenfolge · Hellgrau: konfigurierter Verweis. Zahlen sind Belege: Konfiguration, Code oder aufgezeichnete Traces."
+
+msgid "In documentation"
+msgstr "In Dokumentation"
+
+msgid "Not in the documentation. Tick it or use the diagram view to take it back."
+msgstr "Nicht in der Dokumentation. Mit dem Haken oder in der Diagramm-Ansicht wieder aufnehmen."
+
+msgid "Diagram source"
+msgstr "Diagrammquelle"
+
+msgid "Every diagram Svelo derives for this project, hidden ones included. The tick decides whether it is written into the documentation; the choice is kept in svelo.toml."
+msgstr "Alle Diagramme, die Svelo für dieses Projekt ableitet, auch ausgeblendete. Der Haken entscheidet, ob ein Diagramm in die Dokumentation geschrieben wird; die Auswahl steht in svelo.toml."
+
+msgid "{}: not in the documentation."
+msgstr "{}: nicht in der Dokumentation."
+
+msgid "Blue: HTTP · cyan: gRPC · violet: events · red: recorded error · dashed: return to the caller. Top to bottom in measured start order."
+msgstr "Blau: HTTP · Cyan: gRPC · Violett: Events · Rot: aufgezeichneter Fehler · gestrichelt: Rückkehr zum Aufrufer. Von oben nach unten in gemessener Startreihenfolge."
+
+msgid "Blue: calls · violet: events (async) · red: error path · dashed: return to the caller. Top to bottom in source order, derived from the code, not measured."
+msgstr "Blau: Aufrufe · Violett: Events (asynchron) · Rot: Fehlerweg · gestrichelt: Rückkehr zum Aufrufer. Von oben nach unten in Quelltext-Reihenfolge, aus dem Code abgeleitet, nicht gemessen."
+
+msgid "runs"
+msgstr "startet"
+
+msgid "Person"
+msgstr "Person"
+
+msgid "Grey: programs the code starts · blue: hosts it addresses over HTTP · green: datastores. Counts are source files."
+msgstr "Grau: Programme, die der Code startet · Blau: per HTTP angesprochene Hosts · Grün: Datenbanken. Zahlen sind Quelldateien."
+
+msgid "Building blocks"
+msgstr "Bausteine"
+
+msgid "Bold"
+msgstr "Fett"
+
+msgid "Italic"
+msgstr "Kursiv"
+
+msgid "Code"
+msgstr "Code"
+
+msgid "Link"
+msgstr "Link"
+
+msgid "Heading 2"
+msgstr "Überschrift 2"
+
+msgid "Heading 3"
+msgstr "Überschrift 3"
+
+msgid "Heading 4"
+msgstr "Überschrift 4"
+
+msgid "Bulleted list"
+msgstr "Aufzählung"
+
+msgid "Numbered list"
+msgstr "Nummerierte Liste"
+
+msgid "Quote"
+msgstr "Zitat"
+
+msgid "Code block"
+msgstr "Codeblock"
+
+msgid "Redo"
+msgstr "Wiederholen"
+
+msgid "Link target"
+msgstr "Linkziel"
+
+msgid "Remove the link"
+msgstr "Link entfernen"
+
+msgid "Write your own text here …"
+msgstr "Eigenen Text hier schreiben …"
+
+msgid "Edit as own text"
+msgstr "Als eigenen Text bearbeiten"
+
+msgid "Edit as own text; the analysis no longer updates it"
+msgstr "Als eigenen Text bearbeiten; die Analyse aktualisiert ihn dann nicht mehr"
+
+msgid "Insert table"
+msgstr "Tabelle einfügen"
+
+msgid "+ Row"
+msgstr "+ Zeile"
+
+msgid "+ Column"
+msgstr "+ Spalte"
+
+msgid "− Row"
+msgstr "− Zeile"
+
+msgid "− Column"
+msgstr "− Spalte"
+
+msgid "Add row"
+msgstr "Zeile einfügen"
+
+msgid "Add column"
+msgstr "Spalte einfügen"
+
+msgid "Delete row"
+msgstr "Zeile löschen"
+
+msgid "Delete column"
+msgstr "Spalte löschen"
+
+msgid "Table"
+msgstr "Tabelle"
+
+msgid "Insert into chapter"
+msgstr "In Kapitel übernehmen"
+
+msgid "Unsaved changes in {}"
+msgstr "Ungespeicherte Änderungen in {}"
+
+msgid "Discard"
+msgstr "Verwerfen"
+
+msgid "Discard changes to chapter {}?"
+msgstr "Änderungen an Kapitel {} verwerfen?"
+
+msgid "Keep"
+msgstr "Behalten"
+
+msgid "Save or discard the changes to this chapter first."
+msgstr "Zuerst die Änderungen an diesem Kapitel speichern oder verwerfen."
+
+msgid "Edit as source"
+msgstr "Als Quelltext bearbeiten"
+
+msgid "Edit source"
+msgstr "Quelltext bearbeiten"
+
+msgid "Edit the diagram's Mermaid source"
+msgstr "Den Mermaid-Quelltext des Diagramms bearbeiten"
+
+msgid "Edit the diagram's source as own text; the analysis no longer updates it"
+msgstr "Quelltext des Diagramms als eigenen Text bearbeiten; die Analyse aktualisiert ihn dann nicht mehr"
+
+msgid "Remove the diagram from the chapter"
+msgstr "Diagramm aus dem Kapitel entfernen"
+
+msgid "The analysis has no such diagram any more; the block keeps its last version."
+msgstr "Die Analyse kennt dieses Diagramm nicht mehr; der Block behält seine letzte Fassung."
+
+msgid "Package map"
+msgstr "Paketkarte"
+
+msgid "Diagrams ({})"
+msgstr "Diagramme ({})"
+
+msgid "Every generated diagram of this chapter is in its text."
+msgstr "Jedes erzeugte Diagramm dieses Kapitels steht in seinem Text."
+
+msgid "Target architecture"
+msgstr "Zielarchitektur"
+
+msgid "No target model declared. Add components and allowed directions under architecture.model in svelo.toml."
+msgstr "Kein Zielmodell deklariert. Komponenten und erlaubte Richtungen unter architecture.model in svelo.toml ergänzen."
+
+msgid "{} / {} files assigned · {} forbidden directions · {} interface violations · {} coupling limit violations · mapping {}"
+msgstr "{} / {} Dateien zugeordnet · {} verbotene Richtungen · {} Schnittstellenverstöße · {} verletzte Kopplungsgrenzen · Zuordnung {}"
+
+msgid "complete"
+msgstr "vollständig"
+
+msgid "Allowed"
+msgstr "Erlaubt"
+
+msgid "Allowed · not observed"
+msgstr "Erlaubt · nicht beobachtet"
+
+msgid "Forbidden"
+msgstr "Nicht erlaubt"
+
+msgid "Allowed direction · Private access"
+msgstr "Erlaubte Richtung · Privater Zugriff"
+
+msgid "{} references"
+msgstr "{} Referenzen"
+
+msgid "Show all directions"
+msgstr "Alle Richtungen anzeigen"
+
+msgid "Only violations"
+msgstr "Nur Verstöße"
+
+msgid "Filter components"
+msgstr "Komponenten filtern"
+
+msgid "Component dependencies · source → target"
+msgstr "Komponentenabhängigkeiten · Quelle → Ziel"
+
+msgid "{} / {} directions shown · violations first"
+msgstr "{} / {} Richtungen angezeigt · Verstöße zuerst"
+
+msgid "No direction matches this filter."
+msgstr "Keine Richtung entspricht diesem Filter."
+
+msgid "Next 100 directions"
+msgstr "Nächste 100 Richtungen"
+
+msgid "{} source connections · {} / {} evidence records shown"
+msgstr "{} Quellverbindungen · {} / {} Belege angezeigt"
+
+msgid "Stored evidence is a sample; reference totals are reported separately."
+msgstr "Die gespeicherten Belege sind eine Stichprobe; Referenzsummen werden separat ausgewiesen."
+
+msgid "Private access ({})"
+msgstr "Privater Zugriff ({})"
+
+msgid "Logical components and mapping"
+msgstr "Logische Komponenten und Zuordnung"
+
+msgid "Include: {}"
+msgstr "Einschluss: {}"
+
+msgid "Public interface: unrestricted"
+msgstr "Öffentliche Schnittstelle: nicht eingeschränkt"
+
+msgid "Public interface: closed to other components"
+msgstr "Öffentliche Schnittstelle: für andere Komponenten geschlossen"
+
+msgid "Public interface: {}"
+msgstr "Öffentliche Schnittstelle: {}"
+
+msgid "Incoming components: {} · limit {}"
+msgstr "Eingehende Komponenten: {} · Grenze {}"
+
+msgid "Outgoing components: {} · limit {}"
+msgstr "Ausgehende Komponenten: {} · Grenze {}"
+
+msgid "exceeded"
+msgstr "überschritten"
+
+msgid "{} more files"
+msgstr "{} weitere Dateien"
+
+msgid "Mapping coverage"
+msgstr "Abdeckung der Zuordnung"
+
+msgid "{} unassigned files · {} ambiguous files · {} unclassified connections"
+msgstr "{} nicht zugeordnete Dateien · {} mehrdeutige Dateien · {} nicht klassifizierte Verbindungen"
+
+msgid "Components without assigned files: {}"
+msgstr "Komponenten ohne zugeordnete Dateien: {}"
+
+msgid "{0} · {1} file"
+msgid_plural "{0} · {1} files"
+msgstr[0] "{0} · {1} Datei"
+msgstr[1] "{0} · {1} Dateien"
+
+msgid "Declarative polyglot architecture rules and built-in rule packs from svelo.toml."
+msgstr "Deklarative, sprachübergreifende Architekturregeln und eingebaute Rule-Packs aus svelo.toml."
+
+msgid "Edit in Settings"
+msgstr "In Einstellungen bearbeiten"
+
+msgid "Active packs"
+msgstr "Aktive Packs"
+
+msgid "Custom rules"
+msgstr "Eigene Regeln"
+
+msgid "Errors"
+msgstr "Fehler"
+
+msgid "Warnings"
+msgstr "Warnungen"
+
+msgid "Unmeasured"
+msgstr "Nicht messbar"
+
+msgid "No fitness rule packs or custom rules are active for this project yet. Enable a built-in pack or define custom rules in Settings → Rules to check architecture invariants automatically."
+msgstr "Für dieses Projekt sind noch keine Fitness-Rule-Packs oder eigenen Regeln aktiv. Aktiviere ein eingebautes Pack oder definiere eigene Regeln unter Einstellungen → Regeln, um Architektur-Invarianten automatisch zu prüfen."
+
+msgid "Configure rules in Settings"
+msgstr "Regeln in Einstellungen konfigurieren"
+
+msgid "Pass"
+msgstr "Bestanden"
+
+msgid "All active fitness rules passed with zero violations."
+msgstr "Alle aktiven Fitness-Regeln bestanden ohne Verstöße."
+
+msgid "Built-in rule packs"
+msgstr "Eingebaute Rule-Packs"
+
+msgid "Active"
+msgstr "Aktiv"
+
+msgid "Available"
+msgstr "Verfügbar"
+
+msgid "{} rules"
+msgstr "{} Regeln"

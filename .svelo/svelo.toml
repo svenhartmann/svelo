@@ -1,0 +1,401 @@
+# Svelo dogfood policy for this repository (R45).
+#
+# The CI dogfood step runs `svelo check .` and `svelo review .` against
+# this file. Scope is the real Rust product source under crates/; fixtures/ and
+# examples/ carry INTENTIONAL cycles (they are cycle-detection test data) and
+# are excluded, as are test-only trees: failing the product's gate on them would
+# measure test data, not the product.
+
+# Nothing measured may override the declared crate graph below.
+derive_layers = false
+
+[project]
+source_roots = ["crates"]
+languages = ["rs"]
+exclude = [
+    "**/tests/**",
+    "**/*.spec.*",
+    "**/generated/**",
+    "**/fixtures/**",
+    "**/examples/**",
+    "**/target/**",
+    # Cargo build scripts run at build time, not as runtime architecture modules.
+    "**/build.rs",
+]
+
+# The crate layers of ARCHITECTURE.md Kap. 3.2, bottom to top, as declared
+# Intent. One layer per crate: the braces in the drawing mark the same *rank*,
+# and separate layers keep extract/analysis/report/store mutually
+# dependency-free.
+
+[[layers]]
+name = "test-support"
+contains = ["svelo-test-support", "svelo-test-support/**"]
+may_depend_on = []
+
+[[layers]]
+name = "core"
+contains = ["svelo-core", "svelo-core/**"]
+may_depend_on = ["test-support"]
+
+[[layers]]
+name = "extract"
+contains = ["svelo-extract", "svelo-extract/**"]
+may_depend_on = ["core"]
+
+[[layers]]
+name = "analysis"
+contains = ["svelo-analysis", "svelo-analysis/**"]
+may_depend_on = ["core", "test-support"]
+
+[[layers]]
+name = "report"
+contains = ["svelo-report", "svelo-report/**"]
+may_depend_on = ["core", "test-support"]
+
+[[layers]]
+name = "store"
+contains = ["svelo-store", "svelo-store/**"]
+may_depend_on = ["core"]
+
+[[layers]]
+name = "flow-common"
+contains = ["svelo-flow-common", "svelo-flow-common/**"]
+may_depend_on = ["core", "test-support"]
+
+[[layers]]
+name = "flow-clike"
+contains = ["svelo-flow-clike", "svelo-flow-clike/**"]
+may_depend_on = ["flow-common"]
+
+[[layers]]
+name = "flow-backend"
+contains = ["svelo-flow-backend", "svelo-flow-backend/**"]
+may_depend_on = ["core", "flow-common", "flow-clike"]
+
+[[layers]]
+name = "flow-jvm"
+contains = ["svelo-flow-jvm", "svelo-flow-jvm/**"]
+may_depend_on = ["core", "flow-common", "flow-clike", "test-support"]
+
+[[layers]]
+name = "flow-dotnet"
+contains = ["svelo-flow-dotnet", "svelo-flow-dotnet/**"]
+may_depend_on = ["core", "flow-common", "flow-clike"]
+
+[[layers]]
+name = "flow-python"
+contains = ["svelo-flow-python", "svelo-flow-python/**"]
+may_depend_on = ["core", "flow-common"]
+
+[[layers]]
+name = "flow-web"
+contains = ["svelo-flow-web", "svelo-flow-web/**"]
+may_depend_on = ["core", "flow-common"]
+
+[[layers]]
+name = "flow-node"
+contains = ["svelo-flow-node", "svelo-flow-node/**"]
+may_depend_on = ["core", "flow-common"]
+
+[[layers]]
+name = "flow-server"
+contains = ["svelo-flow-server", "svelo-flow-server/**"]
+may_depend_on = ["core", "extract", "flow-common", "test-support"]
+
+[[layers]]
+name = "flow-rust"
+contains = ["svelo-flow-rust", "svelo-flow-rust/**"]
+may_depend_on = ["core", "flow-common"]
+
+[[layers]]
+name = "terraform"
+contains = ["svelo-terraform", "svelo-terraform/**"]
+may_depend_on = ["core", "flow-common"]
+
+[[layers]]
+name = "search"
+contains = ["svelo-search", "svelo-search/**"]
+may_depend_on = ["core", "flow-common", "terraform", "test-support"]
+
+[[layers]]
+name = "semantic"
+contains = ["svelo-semantic", "svelo-semantic/**"]
+may_depend_on = ["core", "extract", "analysis", "flow-common", "terraform", "test-support"]
+
+[[layers]]
+name = "services"
+contains = ["svelo-services", "svelo-services/**"]
+may_depend_on = ["core", "analysis", "flow-common", "terraform", "search", "test-support"]
+
+[[layers]]
+name = "engine"
+contains = ["svelo-engine", "svelo-engine/**"]
+may_depend_on = ["flow-rust", "flow-server", "flow-node", "flow-web", "flow-python", "flow-dotnet", "flow-jvm", "core", "extract", "flow-common", "flow-clike", "flow-backend", "analysis", "report", "store", "search", "semantic", "services", "test-support"]
+
+[[layers]]
+name = "mcp"
+contains = ["svelo-mcp", "svelo-mcp/**"]
+may_depend_on = ["engine"]
+
+# Self-update from GitHub releases, shared by the CLI and the desktop app; it
+# depends on no other svelo crate.
+[[layers]]
+name = "update"
+contains = ["svelo-update", "svelo-update/**"]
+may_depend_on = []
+
+[[layers]]
+name = "cli"
+contains = ["svelo-cli", "svelo-cli/**"]
+may_depend_on = ["engine", "mcp", "update"]
+
+[[layers]]
+name = "desktop-ui"
+contains = ["svelo-desktop-ui", "svelo-desktop-ui/**"]
+may_depend_on = []
+
+[[layers]]
+name = "desktop"
+contains = ["svelo-desktop", "svelo-desktop/**"]
+may_depend_on = ["engine", "update", "desktop-ui"]
+
+
+# Submodule acyclicity guards for svelo-semantic and svelo-desktop:
+# keep the broken back-edges forbidden in both slim and --features db builds.
+
+[[dependency_rules]]
+name = "semantic-call-support-leaf"
+from = [
+    "svelo-semantic/src/call_support.rs",
+    "svelo-semantic/src/call_support/**",
+]
+to = [
+    "svelo-semantic/src/semantic_calls.rs",
+    "svelo-semantic/src/semantic_calls/**",
+    "svelo-semantic/src/csharp_calls.rs",
+    "svelo-semantic/src/csharp_calls/**",
+    "svelo-semantic/src/php_calls.rs",
+    "svelo-semantic/src/php_calls/**",
+]
+severity = "error"
+message = "call_support is a leaf module and must not depend on semantic_calls, csharp_calls, or php_calls."
+
+[[dependency_rules]]
+name = "semantic-lang-calls-no-semantic-calls"
+from = [
+    "svelo-semantic/src/csharp_calls.rs",
+    "svelo-semantic/src/csharp_calls/**",
+    "svelo-semantic/src/php_calls.rs",
+    "svelo-semantic/src/php_calls/**",
+]
+to = [
+    "svelo-semantic/src/semantic_calls.rs",
+    "svelo-semantic/src/semantic_calls/**",
+]
+severity = "error"
+message = "csharp_calls and php_calls must use call_support instead of depending back on semantic_calls."
+
+[[dependency_rules]]
+name = "desktop-export-quality-no-start-ui"
+from = [
+    "svelo-desktop/src/export.rs",
+    "svelo-desktop/src/export/**",
+    "svelo-desktop/src/quality_ui.rs",
+    "svelo-desktop/src/quality_ui/**",
+]
+to = [
+    "svelo-desktop/src/start_ui.rs",
+    "svelo-desktop/src/start_ui/**",
+]
+severity = "error"
+message = "export and quality_ui must use coverage_detail instead of depending back on start_ui."
+
+[[dependency_rules]]
+name = "desktop-calls-ui-no-architecture-ui"
+from = [
+    "svelo-desktop/src/calls_ui.rs",
+    "svelo-desktop/src/calls_ui/**",
+]
+to = [
+    "svelo-desktop/src/architecture_ui.rs",
+    "svelo-desktop/src/architecture_ui/**",
+]
+severity = "error"
+message = "calls_ui must use sequence_diagram instead of depending back on architecture_ui."
+
+[[dependency_rules]]
+name = "desktop-screens-ui-no-calls-ui"
+from = [
+    "svelo-desktop/src/screens_ui.rs",
+    "svelo-desktop/src/screens_ui/**",
+]
+to = [
+    "svelo-desktop/src/calls_ui.rs",
+    "svelo-desktop/src/calls_ui/**",
+]
+severity = "error"
+message = "screens_ui must dispatch via navigation_bridge instead of depending directly on calls_ui."
+
+[[dependency_rules]]
+name = "desktop-services-ui-no-graph-ui"
+from = [
+    "svelo-desktop/src/services_ui.rs",
+    "svelo-desktop/src/services_ui/**",
+]
+to = [
+    "svelo-desktop/src/graph_ui.rs",
+    "svelo-desktop/src/graph_ui/**",
+]
+severity = "error"
+message = "services_ui must dispatch via navigation_bridge instead of depending directly on graph_ui."
+
+[[dependency_rules]]
+name = "desktop-leaf-bridges-no-ui-features"
+from = [
+    "svelo-desktop/src/coverage_detail.rs",
+    "svelo-desktop/src/coverage_detail/**",
+    "svelo-desktop/src/sequence_diagram.rs",
+    "svelo-desktop/src/sequence_diagram/**",
+    "svelo-desktop/src/navigation_bridge.rs",
+    "svelo-desktop/src/navigation_bridge/**",
+]
+to = [
+    "svelo-desktop/src/start_ui.rs",
+    "svelo-desktop/src/start_ui/**",
+    "svelo-desktop/src/export.rs",
+    "svelo-desktop/src/export/**",
+    "svelo-desktop/src/quality_ui.rs",
+    "svelo-desktop/src/quality_ui/**",
+    "svelo-desktop/src/architecture_ui.rs",
+    "svelo-desktop/src/architecture_ui/**",
+    "svelo-desktop/src/calls_ui.rs",
+    "svelo-desktop/src/calls_ui/**",
+    "svelo-desktop/src/screens_ui.rs",
+    "svelo-desktop/src/screens_ui/**",
+    "svelo-desktop/src/services_ui.rs",
+    "svelo-desktop/src/services_ui/**",
+    "svelo-desktop/src/graph_ui.rs",
+    "svelo-desktop/src/graph_ui/**",
+]
+severity = "error"
+message = "Leaf desktop helpers (coverage_detail, sequence_diagram, navigation_bridge) must not depend on UI feature modules."
+
+# No source file may take part in a cycle: child modules import from the module
+# that defines an item, never back through their crate root.
+[rules]
+deny_cycles = "file"
+
+[[rules.cypher]]
+id = "cypher-semantic-submodule-acyclicity"
+severity = "error"
+rich_graph = true
+on_unmeasured = "report"
+message = "Forbidden call-graph back-edge across svelo-semantic submodule boundaries"
+query = """
+MATCH (f1:file)-[:declares_type]->(:type)-[:declares_method]->(m1:method)-[r:calls]->(m2:method)<-[:declares_method]-(:type)<-[:declares_type]-(f2:file)
+WHERE (
+    (f1.path = 'crates/svelo-semantic/src/call_support.rs' OR f1.path STARTS WITH 'crates/svelo-semantic/src/call_support/')
+    AND (
+        f2.path = 'crates/svelo-semantic/src/semantic_calls.rs'
+        OR f2.path STARTS WITH 'crates/svelo-semantic/src/semantic_calls/'
+        OR f2.path = 'crates/svelo-semantic/src/csharp_calls.rs'
+        OR f2.path STARTS WITH 'crates/svelo-semantic/src/csharp_calls/'
+        OR f2.path = 'crates/svelo-semantic/src/php_calls.rs'
+        OR f2.path STARTS WITH 'crates/svelo-semantic/src/php_calls/'
+    )
+) OR (
+    (
+        f1.path = 'crates/svelo-semantic/src/csharp_calls.rs'
+        OR f1.path STARTS WITH 'crates/svelo-semantic/src/csharp_calls/'
+        OR f1.path = 'crates/svelo-semantic/src/php_calls.rs'
+        OR f1.path STARTS WITH 'crates/svelo-semantic/src/php_calls/'
+    )
+    AND (
+        f2.path = 'crates/svelo-semantic/src/semantic_calls.rs'
+        OR f2.path STARTS WITH 'crates/svelo-semantic/src/semantic_calls/'
+    )
+)
+RETURN f1.path AS file, r.line AS line, m1.name AS caller, f2.path AS target_file, m2.name AS callee
+"""
+
+[[rules.cypher]]
+id = "cypher-desktop-submodule-acyclicity"
+severity = "error"
+rich_graph = true
+on_unmeasured = "report"
+message = "Forbidden call-graph back-edge across svelo-desktop UI submodule boundaries"
+query = """
+MATCH (f1:file)-[:declares_type]->(:type)-[:declares_method]->(m1:method)-[r:calls]->(m2:method)<-[:declares_method]-(:type)<-[:declares_type]-(f2:file)
+WHERE (
+    (
+        f1.path = 'crates/svelo-desktop/src/export.rs'
+        OR f1.path STARTS WITH 'crates/svelo-desktop/src/export/'
+        OR f1.path = 'crates/svelo-desktop/src/quality_ui.rs'
+        OR f1.path STARTS WITH 'crates/svelo-desktop/src/quality_ui/'
+    )
+    AND (f2.path = 'crates/svelo-desktop/src/start_ui.rs' OR f2.path STARTS WITH 'crates/svelo-desktop/src/start_ui/')
+) OR (
+    (f1.path = 'crates/svelo-desktop/src/calls_ui.rs' OR f1.path STARTS WITH 'crates/svelo-desktop/src/calls_ui/')
+    AND (f2.path = 'crates/svelo-desktop/src/architecture_ui.rs' OR f2.path STARTS WITH 'crates/svelo-desktop/src/architecture_ui/')
+) OR (
+    (f1.path = 'crates/svelo-desktop/src/screens_ui.rs' OR f1.path STARTS WITH 'crates/svelo-desktop/src/screens_ui/')
+    AND (f2.path = 'crates/svelo-desktop/src/calls_ui.rs' OR f2.path STARTS WITH 'crates/svelo-desktop/src/calls_ui/')
+) OR (
+    (f1.path = 'crates/svelo-desktop/src/services_ui.rs' OR f1.path STARTS WITH 'crates/svelo-desktop/src/services_ui/')
+    AND (f2.path = 'crates/svelo-desktop/src/graph_ui.rs' OR f2.path STARTS WITH 'crates/svelo-desktop/src/graph_ui/')
+)
+RETURN f1.path AS file, r.line AS line, m1.name AS caller, f2.path AS target_file, m2.name AS callee
+"""
+
+[[rules.cypher]]
+id = "cypher-desktop-leaf-bridges-acyclicity"
+severity = "error"
+rich_graph = true
+on_unmeasured = "report"
+message = "Leaf desktop helpers must not call into UI feature modules"
+query = """
+MATCH (f1:file)-[:declares_type]->(:type)-[:declares_method]->(m1:method)-[r:calls]->(m2:method)<-[:declares_method]-(:type)<-[:declares_type]-(f2:file)
+WHERE (
+    f1.path = 'crates/svelo-desktop/src/coverage_detail.rs'
+    OR f1.path STARTS WITH 'crates/svelo-desktop/src/coverage_detail/'
+    OR f1.path = 'crates/svelo-desktop/src/sequence_diagram.rs'
+    OR f1.path STARTS WITH 'crates/svelo-desktop/src/sequence_diagram/'
+    OR f1.path = 'crates/svelo-desktop/src/navigation_bridge.rs'
+    OR f1.path STARTS WITH 'crates/svelo-desktop/src/navigation_bridge/'
+) AND (
+    f2.path = 'crates/svelo-desktop/src/start_ui.rs'
+    OR f2.path STARTS WITH 'crates/svelo-desktop/src/start_ui/'
+    OR f2.path = 'crates/svelo-desktop/src/export.rs'
+    OR f2.path STARTS WITH 'crates/svelo-desktop/src/export/'
+    OR f2.path = 'crates/svelo-desktop/src/quality_ui.rs'
+    OR f2.path STARTS WITH 'crates/svelo-desktop/src/quality_ui/'
+    OR f2.path = 'crates/svelo-desktop/src/architecture_ui.rs'
+    OR f2.path STARTS WITH 'crates/svelo-desktop/src/architecture_ui/'
+    OR f2.path = 'crates/svelo-desktop/src/calls_ui.rs'
+    OR f2.path STARTS WITH 'crates/svelo-desktop/src/calls_ui/'
+    OR f2.path = 'crates/svelo-desktop/src/screens_ui.rs'
+    OR f2.path STARTS WITH 'crates/svelo-desktop/src/screens_ui/'
+    OR f2.path = 'crates/svelo-desktop/src/services_ui.rs'
+    OR f2.path STARTS WITH 'crates/svelo-desktop/src/services_ui/'
+    OR f2.path = 'crates/svelo-desktop/src/graph_ui.rs'
+    OR f2.path STARTS WITH 'crates/svelo-desktop/src/graph_ui/'
+)
+RETURN f1.path AS file, r.line AS line, m1.name AS caller, f2.path AS target_file, m2.name AS callee
+"""
+
+# Review gates from R30/R31, active on the product source. Gates fire on values
+# STRICTLY greater than these ceilings (see check_cmd review gates), so the
+# current tree passes and a structural regression turns CI red. Ceiling values
+# are a dated baseline of the product source, not invented: at commit R42 the
+# product (crates/) measured 0 SDP violations, tangledness 0.0 and no propagation
+# cost (health 100). adr_required_on_accept_risk makes `review --record` demand
+# an ADR for accepted risks (R31 CLI gate).
+[review]
+max_sdp_violations = 5
+max_tangledness = 0.10
+max_propagation_cost = 0.20
+adr_required_on_accept_risk = true
+
+[arc42]
+shown_diagrams = ["building-blocks@svelo-desktop/src", "building-blocks@svelo-analysis/src"]

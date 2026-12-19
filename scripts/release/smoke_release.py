@@ -14,12 +14,12 @@ def main():
     parser.add_argument('binary', type=Path)
     args = parser.parse_args()
     binary = args.binary.resolve()
-    with tempfile.TemporaryDirectory(prefix='archguard release ') as folder:
+    with tempfile.TemporaryDirectory(prefix='svelo release ') as folder:
         root = Path(folder)
         (root / 'lib').mkdir()
         (root / 'app.py').write_text('from lib import library\nprint(library.value)\n')
         (root / 'lib' / 'library.py').write_text('value = 42\n')
-        (root / 'archguard.toml').write_text('derive_layers = false\n[project]\nlanguages = ["py"]\n')
+        (root / 'svelo.toml').write_text('derive_layers = false\n[project]\nlanguages = ["py"]\n')
 
         def run(*arguments):
             result = subprocess.run([str(binary), *map(str, arguments)], cwd=root,
@@ -28,7 +28,7 @@ def main():
                 raise RuntimeError(f'{arguments}: exit {result.returncode}\n{result.stderr}')
             return result.stdout
 
-        assert run('--version').strip() == 'archguard ' + version()
+        assert run('--version').strip() == 'svelo ' + version()
         assert 'diagram' in run('--help')
         checked = json.loads(run('check', '.', '--format', 'json'))
         assert checked['summary']['nodes'] >= 2, checked

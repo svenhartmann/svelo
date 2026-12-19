@@ -2,7 +2,7 @@
 
 Stand: 2026-11-20 · Status: lokal umgesetzt und auf integ/marketing integriert; Veröffentlichung ausstehend
 
-**Kurz vorweg:** ArchGuard ist nicht-kommerziell. Ziel des Marketings ist deshalb Nutzung (Downloads, Stars, CI-Einsätze, MCP-Nutzer), kein Umsatz. Zu Beginn dieses Plans zeigte die Website etwa die Hälfte der Features, und manche Angaben waren veraltet. Der größte Hebel war, sie auf den Stand des [README](../README.md) zu bringen, nach Zielgruppen zu ordnen und jedes Feature mit einem echten Screenshot aus einem passenden Open-Source-Projekt zu belegen (Abschnitt 8).
+**Kurz vorweg:** Svelo ist nicht-kommerziell. Ziel des Marketings ist deshalb Nutzung (Downloads, Stars, CI-Einsätze, MCP-Nutzer), kein Umsatz. Zu Beginn dieses Plans zeigte die Website etwa die Hälfte der Features, und manche Angaben waren veraltet. Der größte Hebel war, sie auf den Stand des [README](../README.md) zu bringen, nach Zielgruppen zu ordnen und jedes Feature mit einem echten Screenshot aus einem passenden Open-Source-Projekt zu belegen (Abschnitt 8).
 
 Die vorbereiteten Kampagnenmaterialien, Veröffentlichungsschritte und Messgrenzen stehen in [docs/marketing](marketing/README.md). Dieser Plan bleibt die fachliche Arbeitsgrundlage; fertige Texte bedeuten noch keine veröffentlichten Posts oder erhobenen Nutzungszahlen.
 
@@ -35,7 +35,7 @@ Website-Tracking schlage ich bewusst nicht vor. Das passt zum Datenschutzverspre
 | Software-Architekt:innen | Die Architektur driftet, die Doku veraltet | „arc42 aus dem Code statt aus dem Gedächtnis“ | arc42, Zielarchitektur, Qualitätsziele, Review-Export |
 | Tech Leads / Entwickler:innen | Zyklen, Kopplung, „wer hängt an wem?“ | „Ohne Konfiguration sofort sehen, wie das System zusammenhängt“ | Desktop, World View, Matrix, Quellbelege |
 | Platform / DevOps | Microservices, K8s und Terraform sind unübersichtlich | „Service-Topologie aus Compose, K8s, Helm und Terraform, ohne Cluster-Zugriff“ | Services, Datastores, Shared DB/Table |
-| CI / Qualitätsverantwortliche | Architekturregeln werden nicht durchgesetzt | „Architektur als CI-Gate“ | `archguard check`, GitHub Action, Baseline, PR-Kommentar |
+| CI / Qualitätsverantwortliche | Architekturregeln werden nicht durchgesetzt | „Architektur als CI-Gate“ | `svelo check`, GitHub Action, Baseline, PR-Kommentar |
 | Nutzer:innen von Coding-Agents | Der Agent versteht die Architektur nicht | „Dein Agent fragt dieselbe Analyse ab wie du“ | MCP-Server |
 | Lehre (HSE) | Architektur ist abstrakt | „Architektur an echten OSS-Projekten zeigen“ | Beispiele: Kafka, eShop, OTel-Demo, PetClinic |
 | Security / Compliance | Lizenzen und Abhängigkeiten | „SBOM offline, Lizenz-Policy“ | `sbom`, Lizenz-Policy, Advisories |
@@ -85,7 +85,7 @@ Positionierung in einem Satz: **„Evidenzbasierte Architekturanalyse, die sagt,
 
 **Priorität 3: Zielgruppen-Landingpages** (`/for/architects`, `/for/platform`, `/for/agents`, `/for/teaching`), jeweils mit Problem, drei Features, einem Beispiel und einem Kommando.
 
-**Priorität 4: Vergleichsseite** „ArchGuard vs. …“ (z. B. Structure101, Sonargraph, jQAssistant, dependency-cruiser), fair und belegbar, mit ehrlichen Grenzen.
+**Priorität 4: Vergleichsseite** „Svelo vs. …“ (z. B. Structure101, Sonargraph, jQAssistant, dependency-cruiser), fair und belegbar, mit ehrlichen Grenzen.
 
 ## 5. Kanäle
 

@@ -1,0 +1,36 @@
+[package]
+name = "svelo-services"
+description = "L2: static service topology, datastores, SQL/DDL tables, deployments, and GraphQL contracts (ADR 0026)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[dependencies]
+hcl-edit.workspace = true
+ignore.workspace = true
+roxmltree.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+sha2.workspace = true
+# ADR 0012: .sql DDL per statement; no default features beyond std.
+sqlparser = { version = "0.64", default-features = false, features = ["std", "visitor"] }
+tempfile.workspace = true
+toml.workspace = true
+tracing.workspace = true
+svelo-analysis = { path = "../svelo-analysis" }
+svelo-core = { path = "../svelo-core" }
+svelo-flow-common = { path = "../svelo-flow-common" }
+svelo-search = { path = "../svelo-search" }
+svelo-terraform = { path = "../svelo-terraform" }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[dev-dependencies]
+svelo-test-support = { path = "../svelo-test-support" }

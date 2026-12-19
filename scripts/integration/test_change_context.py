@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise targeted, bounded change context over actual MCP stdio.
 
-Usage: python3 scripts/integration/test_change_context.py target/debug/archguard [--java]
+Usage: python3 scripts/integration/test_change_context.py target/debug/svelo [--java]
 Uses temporary TypeScript and Git fixtures; --java additionally requires JDK 17+.
 No network access, project build or browser is needed.
 """
@@ -65,7 +65,7 @@ def mcp(binary, root, cwd, environment):
     try:
         initialized = rpc("initialize", {
             "protocolVersion": "2024-11-05", "capabilities": {},
-            "clientInfo": {"name": "archguard-change-context-test", "version": "1"},
+            "clientInfo": {"name": "svelo-change-context-test", "version": "1"},
         })
         assert "result" in initialized, initialized
         send({"method": "notifications/initialized"})
@@ -83,11 +83,11 @@ def mcp(binary, root, cwd, environment):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", nargs="?", type=Path, default=Path("target/debug/archguard"))
+    parser.add_argument("binary", nargs="?", type=Path, default=Path("target/debug/svelo"))
     parser.add_argument("--java", action="store_true", help="also exercise real Java compiler symbols")
     args = parser.parse_args()
     binary = args.binary.resolve()
-    with tempfile.TemporaryDirectory(prefix="archguard-change-context-") as directory:
+    with tempfile.TemporaryDirectory(prefix="svelo-change-context-") as directory:
         base = Path(directory)
         root, outside = base / "project", base / "outside"
         root.mkdir()
@@ -116,17 +116,17 @@ def main():
             '[[architecture.goals]]\nname = "Independent core"\npriority = "high"\n'
             'rationale = "Core consumers can release separately"\n'
         )
-        (root / "archguard.toml").write_text(config)
-        (root / ".gitignore").write_text(".archguard/\n")
+        (root / "svelo.toml").write_text(config)
+        (root / ".gitignore").write_text(".svelo/\n")
         (root / "README.md").write_text("Baseline documentation\n")
         environment = {
             **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_SYSTEM": os.devnull,
             "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_AUTHOR_NAME": "ArchGuard context test",
+            "GIT_AUTHOR_NAME": "Svelo context test",
             "GIT_AUTHOR_EMAIL": "context@example.invalid",
-            "GIT_COMMITTER_NAME": "ArchGuard context test",
+            "GIT_COMMITTER_NAME": "Svelo context test",
             "GIT_COMMITTER_EMAIL": "context@example.invalid",
         }
 
@@ -138,7 +138,7 @@ def main():
 
         git("init", "-b", "main", "--template=")
         git("config", "--local", "commit.gpgsign", "false")
-        git("add", "src", "archguard.toml", ".gitignore", "README.md")
+        git("add", "src", "svelo.toml", ".gitignore", "README.md")
         git("commit", "-m", "Change context fixture")
         commit = git("rev-parse", "HEAD").decode().strip()
 
@@ -207,7 +207,7 @@ def main():
             assert changed["revision"] != first["revision"], changed
             assert changed["scope"] == first["scope"], (changed, first)
             rejected(**request, offset=1, expected_revision=first["revision"])
-            (root / "archguard.toml").write_text(config.replace("Independent core", "Independent releases"))
+            (root / "svelo.toml").write_text(config.replace("Independent core", "Independent releases"))
             configured = context(**request)
             assert configured["revision"] != changed["revision"], configured
             assert "Independent releases" in json.dumps(configured["items"]), configured
@@ -247,7 +247,7 @@ def main():
             # names. Removed files and documentation remain explicit omissions.
             for name, content in sources.items():
                 (root / name).write_text(content)
-            (root / "archguard.toml").write_text(config)
+            (root / "svelo.toml").write_text(config)
             (root / "src/api/entry.ts").write_text(sources["src/api/entry.ts"] + "// staged\n")
             git("add", "src/api/entry.ts")
             (root / "src/core/core.ts").write_text(sources["src/core/core.ts"] + "// unstaged\n")
@@ -268,12 +268,12 @@ def main():
 
 
 def java_symbols(binary, environment):
-    with tempfile.TemporaryDirectory(prefix="archguard-change-context-java-") as directory:
+    with tempfile.TemporaryDirectory(prefix="svelo-change-context-java-") as directory:
         root = Path(directory)
         (root / "src/physical").mkdir(parents=True)
         (root / "src/client").mkdir(parents=True)
         (root / "src/shared").mkdir(parents=True)
-        (root / "archguard.toml").write_text(
+        (root / "svelo.toml").write_text(
             "derive_layers=false\n[project]\nsource_roots=['src']\nlanguages=['java']\n"
             "[rules]\ndeny_cycles='file'\nmax_scc_size=100\n"
         )

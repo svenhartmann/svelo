@@ -1,0 +1,78 @@
+[package]
+name = "svelo-engine"
+description = "L2: config loading, pipeline orchestration, graph cache."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# One test binary `all` (tests/all.rs) instead of one per file; see [[test]] below.
+autotests = false
+
+[dependencies]
+globset.workspace = true
+ignore.workspace = true
+roxmltree.workspace = true
+# T41 snapshot files are serde documents, like the core types.
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+sha2.workspace = true
+toml.workspace = true
+tempfile.workspace = true
+svelo-analysis = { path = "../svelo-analysis" }
+svelo-core = { path = "../svelo-core" }
+svelo-extract = { path = "../svelo-extract" }
+svelo-flow-backend = { path = "../svelo-flow-backend" }
+svelo-flow-clike = { path = "../svelo-flow-clike" }
+svelo-flow-jvm = { path = "../svelo-flow-jvm" }
+svelo-flow-dotnet = { path = "../svelo-flow-dotnet" }
+svelo-flow-python = { path = "../svelo-flow-python" }
+svelo-flow-web = { path = "../svelo-flow-web" }
+svelo-flow-node = { path = "../svelo-flow-node" }
+svelo-flow-server = { path = "../svelo-flow-server" }
+svelo-flow-rust = { path = "../svelo-flow-rust" }
+svelo-flow-common = { path = "../svelo-flow-common" }
+svelo-report = { path = "../svelo-report" }
+svelo-store = { path = "../svelo-store" }
+svelo-search = { path = "../svelo-search" }
+svelo-semantic = { path = "../svelo-semantic" }
+svelo-services = { path = "../svelo-services" }
+# Self-instrumentation (ADR 0004): spans at the pipeline phases, written as
+# OTLP JSON Lines only with SVELO_PROBE=1 (src/self_trace.rs).
+tracing.workspace = true
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std", "fmt"] }
+
+[target.'cfg(unix)'.dependencies]
+# F03: descriptor-relative, no-follow cache writes (mkdirat/openat/
+# renameat with O_NOFOLLOW). Already vendored via tempfile, no new
+# transitive closure.
+rustix = { workspace = true, features = ["fs"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[features]
+db = ["svelo-store/db"]
+
+[dev-dependencies]
+svelo-test-support = { path = "../svelo-test-support" }
+hcl-edit.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+# Own binary: sets process-wide state (set_var / set_current_dir).
+[[test]]
+name = "service_tables"
+path = "tests/service_tables.rs"
+
+# Own binary: reader tickets 10-15 and 20 put their tests in tests/service_readers/.
+[[test]]
+name = "service_readers"
+path = "tests/service_readers.rs"
+
+# Own binary: a stack overflow aborts the process, so the test runs a child (E11).
+[[test]]
+name = "sql_deep_chains"
+path = "tests/sql_deep_chains.rs"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build ArchGuard.app for macOS: the desktop app with its icon. Uses only
+# Build Svelo.app for macOS: the desktop app with its icon. Uses only
 # Apple's tools (sips, iconutil, plutil).
 #
 # Usage: scripts/desktop/bundle-macos.sh [out-dir]   (default: target/bundle)
@@ -8,19 +8,19 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="${1:-$root/target/bundle}"
-app="$out/ArchGuard.app"
+app="$out/Svelo.app"
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)"
 
-cargo build --release --manifest-path "$root/Cargo.toml" -p archguard-desktop
+cargo build --release --manifest-path "$root/Cargo.toml" -p svelo-desktop
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$root/target/release/archguard-desktop" "$app/Contents/MacOS/"
+cp "$root/target/release/svelo-desktop" "$app/Contents/MacOS/"
 
 # Icon set from the 1024 px master (assets/icon.png, drawn from icon.svg).
 iconset="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$iconset"
-master="$root/crates/archguard-desktop/assets/icon.png"
+master="$root/crates/svelo-desktop/assets/icon.png"
 for size in 16 32 128 256 512; do
   sips -z "$size" "$size" "$master" --out "$iconset/icon_${size}x${size}.png" >/dev/null
   double=$((size * 2))
@@ -33,10 +33,10 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>ArchGuard</string>
-  <key>CFBundleDisplayName</key><string>ArchGuard</string>
-  <key>CFBundleIdentifier</key><string>eu.svenhartmann.archguard</string>
-  <key>CFBundleExecutable</key><string>archguard-desktop</string>
+  <key>CFBundleName</key><string>Svelo</string>
+  <key>CFBundleDisplayName</key><string>Svelo</string>
+  <key>CFBundleIdentifier</key><string>eu.svenhartmann.svelo</string>
+  <key>CFBundleExecutable</key><string>svelo-desktop</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>

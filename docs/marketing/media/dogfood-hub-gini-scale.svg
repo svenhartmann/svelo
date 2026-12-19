@@ -29,11 +29,11 @@
 
   <text x="52" y="156" class="mono-m">VORHER · edge.weight() = Anzahl der use-Referenzen</text>
 
-  <text x="52" y="178" class="mono">archguard-desktop/src → archguard-engine/src</text>
+  <text x="52" y="178" class="mono">svelo-desktop/src → svelo-engine/src</text>
   <rect x="52" y="186" width="330" height="22" rx="5" fill="#f59e0b"/>
   <text x="390" y="201" class="val" fill="#92400e">718 Refs</text>
 
-  <text x="52" y="226" class="mono">archguard-engine/src → archguard-flow-rust/src</text>
+  <text x="52" y="226" class="mono">svelo-engine/src → svelo-flow-rust/src</text>
   <rect x="52" y="234" width="3" height="22" rx="1.5" fill="#f59e0b"/>
   <text x="64" y="249" class="val" fill="#92400e">2 Refs</text>
   <rect x="144" y="234" width="128" height="22" rx="11" fill="#fef3c7" stroke="#fcd34d"/>

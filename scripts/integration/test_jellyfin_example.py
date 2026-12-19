@@ -26,9 +26,9 @@ def main():
     sources = [path for path in CHECKOUT.rglob("*.cs") if path.relative_to(CHECKOUT).parts[0] not in {"tests", "fuzz"} and path.name not in {"AssemblyInfo.cs", "SharedVersion.cs"}]
     assert len(sources) == 1767, "Pinned production C# source coverage changed"
 
-    with tempfile.TemporaryDirectory(prefix="archguard-jellyfin-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="svelo-jellyfin-") as temporary:
         output = pathlib.Path(temporary) / "graph.json"
-        result = run(str(ROOT / "target/debug/archguard"), "scan", str(CHECKOUT), "--config", str(CONFIG), "--level", "file", "--out", str(output), "--format", "json")
+        result = run(str(ROOT / "target/debug/svelo"), "scan", str(CHECKOUT), "--config", str(CONFIG), "--level", "file", "--out", str(output), "--format", "json")
         graph = json.loads(output.read_text())
         report = json.loads(result.stdout)
 

@@ -3,8 +3,8 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
- <meta name="description" content="Installiere ArchGuard, öffne ein Projekt und verstehe deine erste Analyse.">
- <title>Erste Schritte — ArchGuard-Dokumentation</title>
+ <meta name="description" content="Installiere Svelo, öffne ein Projekt und verstehe deine erste Analyse.">
+ <title>Erste Schritte — Svelo-Dokumentation</title>
  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
  <link rel="stylesheet" href="../../styles.css">
  <link rel="alternate" hreflang="en" href="../../docs/getting-started.html">
@@ -13,53 +13,53 @@
 <body>
 <a class="skip" href="#main">Zum Inhalt</a>
 <header class="header wrap">
- <a class="brand" href="../index.html"><span class="mark" aria-hidden="true">A<span>G</span></span> ArchGuard</a>
+ <a class="brand" href="../index.html"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>
  <nav aria-label="Hauptnavigation"><a href="../index.html#examples">Beispiele</a><a class="nav-docs" href="index.html">Doku</a><a class="repo-link" href="@@REPOSITORY_URL@@" hidden>GitHub</a><a class="language-switch" href="../../docs/getting-started.html" lang="en" hreflang="en">EN</a><a class="nav-cta" href="getting-started.html">Loslegen</a></nav>
 </header>
 <div class="docs-layout wrap">
- <aside class="docs-sidebar"><a class="docs-home" href="index.html">Dokumentation</a><nav aria-label="Dokumentation"><a href="overview.html">Was ist ArchGuard?</a><a href="getting-started.html" aria-current="page">Erste Schritte</a><a href="viewer.html">Desktop-Anleitung</a><a href="cli.html">CLI-Referenz</a><a href="configuration.html">Konfiguration und Regeln</a><a href="prerequisites.html">Werkzeuge und Voraussetzungen</a><a href="languages.html">Sprachen und Messgrenzen</a><a href="services.html">Services und Ereigniszyklen</a><a href="mcp.html">MCP und Coding-Agents</a><a href="ci.html">CI und Qualitäts-Gates</a><a href="workflows.html">Workflows und Evidenz</a><a href="troubleshooting.html">Fehlerdiagnose</a></nav><a class="docs-demo" href="../index.html#explore">Desktop-Screenshots ansehen</a></aside>
+ <aside class="docs-sidebar"><a class="docs-home" href="index.html">Dokumentation</a><nav aria-label="Dokumentation"><a href="overview.html">Was ist Svelo?</a><a href="getting-started.html" aria-current="page">Erste Schritte</a><a href="viewer.html">Desktop-Anleitung</a><a href="cli.html">CLI-Referenz</a><a href="configuration.html">Konfiguration und Regeln</a><a href="prerequisites.html">Werkzeuge und Voraussetzungen</a><a href="languages.html">Sprachen und Messgrenzen</a><a href="services.html">Services und Ereigniszyklen</a><a href="mcp.html">MCP und Coding-Agents</a><a href="ci.html">CI und Qualitäts-Gates</a><a href="workflows.html">Workflows und Evidenz</a><a href="troubleshooting.html">Fehlerdiagnose</a></nav><a class="docs-demo" href="../index.html#explore">Desktop-Screenshots ansehen</a></aside>
  <main id="main" class="docs-article">
-  <div class="eyebrow">ARCHGUARD-DOKUMENTATION</div>
-  <h1>Erste Schritte</h1><p class="docs-lead">Installiere ArchGuard, öffne ein Projekt und verstehe deine erste Analyse.</p>
+  <div class="eyebrow">SVELO-DOKUMENTATION</div>
+  <h1>Erste Schritte</h1><p class="docs-lead">Installiere Svelo, öffne ein Projekt und verstehe deine erste Analyse.</p>
   <nav class="docs-toc" aria-label="Auf dieser Seite"><strong>Auf dieser Seite</strong><!--repo--><a href="#quick-install">Den neuesten Release installieren</a><!--/repo--><a href="#install">Aus einem Checkout installieren</a><a href="#packages">Native Pakete</a><a href="#first-project">Dein erstes Projekt öffnen</a><a href="#first-check">Eine Prüfung ausführen und das Ergebnis lesen</a><a href="#config">Den Umfang ausdrücklich festlegen</a><a href="#examples">Ein Beispiel auswählen</a><a href="#database">Optionale Datenbankunterstützung</a></nav>
 
 <!--repo--><h2 id="quick-install">Desktop-App &amp; CLI installieren</h2>
 <p>Ein Befehl lädt und installiert <strong>sowohl die native Desktop-App als auch die CLI</strong> für dein Betriebssystem und deinen Prozessor, geprüft gegen die Release-<code>SHA256SUMS</code> und <code>SHA256SUMS-desktop</code>. Eine Rust-Toolchain ist nicht nötig.</p>
-<p><strong>macOS, Linux, Git Bash</strong> (CLI nach <code>~/.local/bin</code>, Desktop nach <code>~/Applications/ArchGuard.app</code> unter macOS bzw. <code>~/.local/bin/archguard-desktop</code> AppImage unter Linux):</p>
+<p><strong>macOS, Linux, Git Bash</strong> (CLI nach <code>~/.local/bin</code>, Desktop nach <code>~/Applications/Svelo.app</code> unter macOS bzw. <code>~/.local/bin/svelo-desktop</code> AppImage unter Linux):</p>
 <div class="code"><button class="copy" type="button" aria-label="Installationsbefehl für macOS/Linux kopieren">Kopieren</button><pre><code>curl -fsSL https://raw.githubusercontent.com/@@REPOSITORY@@/main/scripts/install/install.sh | sh</code></pre></div>
-<p><strong>Windows PowerShell</strong> (CLI + <code>archguard-desktop.exe</code> nach <code>%LOCALAPPDATA%\Programs\archguard</code>, automatisch im Benutzer-<code>PATH</code>):</p>
+<p><strong>Windows PowerShell</strong> (CLI + <code>svelo-desktop.exe</code> nach <code>%LOCALAPPDATA%\Programs\svelo</code>, automatisch im Benutzer-<code>PATH</code>):</p>
 <div class="code"><button class="copy" type="button" aria-label="Installationsbefehl für Windows kopieren">Kopieren</button><pre><code>irm https://raw.githubusercontent.com/@@REPOSITORY@@/main/scripts/install/install.ps1 | iex</code></pre></div>
-<p>Praktische Optionen: <code>ARCHGUARD_DESKTOP=0</code> installiert nur die CLI, <code>ARCHGUARD_VERSION=0.3.9</code> pinnt eine Version, <code>ARCHGUARD_INSTALL_DIR</code> ändert das Zielverzeichnis. Updates jederzeit per <code>archguard update</code>; prüfe deine Umgebung danach mit <code>archguard doctor</code>.</p><!--/repo-->
+<p>Praktische Optionen: <code>SVELO_DESKTOP=0</code> installiert nur die CLI, <code>SVELO_VERSION=0.3.9</code> pinnt eine Version, <code>SVELO_INSTALL_DIR</code> ändert das Zielverzeichnis. Updates jederzeit per <code>svelo update</code>; prüfe deine Umgebung danach mit <code>svelo doctor</code>.</p><!--/repo-->
 <h2 id="first-project">Dein erstes Projekt öffnen</h2>
-<p>Starte die Desktop-App und wähle <strong>Datei → Projekt öffnen…</strong> (unter macOS <code>~/Applications/ArchGuard.app</code> öffnen). Unter Linux und Windows kannst du den Projektordner auch direkt übergeben:</p>
-<div class="code"><button class="copy" type="button" aria-label="Desktop-Startbefehl kopieren">Kopieren</button><pre><code>archguard-desktop /pfad/zum/projekt</code></pre></div>
-<p>Nutze die Repository-Wurzel für eine Übersicht aller Projekte und Services, oder öffne einen einzelnen Service-Ordner für eine gezielte Quellsicht. Jedes Projekt bekommt einen eigenen Tab. Auch ohne Konfigurationsdatei erkennt ArchGuard Quellverzeichnisse und sinnvolle Standardwerte automatisch.</p>
+<p>Starte die Desktop-App und wähle <strong>Datei → Projekt öffnen…</strong> (unter macOS <code>~/Applications/Svelo.app</code> öffnen). Unter Linux und Windows kannst du den Projektordner auch direkt übergeben:</p>
+<div class="code"><button class="copy" type="button" aria-label="Desktop-Startbefehl kopieren">Kopieren</button><pre><code>svelo-desktop /pfad/zum/projekt</code></pre></div>
+<p>Nutze die Repository-Wurzel für eine Übersicht aller Projekte und Services, oder öffne einen einzelnen Service-Ordner für eine gezielte Quellsicht. Jedes Projekt bekommt einen eigenen Tab. Auch ohne Konfigurationsdatei erkennt Svelo Quellverzeichnisse und sinnvolle Standardwerte automatisch.</p>
 <h2 id="first-check">Eine Prüfung im Terminal ausführen</h2>
-<div class="code"><button class="copy" type="button" aria-label="Check-Befehl kopieren">Kopieren</button><pre><code>archguard check /pfad/zum/projekt</code></pre></div>
-<div class="code"><button class="copy" type="button" aria-label="Diagramm-Befehl kopieren">Kopieren</button><pre><code>archguard diagram /pfad/zum/projekt</code></pre></div>
-<p>Exit-Code <strong>1</strong> bei <code>check</code> bedeutet, dass Befunde ein Gate überschritten haben (getrennt von Werkzeug- oder Konfigurationsfehlern). Mit <code>archguard cycles /pfad/zum/projekt --format json</code> erhältst du Zyklusdetails als JSON.</p>
+<div class="code"><button class="copy" type="button" aria-label="Check-Befehl kopieren">Kopieren</button><pre><code>svelo check /pfad/zum/projekt</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Diagramm-Befehl kopieren">Kopieren</button><pre><code>svelo diagram /pfad/zum/projekt</code></pre></div>
+<p>Exit-Code <strong>1</strong> bei <code>check</code> bedeutet, dass Befunde ein Gate überschritten haben (getrennt von Werkzeug- oder Konfigurationsfehlern). Mit <code>svelo cycles /pfad/zum/projekt --format json</code> erhältst du Zyklusdetails als JSON.</p>
 <h2 id="config">Den Umfang ausdrücklich festlegen</h2>
-<div class="code"><button class="copy" type="button" aria-label="Init-Befehl kopieren">Kopieren</button><pre><code>archguard init /pfad/zum/projekt</code></pre></div>
-<p><code>init</code> erzeugt <code>.archguard/archguard.toml</code>, falls noch keine existiert (überschreibt nie eine vorhandene Datei). Prüfe die wirksame Konfiguration mit <code>archguard config /pfad/zum/projekt --format json</code>. Siehe <a href="configuration.html">Konfiguration und Regeln</a>.</p>
+<div class="code"><button class="copy" type="button" aria-label="Init-Befehl kopieren">Kopieren</button><pre><code>svelo init /pfad/zum/projekt</code></pre></div>
+<p><code>init</code> erzeugt <code>.svelo/svelo.toml</code>, falls noch keine existiert (überschreibt nie eine vorhandene Datei). Prüfe die wirksame Konfiguration mit <code>svelo config /pfad/zum/projekt --format json</code>. Siehe <a href="configuration.html">Konfiguration und Regeln</a>.</p>
 <h2 id="install">Aus einem Checkout bauen</h2>
-<p>Wenn du ArchGuard lokal mit einer aktuellen Rust-Toolchain bauen möchtest:</p>
-<div class="code"><button class="copy" type="button" aria-label="Cargo-Install-Befehl kopieren">Kopieren</button><pre><code>cargo install --path crates/archguard-cli --locked</code></pre></div>
-<div class="code"><button class="copy" type="button" aria-label="Cargo-Desktop-Befehl kopieren">Kopieren</button><pre><code>cargo run --release -p archguard-desktop -- /pfad/zum/projekt</code></pre></div>
-<p>Stelle sicher, dass dein Cargo-<code>bin</code>-Verzeichnis im <code>PATH</code> liegt, und prüfe anschließend mit <code>archguard --version</code> und <code>archguard doctor</code>.</p>
+<p>Wenn du Svelo lokal mit einer aktuellen Rust-Toolchain bauen möchtest:</p>
+<div class="code"><button class="copy" type="button" aria-label="Cargo-Install-Befehl kopieren">Kopieren</button><pre><code>cargo install --path crates/svelo-cli --locked</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Cargo-Desktop-Befehl kopieren">Kopieren</button><pre><code>cargo run --release -p svelo-desktop -- /pfad/zum/projekt</code></pre></div>
+<p>Stelle sicher, dass dein Cargo-<code>bin</code>-Verzeichnis im <code>PATH</code> liegt, und prüfe anschließend mit <code>svelo --version</code> und <code>svelo doctor</code>.</p>
 <h2 id="packages">Native Pakete</h2>
 <p>Wenn im gewählten Repository ein Release verfügbar ist, wähle das Archiv für dein Betriebssystem und deinen Prozessor. Der Release-Workflow baut Windows x64, macOS Apple Silicon und Intel sowie Linux x64 und ARM64.<!--norepo--> Solange das öffentliche Repository nicht konfiguriert ist, setzt diese Website keine Download-URL voraus.<!--/norepo--></p>
-<p>Prüfe das Archiv gegen das beiliegende SHA-256-Manifest, entpacke es und führe <code>archguard --version</code> aus. Release-Pakete enthalten Prüfberichte und Scan-Logs. Prüfsummen bestätigen die Übereinstimmung mit dem Manifest; sie sind keine Signaturen des Herausgebers. Der aktuelle Paketierungsablauf signiert und notarisiert die Binärdateien nicht.</p>
+<p>Prüfe das Archiv gegen das beiliegende SHA-256-Manifest, entpacke es und führe <code>svelo --version</code> aus. Release-Pakete enthalten Prüfberichte und Scan-Logs. Prüfsummen bestätigen die Übereinstimmung mit dem Manifest; sie sind keine Signaturen des Herausgebers. Der aktuelle Paketierungsablauf signiert und notarisiert die Binärdateien nicht.</p>
 <h2 id="examples">Ein Beispiel auswählen</h2>
 <ul><li><a href="../../examples/service-shop.html">Service Shop (EN)</a>: enthaltenes Beispiel mit bewusst zyklischen HTTP-Beziehungen; die Analyse benötigt keine Container.</li><li><a href="../../examples/commons-collections.html">Commons Collections (EN)</a>: eine versionierte Java-Bibliothek für Paketgraphen und Matrix.</li><li><a href="../../examples/eshop.html">Microsoft eShop (EN)</a>: ein echtes .NET-Microservice-Beispiel mit einer abgeleiteten Ereigniszyklusgruppe.</li><li><a href="../../examples/kafka.html">Apache Kafka (EN)</a>: 3.369 produktive Java-Dateien mit Zyklusgruppen auf Dateiebene und einer offline erzeugten Landkarte.</li><li><a href="../../examples/opentelemetry-demo.html">OpenTelemetry Demo (EN)</a>: ein mehrsprachiges Compose-System mit quellbelegten gRPC-Aufrufen und einem Konfigurationszyklus.</li></ul>
 <h2 id="database">Optionale Datenbankunterstützung</h2>
 <p>Die Graphdatenbank ist optional. CLI und Desktop-App funktionieren ohne sie. Um Datenbankbefehle und Cypher-Abfragen beim Bauen aus den Quellen zu aktivieren, installiere CMake und eine C++-Toolchain und baue anschließend mit Datenbankunterstützung:</p>
-<div class="code"><button class="copy" type="button" aria-label="Codebeispiel kopieren">Kopieren</button><pre><code>cargo install --path crates/archguard-cli --features db --locked</code></pre></div>
+<div class="code"><button class="copy" type="button" aria-label="Codebeispiel kopieren">Kopieren</button><pre><code>cargo install --path crates/svelo-cli --features db --locked</code></pre></div>
 <p>Die standardmäßigen nativen Release-Archive enthalten diese optionale Funktion nicht.</p>
 
   <div class="docs-next"><a href="getting-started.html">Mit den ersten Schritten beginnen</a><a href="index.html">Alle Leitfäden</a><a href="../index.html#examples">Beispiele erkunden</a></div>
  </main>
 </div>
-<footer class="wrap footer"><a class="brand" href="../index.html"><span class="mark" aria-hidden="true">A<span>G</span></span> ArchGuard</a><p>Nicht-kommerzielles Open-Source-Projekt.<br>MIT OR Apache-2.0 · Drittprojekte behalten ihre eigenen Lizenzen.</p><a href="../about.html">Über diese Beispiele</a><a class="repo-link" href="@@REPOSITORY_URL@@" hidden>Quellcode auf GitHub</a><a href="#main">Zum Seitenanfang</a><p class="evidence-motto">Fehlende Evidenz ist keine Null.</p></footer>
+<footer class="wrap footer"><a class="brand" href="../index.html"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a><p>Nicht-kommerzielles Open-Source-Projekt.<br>MIT OR Apache-2.0 · Drittprojekte behalten ihre eigenen Lizenzen.</p><a href="../about.html">Über diese Beispiele</a><a class="repo-link" href="@@REPOSITORY_URL@@" hidden>Quellcode auf GitHub</a><a href="#main">Zum Seitenanfang</a><p class="evidence-motto">Fehlende Evidenz ist keine Null.</p></footer>
 <div id="copy-status" role="status" aria-live="polite"></div>
 </body>
 </html>

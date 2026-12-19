@@ -1,0 +1,15 @@
+[package]
+name = "svelo-flow-rust"
+description = "L2: the Rust readers: Rust and Slint UI-flow (ADR 0021)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+toml.workspace = true
+serde_json.workspace = true
+svelo-core = { path = "../svelo-core" }
+svelo-flow-common = { path = "../svelo-flow-common" }
+
+[dev-dependencies]
+tempfile.workspace = true

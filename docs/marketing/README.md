@@ -27,4 +27,4 @@ This kit turns the website marketing plan into usable copy and workflows. Week o
 
 The table above links the calendar, bilingual launch copy and case studies, directory and conference brief, release template, teaching exercise and measurement guide. The public [comparison](../../site/compare/index.html) and [evidence essay](../../site/stories/evidence/index.html) also have German counterparts.
 
-Before external publication, replace preview links with the deployed URLs, check the described feature against the installed version and read the chosen channel's current rules. Every numerical claim needs a source revision, analysis version and scope. Upstream projects do not endorse ArchGuard. Unknown stays unknown.
+Before external publication, replace preview links with the deployed URLs, check the described feature against the installed version and read the chosen channel's current rules. Every numerical claim needs a source revision, analysis version and scope. Upstream projects do not endorse Svelo. Unknown stays unknown.

@@ -38,7 +38,7 @@ def validate_tag(tag):
 def stem(target):
     if target not in TARGETS:
         raise ValueError('Unsupported release target')
-    return f'archguard-{version()}-{target}'
+    return f'svelo-{version()}-{target}'
 
 
 def filename(target):
@@ -55,7 +55,7 @@ def pack(binary, target, out, revision):
         raise ValueError('Expected full Git revision')
     if not binary.is_file() or binary.stat().st_size == 0 or binary.stat().st_size > MAX_FILE:
         raise ValueError('Missing, empty or oversized binary')
-    binary_name = 'archguard.exe' if 'windows' in target else 'archguard'
+    binary_name = 'svelo.exe' if 'windows' in target else 'svelo'
     payload = {name: (ROOT / name).read_bytes() for name in DOCUMENTS}
     payload[binary_name] = binary.read_bytes()
     payload['release-info.json'] = (json.dumps({
@@ -117,7 +117,7 @@ def verify(directory, extract, revision):
         checksum = digest(archive.read_bytes()) + '  ' + archive.name + '\n'
         if archive.with_name(archive.name + '.sha256').read_text() != checksum:
             raise ValueError('Archive checksum mismatch: ' + archive.name)
-        binary_name = 'archguard.exe' if 'windows' in target else 'archguard'
+        binary_name = 'svelo.exe' if 'windows' in target else 'svelo'
         prefix = stem(target)
         names = {prefix + '/' + name for name in (*DOCUMENTS, binary_name, 'release-info.json')}
         payload = read_bundle(archive, names)

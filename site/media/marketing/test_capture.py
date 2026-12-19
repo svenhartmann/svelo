@@ -32,7 +32,7 @@ class SourceGuards(unittest.TestCase):
 
     def test_pinned_clean_source_gets_only_the_recorded_config(self):
         self.assertEqual(capture.prepare(self.project, self.sources), self.repo)
-        self.assertEqual((self.repo / "archguard.toml").read_text(), self.project["configuration"])
+        self.assertEqual((self.repo / "svelo.toml").read_text(), self.project["configuration"])
         self.assertEqual(capture.prepare(self.project, self.sources), self.repo)
 
     def test_different_revision_is_rejected(self):
@@ -51,7 +51,7 @@ class SourceGuards(unittest.TestCase):
             capture.prepare(self.project, self.sources)
 
     def test_existing_different_configuration_is_preserved(self):
-        config = self.repo / "archguard.toml"
+        config = self.repo / "svelo.toml"
         config.write_text("derive_layers = true\n")
         with self.assertRaisesRegex(ValueError, "refusing to overwrite"):
             capture.prepare(self.project, self.sources)

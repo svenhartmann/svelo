@@ -1,5 +1,0 @@
-//! Windows starter for confined project compiler tooling (ADR 0007, ADR 0026).
-
-fn main() {
-    archguard_semantic::confine::run_main();
-}

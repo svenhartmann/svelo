@@ -11,8 +11,8 @@ cargo-audit 0.22.2, zero vulnerability-class findings, seven informational
 (`pin-utils`), RUSTSEC-2026-0192 (`ttf-parser`), RUSTSEC-2024-0449
 (`unsafe-libyaml`), RUSTSEC-2026-0370/-0371/-0372 (`zvariant`,
 `zbus_names`, `zvariant_derive`). All seven are also in the lock of the
-previous commit; none is a dependency of `archguard-store` (checked with
-`cargo tree -p archguard-store --features db --target all`). They are not
+previous commit; none is a dependency of `svelo-store` (checked with
+`cargo tree -p svelo-store --features db --target all`). They are not
 assessed here.
 
 Optional `db` backend (`lbug =0.22.1`, the official Rust crate of
@@ -77,7 +77,7 @@ that GitHub setting.
 Local equivalents (install the tools and update ClamAV signatures first):
 
 ```sh
-bash scripts/release/scan_malware.sh path/to/source-copy path/to/archguard
+bash scripts/release/scan_malware.sh path/to/source-copy path/to/svelo
 # Run from the repository root; findings are redacted.
 gitleaks git . --log-opts="--all" --redact=100 --no-banner --exit-code=1
 cargo audit --file Cargo.lock

@@ -2,7 +2,7 @@
   "kind": "recorded MCP JSON-RPC session, not a Claude Code conversation",
   "project": "Apache Commons Collections",
   "commit": "2bcf69296bbde598b1e8bac1b3cd90a11ef3e563",
-  "cli_version": "archguard 0.3.5",
+  "cli_version": "svelo 0.3.5",
   "exchanges": [
     {
       "request": {
@@ -13,7 +13,7 @@
           "protocolVersion": "2024-11-05",
           "capabilities": {},
           "clientInfo": {
-            "name": "archguard-marketing-reproduction",
+            "name": "svelo-marketing-reproduction",
             "version": "1"
           }
         }

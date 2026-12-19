@@ -13,14 +13,14 @@ GATE = ROOT / "scripts/checks/gate.sh"
 STUB = r"""#!/bin/sh
 call="$(basename "$0") $*"
 case "$call" in
-  "archguard "*) echo "ARCHGUARD_TRUST_PROJECT_COMPILER=${ARCHGUARD_TRUST_PROJECT_COMPILER:-} $call" >> "$STUB_LOG" ;;
+  "svelo "*) echo "SVELO_TRUST_PROJECT_COMPILER=${SVELO_TRUST_PROJECT_COMPILER:-} $call" >> "$STUB_LOG" ;;
   *) echo "$call" >> "$STUB_LOG" ;;
 esac
 case "$call" in
   "sysctl -n vm.loadavg") echo "{ 1.00 1.00 1.00 }" ;;
   "sysctl -n hw.ncpu") echo 16 ;;
-  "git diff"*) printf '%b' "${STUB_DIFF:-crates/archguard-search/src/x.rs\ndocs/y.md\n}" ;;
-  "cargo tree"*) printf 'archguard-search v0.1.0 (/x)\narchguard-cli v0.1.0 (/x)\n' ;;
+  "git diff"*) printf '%b' "${STUB_DIFF:-crates/svelo-search/src/x.rs\ndocs/y.md\n}" ;;
+  "cargo tree"*) printf 'svelo-search v0.1.0 (/x)\nsvelo-cli v0.1.0 (/x)\n' ;;
 esac
 case "$call" in ${STUB_FAIL:-__none__}*) echo "stub failure"; exit 1 ;; esac
 exit 0
@@ -39,9 +39,9 @@ class GateTest(unittest.TestCase):
             stub.chmod(0o755)
         target_debug = self.dir / "target" / "debug"
         target_debug.mkdir(parents=True)
-        archguard_stub = target_debug / "archguard"
-        archguard_stub.write_text(STUB)
-        archguard_stub.chmod(0o755)
+        svelo_stub = target_debug / "svelo"
+        svelo_stub.write_text(STUB)
+        svelo_stub.chmod(0o755)
         self.env = {
             "PATH": f"{bin_dir}:/usr/bin:/bin",
             "STUB_LOG": str(self.dir / "calls"),
@@ -67,14 +67,14 @@ class GateTest(unittest.TestCase):
             self.assertRegex(result.stdout, rf"(?m)^{step}=0 ")
         calls = self.calls()
         self.assertIn("cargo clippy --workspace --all-targets --all-features --locked -- -D warnings", calls)
-        archguard_bin = str(self.dir / "target" / "debug" / "archguard")
+        svelo_bin = str(self.dir / "target" / "debug" / "svelo")
         for script_call in (
-            f"python3 scripts/integration/smoke_cli.py {archguard_bin} --db",
-            f"python3 scripts/integration/test_change_context.py {archguard_bin}",
-            f"python3 scripts/integration/test_architecture_findings.py {archguard_bin}",
-            f"python3 scripts/integration/test_development_mcp.py {archguard_bin}",
-            f"python3 scripts/integration/test_staged_mcp.py {archguard_bin}",
-            f"python3 scripts/integration/test_branch_mcp.py {archguard_bin}",
+            f"python3 scripts/integration/smoke_cli.py {svelo_bin} --db",
+            f"python3 scripts/integration/test_change_context.py {svelo_bin}",
+            f"python3 scripts/integration/test_architecture_findings.py {svelo_bin}",
+            f"python3 scripts/integration/test_development_mcp.py {svelo_bin}",
+            f"python3 scripts/integration/test_staged_mcp.py {svelo_bin}",
+            f"python3 scripts/integration/test_branch_mcp.py {svelo_bin}",
         ):
             self.assertIn(script_call, calls)
         self.assertEqual(list(self.dir.glob("lock.*")), [])
@@ -94,26 +94,26 @@ class GateTest(unittest.TestCase):
         calls = self.calls()
         self.assertIn("git diff --name-only integ/x...HEAD", calls)
         self.assertIn(
-            "cargo clippy -p archguard-cli -p archguard-search --all-targets --locked -- -D warnings", calls
+            "cargo clippy -p svelo-cli -p svelo-search --all-targets --locked -- -D warnings", calls
         )
-        self.assertIn("cargo test -p archguard-cli -p archguard-search --locked", calls)
+        self.assertIn("cargo test -p svelo-cli -p svelo-search --locked", calls)
         self.assertIn("cargo test --workspace --locked --no-run", calls)
 
     def test_rdeps_lib_runs_lib_tests_only_without_workspace_no_run(self):
         result = self.gate("rdeps-lib", "integ/x")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.calls()
-        self.assertIn("cargo test -p archguard-cli -p archguard-search --lib --locked", calls)
+        self.assertIn("cargo test -p svelo-cli -p svelo-search --lib --locked", calls)
         self.assertNotIn("cargo test --workspace --locked --no-run", calls)
         self.assertRegex(result.stdout, r"(?m)^test-lib=0 ")
         self.assertRegex(result.stdout, r"(?m)^architecture=0 ")
 
     def test_cli_or_mcp_diff_includes_desktop_contract_tests(self):
-        for diff in ("crates/archguard-cli/src/args.rs\n", "crates/archguard-mcp/src/tools.rs\n"):
+        for diff in ("crates/svelo-cli/src/args.rs\n", "crates/svelo-mcp/src/tools.rs\n"):
             result = self.gate("crate", "integ/x", diff=diff)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             calls = self.calls()
-            self.assertTrue(any("-p archguard-desktop" in c for c in calls), diff)
+            self.assertTrue(any("-p svelo-desktop" in c for c in calls), diff)
 
     def test_unknown_base_or_crate_stops_before_any_check(self):
         for fail in ("git diff", "cargo tree"):
@@ -130,7 +130,7 @@ class GateTest(unittest.TestCase):
             result = self.gate("crate", "integ/x", diff=diff)
             self.assertEqual(result.returncode, 2, diff)
             self.assertNotIn("fmt=", result.stdout)
-        result = self.gate("crate", "integ/x", "archguard-search", diff="fixtures/es/a.json\n")
+        result = self.gate("crate", "integ/x", "svelo-search", diff="fixtures/es/a.json\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r"(?m)^clippy=0 ")
 
@@ -146,13 +146,13 @@ class GateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r"(?m)^dogfood=0 ")
         calls = self.calls()
-        build_call = "cargo build -p archguard-cli --all-features --locked"
-        check_call = "ARCHGUARD_TRUST_PROJECT_COMPILER=1 archguard check . --format text"
+        build_call = "cargo build -p svelo-cli --all-features --locked"
+        check_call = "SVELO_TRUST_PROJECT_COMPILER=1 svelo check . --format text"
         self.assertIn(build_call, calls)
         self.assertIn(check_call, calls)
         self.assertLess(calls.index(build_call), calls.index(check_call))
 
-        red_check = self.gate("full", fail="archguard check")
+        red_check = self.gate("full", fail="svelo check")
         self.assertEqual(red_check.returncode, 1)
         self.assertRegex(red_check.stdout, r"(?m)^dogfood=1 ")
 
@@ -166,24 +166,24 @@ class GateTest(unittest.TestCase):
         self.assertEqual(crate_result.returncode, 0, crate_result.stdout + crate_result.stderr)
         self.assertNotIn("dogfood=", crate_result.stdout)
 
-    def test_archguard_toml_change_selects_archguard_cli(self):
-        result = self.gate("crate", "integ/x", diff=".archguard/archguard.toml\n")
+    def test_svelo_toml_change_selects_svelo_cli(self):
+        result = self.gate("crate", "integ/x", diff=".svelo/svelo.toml\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("crates: archguard-cli", result.stdout)
+        self.assertIn("crates: svelo-cli", result.stdout)
 
     def test_crate_gate_runs_mcp_smoke_for_cli_mcp_and_integration_diffs(self):
-        archguard_bin = str(self.dir / "target" / "debug" / "archguard")
+        svelo_bin = str(self.dir / "target" / "debug" / "svelo")
         expected_scripts = (
-            f"python3 scripts/integration/smoke_cli.py {archguard_bin}",
-            f"python3 scripts/integration/test_change_context.py {archguard_bin}",
-            f"python3 scripts/integration/test_architecture_findings.py {archguard_bin}",
-            f"python3 scripts/integration/test_development_mcp.py {archguard_bin}",
-            f"python3 scripts/integration/test_staged_mcp.py {archguard_bin}",
-            f"python3 scripts/integration/test_branch_mcp.py {archguard_bin}",
+            f"python3 scripts/integration/smoke_cli.py {svelo_bin}",
+            f"python3 scripts/integration/test_change_context.py {svelo_bin}",
+            f"python3 scripts/integration/test_architecture_findings.py {svelo_bin}",
+            f"python3 scripts/integration/test_development_mcp.py {svelo_bin}",
+            f"python3 scripts/integration/test_staged_mcp.py {svelo_bin}",
+            f"python3 scripts/integration/test_branch_mcp.py {svelo_bin}",
         )
         for diff in (
-            "crates/archguard-mcp/src/tools.rs\n",
-            "crates/archguard-cli/src/args.rs\n",
+            "crates/svelo-mcp/src/tools.rs\n",
+            "crates/svelo-cli/src/args.rs\n",
             "scripts/integration/smoke_cli.py\n",
         ):
             log_file = self.dir / "calls"
@@ -193,7 +193,7 @@ class GateTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, f"{diff}: {result.stdout}{result.stderr}")
             self.assertRegex(result.stdout, r"(?m)^mcp-smoke=0 ", diff)
             calls = self.calls()
-            self.assertIn("cargo build -p archguard-cli --locked", calls, diff)
+            self.assertIn("cargo build -p svelo-cli --locked", calls, diff)
             for script_call in expected_scripts:
                 self.assertIn(script_call, calls, diff)
             self.assertFalse(any("smoke_cli.py" in c and "--db" in c for c in calls), diff)
@@ -211,7 +211,7 @@ class GateTest(unittest.TestCase):
         self.assertRegex(result.stdout, r"(?m)^mcp-smoke=1 ")
 
     def test_rdeps_lib_skips_mcp_smoke(self):
-        result = self.gate("rdeps-lib", "integ/x", diff="crates/archguard-cli/src/args.rs\n")
+        result = self.gate("rdeps-lib", "integ/x", diff="crates/svelo-cli/src/args.rs\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("mcp-smoke=", result.stdout)
 

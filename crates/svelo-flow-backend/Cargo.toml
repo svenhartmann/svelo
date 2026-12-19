@@ -1,0 +1,16 @@
+[package]
+name = "svelo-flow-backend"
+description = "L2: the Spring and ASP.NET UI-flow driver (ADR 0021): one pass over .cs/.java/.kt files, plus WebFlux functional routes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+svelo-core = { path = "../svelo-core" }
+svelo-flow-common = { path = "../svelo-flow-common" }
+svelo-flow-clike = { path = "../svelo-flow-clike" }
+roxmltree.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+toml.workspace = true

@@ -1,0 +1,645 @@
+msgid " · {} surfaces match"
+msgstr " · {} Flächen entsprechen"
+
+msgid "Analyzing calls and classes …"
+msgstr "Aufrufe und Klassen werden analysiert …"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Class: {}"
+msgstr "Klasse: {}"
+
+msgid "Classes / files"
+msgstr "Klassen / Dateien"
+
+msgid "Click package labels or double-click a surface to open a package. Use the path or Back to navigate. Wheel: zoom at the cursor; at the maximum further wheeling over a package opens it, at the minimum it returns to the previous view. Left-drag or arrow keys: pan. Right-, Shift- or Ctrl-drag, Q/E or a two-finger twist: rotate; pinch or + / −: zoom, 0: fit; the arrows turn in 15° steps and the orientation control restores the original direction. Each surface represents a class, or a file without class data. Large scopes group surfaces; select one to see every member. Height at each surface center: log-scaled observed maximum cyclomatic method complexity. Colors are observations, not a quality verdict. Coverage belongs to files. Red package cycles may exist without file cycles. Search dims surfaces whose class or file name lacks the term; Enter selects the first match. On the World, Enter shows the details and Esc closes them without clearing the selection."
+msgstr "Paketnamen anklicken oder eine Fläche doppelklicken, um ein Paket zu öffnen. Über Pfad und Zurück navigieren. Mausrad: Zoom am Zeiger; am Maximum öffnet weiteres Zoomen über einem Paket dieses, am Minimum kehrt es zur vorherigen Ansicht zurück. Linksziehen oder Pfeiltasten: verschieben. Rechts-, Umschalt- oder Strg-Ziehen, Q/E oder eine Zwei-Finger-Drehung: drehen; Auseinanderziehen oder + / −: Zoom, 0: einpassen; die Pfeile drehen in 15°-Schritten, die Richtungsanzeige stellt die Ausgangsrichtung wieder her. Jede Fläche steht für eine Klasse oder eine Datei ohne Klassendaten. Große Ausschnitte bündeln Flächen; Auswählen zeigt alle Mitglieder. Höhe im Flächenmittelpunkt: logarithmisch skalierte, erfasste maximale Methodenkomplexität. Farben zeigen Beobachtungen, kein Qualitätsurteil. Abdeckung bezieht sich auf Dateien. Paketzyklen können ohne Dateizyklen bestehen. Die Suche blendet Flächen aus, deren Klassen- oder Dateiname den Begriff nicht enthält; Enter wählt den ersten Treffer. In der 3D-Übersicht zeigt Enter die Details, Esc schließt sie, ohne die Auswahl zu löschen."
+
+msgid "Complexity"
+msgstr "Komplexität"
+
+msgid "Covered"
+msgstr "Abgedeckt"
+
+msgid "Cycle / finding"
+msgstr "Zyklus / Befund"
+
+msgid "Explore"
+msgstr "Erkunden"
+
+msgid "File coverage: unknown"
+msgstr "Dateiabdeckung: unbekannt"
+
+msgid "File coverage: {}/{} lines · {} uncovered"
+msgstr "Dateiabdeckung: {}/{} Zeilen · {} nicht abgedeckt"
+
+msgid "File · no class assignment"
+msgstr "Datei · keine Klassenzuordnung"
+
+msgid "Highest recorded {}: {} · {}"
+msgstr "Höchster erfasster {}: {} · {}"
+
+msgid "Low → high"
+msgstr "Gering → hoch"
+
+msgid "Maximum cyclomatic complexity: {}"
+msgstr "Maximale zyklomatische Komplexität: {}"
+
+msgid "Methods · highest complexity first"
+msgstr "Methoden · höchste Komplexität zuerst"
+
+msgid "More ({})"
+msgstr "Weitere ({})"
+
+msgid "More evidence"
+msgstr "Weitere Belege"
+
+msgid "No connections or findings recorded at this level."
+msgstr "Keine Abhängigkeiten oder Befunde auf dieser Ebene erfasst."
+
+msgid "No imported measurement for this class."
+msgstr "Kein importierter Messwert für diese Klasse."
+
+msgid "No package cycle recorded for this area."
+msgstr "Kein Paketzyklus für diesen Bereich erfasst."
+
+msgid "No source areas"
+msgstr "Keine Quellbereiche"
+
+msgid "Observed {} measurements"
+msgstr "Erfasste {}-Messwerte"
+
+msgid "Package cycle"
+msgstr "Paketzyklus"
+
+msgid "Cycle with {}"
+msgstr "Zyklus mit {}"
+
+msgid "Cycle with {} +{}"
+msgstr "Zyklus mit {} +{}"
+
+msgid "Problems and cycles"
+msgstr "Probleme und Zyklen"
+
+msgid "Problems"
+msgstr "Probleme"
+
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgid "Search classes / files…"
+msgstr "Klassen / Dateien suchen…"
+
+msgid "Select a class below for its methods and measurements."
+msgstr "Unten eine Klasse auswählen, um ihre Methoden und Messwerte zu sehen."
+
+msgid "Select area…"
+msgstr "Bereich wählen…"
+
+msgid "Source graph"
+msgstr "Quellgraph"
+
+msgid "Test gaps"
+msgstr "Testlücken"
+
+msgid "The containing package belongs to a package cycle. This does not establish a class-level cycle."
+msgstr "Das zugehörige Paket liegt in einem Paketzyklus. Das belegt keinen Zyklus dieser Klasse."
+
+msgid "Unknown · no usable coverage"
+msgstr "Unbekannt · keine nutzbare Abdeckung"
+
+msgid "Your architecture"
+msgstr "Architektur im Überblick"
+
+msgid "max {}"
+msgstr "max. {}"
+
+msgid "package cycle"
+msgstr "Paketzyklus"
+
+msgid "{} findings in the containing area"
+msgstr "{} Befunde im zugehörigen Bereich"
+
+msgid "{} max. {}"
+msgstr "{} max. {}"
+
+msgid "{}/{} method records · missing measurements stay unknown."
+msgstr "{}/{} Methodeneinträge · fehlende Messwerte bleiben unbekannt."
+
+msgid "{}/{} methods measured. Height and color show the highest recorded method value, not a class average."
+msgstr "{}/{} Methoden gemessen. Höhe und Farbe zeigen den höchsten erfassten Methodenwert, keinen Klassenmittelwert."
+
+msgid "{}/{} source files measured. Coverage is file-level, not class- or method-level; import revision is unverified."
+msgstr "{}/{} Quelldateien gemessen. Abdeckung gilt für Dateien, nicht einzelne Klassen oder Methoden; Importrevision ungeprüft."
+
+msgid "{0} element"
+msgid_plural "{0} elements"
+msgstr[0] "{0} Element"
+msgstr[1] "{0} Elemente"
+
+msgid "{0} finding"
+msgid_plural "{0} findings"
+msgstr[0] "{0} Befund"
+msgstr[1] "{0} Befunde"
+
+msgid "{} / {} elements measured · maximum {}: {}"
+msgstr "{} / {} Elemente gemessen · Maximum {}: {}"
+
+msgid "{} elements · {} surfaces"
+msgstr "{} Elemente · {} Flächen"
+
+msgid "{} surfaces with gaps · {} / {} lines"
+msgstr "{} Flächen mit Lücken · {} / {} Zeilen"
+
+msgid "Your services"
+msgstr "Deine Services"
+
+msgid "All variants"
+msgstr "Alle Varianten"
+
+msgid "No local sources"
+msgstr "Keine lokalen Quellen"
+
+msgid "All projects"
+msgstr "Alle Projekte"
+
+msgid "Services only"
+msgstr "Nur Services"
+
+msgid "{0} connection"
+msgid_plural "{0} connections"
+msgstr[0] "{0} Verbindung"
+msgstr[1] "{0} Verbindungen"
+
+msgid "where the data flows, all hops"
+msgstr "wohin die Daten fließen, alle Stationen"
+
+msgid "where the data comes from, all hops"
+msgstr "woher die Daten kommen, alle Stationen"
+
+msgid "dots show call and event direction, not measured load"
+msgstr "Punkte zeigen Aufruf- und Event-Richtung, keine gemessene Last"
+
+msgid "first 60 arrows; select a service to focus"
+msgstr "erste 60 Pfeile; Service auswählen zum Eingrenzen"
+
+msgid "{0} package dependency"
+msgid_plural "{0} package dependencies"
+msgstr[0] "{0} Paketabhängigkeit"
+msgstr[1] "{0} Paketabhängigkeiten"
+
+msgid "no service communication found"
+msgstr "keine Service-Kommunikation gefunden"
+
+msgid "Package dependency (source imports)"
+msgstr "Paketabhängigkeit (Imports im Quellcode)"
+
+msgid "cyclic communication marked"
+msgstr "zyklische Kommunikation markiert"
+
+msgid "Analysis incomplete; missing connections may be undetected"
+msgstr "Analyse unvollständig; fehlende Verbindungen können unerkannt sein"
+
+msgid "No usable trace connections in this selection"
+msgstr "Keine auswertbaren Trace-Verbindungen in dieser Auswahl"
+
+msgid "Each island represents one detected application, library or tool project, or one deployment of it. Equal island sizes and heights are navigation aids, not code or quality measurements. Click selects a service and its connections; Details shows their evidence. Double-click or Zoom into service shows the project's packages and classes; further wheel zoom at maximum does as well, and Back returns here. Open project analyzes the project as a document of its own. Red arrows are cyclic communication of one kind, accented arrows lead into the selection, events are dashed. Wheel: zoom; left-drag: pan; right-drag or Shift-drag: rotate."
+msgstr "Jede Insel steht für eine erkannte Anwendung, Bibliothek oder ein Werkzeugprojekt oder für eine Bereitstellung davon. Gleiche Inselgrößen und Höhen dienen der Navigation, nicht der Messung von Code oder Qualität. Ein Klick markiert den Service und seine Verbindungen; Details zeigt ihre Belege. Doppelklick oder In Service hineinzoomen zeigt Pakete und Klassen des Projekts; weiteres Zoomen am Maximum ebenfalls, Zurück kehrt hierher zurück. Projekt öffnen analysiert das Projekt als eigenes Dokument. Rote Pfeile sind zyklische Kommunikation einer Art, hervorgehobene Pfeile führen zur Auswahl, Events sind gestrichelt. Mausrad: zoomen; Linksziehen: verschieben; Rechtsziehen oder Umschalt + Ziehen: drehen."
+
+msgid "Deployment"
+msgstr "Deployment"
+
+msgid "Combined"
+msgstr "Kombiniert"
+
+msgid "Source code"
+msgstr "Quellcode"
+
+msgid "Configuration"
+msgstr "Konfiguration"
+
+msgid "Observed traces"
+msgstr "Beobachtete Traces"
+
+msgid "Communication"
+msgstr "Kommunikation"
+
+msgid "Where data flows (all hops)"
+msgstr "Wohin Daten fließen (alle Stationen)"
+
+msgid "Where data comes from (all hops)"
+msgstr "Woher Daten kommen (alle Stationen)"
+
+msgid "Data flow"
+msgstr "Datenfluss"
+
+msgid "Zoom into service"
+msgstr "In Service hineinzoomen"
+
+msgid "Find service or project…"
+msgstr "Service oder Projekt suchen…"
+
+msgid "{} services / projects · {} local source projects"
+msgstr "{} Services / Projekte · {} lokale Quellprojekte"
+
+msgid "Evidence is filtered by source. Traces represent only the imported observation window, not complete traffic. Events can form intended workflows; a combined cycle may mix configured, inferred and observed edges."
+msgstr "Belege werden nach Quelle gefiltert. Traces zeigen nur das importierte Zeitfenster, nicht den gesamten Verkehr. Event-Zyklen können gewollte Abläufe sein; kombinierte Zyklen können konfigurierte, abgeleitete und beobachtete Kanten mischen."
+
+msgid "No local source project is associated with this service. Connections and trace evidence remain available."
+msgstr "Diesem Service ist kein lokales Quellprojekt zugeordnet. Verbindungen und Trace-Belege sind verfügbar."
+
+msgid "Cycle"
+msgstr "Zyklus"
+
+msgid "Select neighbor"
+msgstr "Nachbarn auswählen"
+
+msgid "No connections found for these filters. Missing evidence does not prove isolation."
+msgstr "Für diese Filter wurden keine Verbindungen erkannt. Fehlende Belege beweisen keine Isolation."
+
+msgid "Connection kind"
+msgstr "Verbindungsart"
+
+msgid "Service connections"
+msgstr "Verbindungen"
+
+msgid "Red outlines mark areas in a cycle or with recorded findings. Red arrows show cyclic dependencies at this level; opposite directions have separate curves. A package cycle does not mean every class participates, or that a file cycle exists."
+msgstr "Rote Umrisse markieren Bereiche mit Zyklus oder erfassten Befunden. Rote Pfeile zeigen zyklische Abhängigkeiten dieser Ebene; Gegenrichtungen verlaufen getrennt. Ein Paketzyklus bedeutet nicht, dass jede Klasse beteiligt ist oder ein Dateizyklus vorliegt."
+
+msgid "Blue surfaces represent classes or files, including inside cyclic packages. Their color is neutral: it does not rate their quality or claim they are free of findings."
+msgstr "Blaue Flächen stehen für Klassen oder Dateien, auch innerhalb zyklischer Pakete. Die Farbe ist neutral: Sie bewertet weder deren Qualität noch behauptet sie Befundfreiheit."
+
+msgid "Observed maximum cyclomatic method complexity, logarithmically colored from teal to orange. Grouped surfaces use the largest recorded value. The scale is continuous, not a good/bad threshold."
+msgstr "Erfasste maximale zyklomatische Methodenkomplexität, logarithmisch von Türkis nach Orange eingefärbt. Gebündelte Flächen verwenden den größten erfassten Wert. Die Skala ist kontinuierlich, keine Gut-/Schlecht-Grenze."
+
+msgid "Observed maximum cyclomatic method complexity, logarithmically colored from teal to orange; grouped surfaces use the largest recorded value and heights are log-scaled. The scale is continuous, not a good/bad threshold."
+msgstr "Erfasste maximale zyklomatische Methodenkomplexität, logarithmisch von Türkis nach Orange eingefärbt; gebündelte Flächen verwenden den größten erfassten Wert und die Höhen sind logarithmiert. Die Skala ist kontinuierlich, keine Gut-/Schlecht-Grenze."
+
+msgid "Colors compare with measured classes of the same source language exactly as in the class heatmap: below 50% low, from 50% elevated, from 80% high; unmeasured stays gray. Grouped surfaces use their highest value; heights normalise to the highest value in this view."
+msgstr "Die Farben vergleichen mit gemessenen Klassen derselben Quellsprache wie in der Klassen-Heatmap: unter 50% niedrig, ab 50% erhöht, ab 80% hoch; nicht Gemessenes bleibt grau. Gebündelte Flächen verwenden ihren höchsten Wert; die Höhen sind auf den höchsten Wert dieser Ansicht normiert."
+
+msgid "The imported file coverage contains uncovered executable lines. Grouped surfaces are red if all members have usable coverage and at least one has a gap. This does not identify missing test cases."
+msgstr "Die importierte Dateiabdeckung enthält nicht abgedeckte ausführbare Zeilen. Gebündelte Flächen sind rot, wenn alle Mitglieder nutzbare Abdeckung haben und mindestens eines eine Lücke hat. Daraus lassen sich keine konkreten fehlenden Testfälle ablesen."
+
+msgid "All executable lines recorded in the imported file coverage are covered. This does not prove current, complete or passing tests; the report revision at import is unverified."
+msgstr "Alle in der importierten Dateiabdeckung erfassten ausführbaren Zeilen sind abgedeckt. Das beweist keine aktuellen, vollständigen oder bestandenen Tests; die Berichtsrevision beim Import ist ungeprüft."
+
+msgid "Coverage is missing, stale or cannot be mapped unambiguously. A grouped surface stays gray when any member lacks usable file coverage."
+msgstr "Die Abdeckung ist fehlend, veraltet oder nicht eindeutig zuordenbar. Eine gebündelte Fläche bleibt grau, sobald einem Mitglied eine nutzbare Dateiabdeckung fehlt."
+
+msgid "No method complexity has been recorded for this surface. Gray does not mean low complexity."
+msgstr "Für diese Fläche ist keine Methodenkomplexität erfasst. Grau bedeutet nicht geringe Komplexität."
+
+msgid "No measurement for {} in the imported class metrics for this surface. Gray does not mean a low value; missing class data stays unknown."
+msgstr "Für diese Fläche fehlt in den importierten Klassenkennzahlen ein Messwert für {}. Grau bedeutet nicht niedriger Wert; fehlende Klassendaten bleiben unbekannt."
+
+msgid "Cyclic"
+msgstr "Zyklisch"
+
+msgid "Red arrows are cyclic communication of one kind: following connections of that kind leads back to the service. Opposite directions have separate curves."
+msgstr "Rote Pfeile sind zyklische Kommunikation einer Art: Verbindungen dieser Art führen zum Service zurück. Gegenrichtungen verlaufen getrennt."
+
+msgid "Into the selection"
+msgstr "Zur Auswahl"
+
+msgid "Accented arrows lead into the selected service."
+msgstr "Hervorgehobene Pfeile führen zum ausgewählten Service."
+
+msgid "Other connections"
+msgstr "Andere Verbindungen"
+
+msgid "Green arrows are the other shown connections, from caller, producer or referencing service to its target."
+msgstr "Grüne Pfeile sind die übrigen gezeigten Verbindungen, vom aufrufenden, erzeugenden oder verweisenden Service zu seinem Ziel."
+
+msgid "Events"
+msgstr "Ereignisse"
+
+msgid "Dashed arrows are inferred event flows, from the producing to the consuming service."
+msgstr "Gestrichelte Pfeile sind abgeleitete Ereignisflüsse, vom erzeugenden zum verarbeitenden Service."
+
+msgid "{0} grouped entry"
+msgid_plural "{0} grouped entries"
+msgstr[0] "{0} gebündelter Eintrag"
+msgstr[1] "{0} gebündelte Einträge"
+
+msgid "The number of source references behind this connection is unknown."
+msgstr "Die Zahl der Quellverweise hinter dieser Verbindung ist unbekannt."
+
+msgid "{} source references behind this connection."
+msgstr "{} Quellverweise hinter dieser Verbindung."
+
+msgid "Quality scope"
+msgstr "Qualitätsumfang"
+
+msgid "Copy path"
+msgstr "Pfad kopieren"
+
+msgid "AI context"
+msgstr "KI-Kontext"
+
+msgid "Path copied."
+msgstr "Pfad kopiert."
+
+msgid "Read-only MCP requests for this selection copied."
+msgstr "Lesende MCP-Abfragen für diese Auswahl kopiert."
+
+msgid "Source file dependencies: {}. Classes in the same file share this graph evidence."
+msgstr "Abhängigkeiten der Quelldatei: {}. Klassen derselben Datei teilen diese Graphbelege."
+
+msgid "Original source graph · dependencies crossing this selection."
+msgstr "Ursprünglicher Quellgraph · Abhängigkeiten über die Grenze dieser Auswahl."
+
+msgid "{} incoming · {} outgoing"
+msgstr "{} eingehend · {} ausgehend"
+
+msgid "Used by"
+msgstr "Verwendet von"
+
+msgid "Depends on"
+msgstr "Abhängig von"
+
+msgid "{} · {} references · Open in source graph"
+msgstr "{} · {} Verweise · Im Quellgraph öffnen"
+
+msgid "No recorded dependencies in this direction."
+msgstr "Keine erfassten Abhängigkeiten in dieser Richtung."
+
+msgid "Architecture score · /100"
+msgstr "Architektur-Score · /100"
+
+msgid "Propagation cost (top cycle)"
+msgstr "Propagationskosten (Top-Zyklus)"
+
+msgid "SDP violations"
+msgstr "SDP-Verstöße"
+
+msgid "Tangledness"
+msgstr "Verflechtung"
+
+msgid "Fan-in Gini"
+msgstr "Fan-in-Gini"
+
+msgid "Debt markers"
+msgstr "Schuld-Marker"
+
+msgid "Leaks"
+msgstr "Lecks"
+
+msgid "Risk coverage gaps"
+msgstr "Risiko-Abdeckungslücken"
+
+msgid "Lines of code"
+msgstr "Zeilen Code"
+
+msgid "None recorded"
+msgstr "Nicht erfasst"
+
+msgid "No comparison snapshot yet"
+msgstr "Noch kein Vergleichssnapshot"
+
+msgid "{} vs. previous snapshot"
+msgstr "{} ggü. vorherigem Snapshot"
+
+msgid "top share {}"
+msgstr "Top-Anteil {}"
+
+msgid "per kloc not measured"
+msgstr "pro kloc nicht gemessen"
+
+msgid "{} per kloc"
+msgstr "{} pro kloc"
+
+msgid "Composite index 0–100 from the measurable KPI parts; absent parts are excluded, never zeroed."
+msgstr "Zusammengesetzter Index 0–100 aus den messbaren KPI-Teilen; fehlende Teile entfallen, werden nie null gesetzt."
+
+msgid "The payload carries no propagation-cost entries — that is the recorded state, not a measurement of zero."
+msgstr "Die Analyse enthält keine Propagationskosten-Einträge — das ist der erfasste Stand, keine Messung von null."
+
+msgid "Share of nodes reachable from cycle {}: {} of {} nodes ({} in the cycle)."
+msgstr "Anteil der von Zyklus {} erreichbaren Knoten: {} von {} ({} im Zyklus)."
+
+msgid "No Stable Dependencies Principle violations recorded."
+msgstr "Keine Verstöße gegen das Stable Dependencies Principle erfasst."
+
+msgid "A stable module imports a less stable one: {} → {}."
+msgstr "Ein stabiles Modul importiert ein instabileres: {} → {}."
+
+msgid "{} of {} nodes live in a cyclic group."
+msgstr "{} von {} Knoten liegen in einer zyklischen Gruppe."
+
+msgid "Gini coefficient of incoming module edges (Vasa et al.): layered architectures naturally sit around 0.45–0.75; >0.75 signals hub concentration. Top-5 hubs hold {} of all edges."
+msgstr "Gini-Koeffizient eingehender Modulkanten (Vasa et al.): geschichtete Architekturen liegen typisch bei 0,45–0,75; >0,75 warnt vor Hub-Ballung. Die Top-5-Hubs halten {} aller Kanten."
+
+msgid "{} TODO/FIXME/HACK/XXX markers in {} source lines."
+msgstr "{} TODO/FIXME/HACK/XXX-Marker in {} Quellzeilen."
+
+msgid "No leaky-encapsulation findings recorded."
+msgstr "Keine Leck-Funde erfasst."
+
+msgid "{} reaches {}, which {} does not export."
+msgstr "{} nutzt {}, das {} nicht exportiert."
+
+msgid "No risk-weighted coverage gaps recorded."
+msgstr "Keine risiko-gewichteten Abdeckungslücken erfasst."
+
+msgid "Hotspot {} with {} uncovered — the gap stays null when coverage is unknown."
+msgstr "Hotspot {} mit {} ungedeckten Zeilen — bei unbekannter Abdeckung bleibt die Lücke leer."
+
+msgid "not measured"
+msgstr "nicht gemessen"
+
+msgid "Every physical line (blanks and comments included) of the source files this analysis scanned — the same base as the debt density."
+msgstr "Jede physische Zeile (leere und Kommentarzeilen eingeschlossen) der von dieser Analyse gescannten Quelldateien — dieselbe Basis wie die Schuld-Dichte."
+
+msgid "Good"
+msgstr "Gut"
+
+msgid "Fair"
+msgstr "Mittel"
+
+msgid "Poor"
+msgstr "Schwach"
+
+msgid "Overall rating; higher is better"
+msgstr "Gesamtbewertung; höher ist besser"
+
+msgid "Share of the system the top cycle reaches"
+msgstr "Anteil des Systems, den der größte Zyklus erreicht"
+
+msgid "Stable modules depending on less stable ones"
+msgstr "Stabile Module, die von instabileren abhängen"
+
+msgid "Share of nodes inside cycles"
+msgstr "Anteil der Knoten in Zyklen"
+
+msgid "Fan-in inequality (Gini): ~0.45–0.75 typical, >0.75 hub risk"
+msgstr "Fan-in-Ungleichheit (Gini): ~0,45–0,75 typisch, >0,75 Hub-Risiko"
+
+msgid "TODO/FIXME/HACK/XXX in the sources"
+msgstr "TODO/FIXME/HACK/XXX in den Quellen"
+
+msgid "Access to internals a module does not export"
+msgstr "Zugriffe auf Interna, die ein Modul nicht exportiert"
+
+msgid "Hotspots without test coverage"
+msgstr "Hotspots ohne Testabdeckung"
+
+msgid "Physical lines of the scanned sources"
+msgstr "Physische Zeilen der gescannten Quellen"
+
+msgid "Score history"
+msgstr "Score-Verlauf"
+
+msgid "Not measured — this analysis carries no health index. Re-run svelo analyze with the KPI pipeline; absent values are never shown as zero."
+msgstr "Nicht gemessen — diese Analyse enthält keinen Gesundheits-Index. svelo analyze mit der KPI-Pipeline erneut ausführen; fehlende Werte werden nie als null angezeigt."
+
+msgid "Delta against the previous snapshot; a higher score is better."
+msgstr "Delta zum vorherigen Snapshot; ein höherer Score ist besser."
+
+msgid "The index carries no measurable parts — not measured, never zero."
+msgstr "Der Index enthält keine messbaren Teile — nicht gemessen, nie null."
+
+msgid "Trend needs at least two measured snapshots."
+msgstr "Verlauf braucht mindestens zwei gemessene Schnitte."
+
+msgid "Health score per snapshot, oldest first"
+msgstr "Gesundheits-Score pro Snapshot, ältester zuerst"
+
+msgid "Abstraction & stability"
+msgstr "Abstraktion & Stabilität"
+
+msgid "{} pain · {} uselessness · {} main sequence · {} unmeasured"
+msgstr "{} Pain · {} Uselessness · {} Hauptsequenz · {} nicht gemessen"
+
+msgid "Zone distribution not measured — the KPI block carries no zone statistics."
+msgstr "Zonenverteilung nicht gemessen — die Kennzahlen enthalten keine Zonen-Statistik."
+
+msgid "Key figures"
+msgstr "Kennzahlen"
+
+msgid "Project analysis · independent of the World scope"
+msgstr "Projektanalyse · unabhängig vom Ausschnitt der 3D-Übersicht"
+
+msgid "Project-wide review KPIs of this analysis, independent of the package shown in the World. A KPI the analysis did not measure is listed as not measured, never shown as zero. Cards naming a module or file open it in the Graph."
+msgstr "Projektweite Review-Kennzahlen dieser Analyse, unabhängig vom Paket, das die 3D-Übersicht zeigt. Eine Kennzahl, die die Analyse nicht gemessen hat, erscheint als nicht gemessen, nie als null. Karten mit einem Modul oder einer Datei öffnen diese im Graph."
+
+msgid "World View ↑"
+msgstr "3D-Übersicht ↑"
+
+msgid "Not measured"
+msgstr "Nicht gemessen"
+
+msgid "This analysis carries no review KPIs. Re-run svelo analyze with the KPI pipeline; absent values are never shown as zero."
+msgstr "Diese Analyse enthält keine Review-Kennzahlen. svelo analyze mit der KPI-Pipeline erneut ausführen; fehlende Werte werden nie als null angezeigt."
+
+msgid "Not measured:"
+msgstr "Nicht gemessen:"
+
+msgid "Architecture profile and history"
+msgstr "Architekturprofil und Verlauf"
+
+msgid "Test coverage"
+msgstr "Testabdeckung"
+
+msgid "Lines: {} · Branches: {}"
+msgstr "Zeilen: {} · Zweige: {}"
+
+msgid " · source changed since import"
+msgstr " · Quelle seit dem Import geändert"
+
+msgid " · source freshness unknown"
+msgstr " · Aktualität der Quelle unbekannt"
+
+msgid "Review index {} · {} transitive dependent files"
+msgstr "Prüfindex {} · {} transitiv abhängige Dateien"
+
+msgid "No imported measurement for this file. Coverage is unknown."
+msgstr "Keine importierte Messung für diese Datei. Die Testabdeckung ist unbekannt."
+
+msgid "Imported source evidence; report/source revision unverified."
+msgstr "Importierte Quellcode-Belege; Berichts-/Quellcode-Revision nicht verifiziert."
+
+msgid "Coverage unavailable: import error"
+msgstr "Abdeckung nicht verfügbar: Importfehler"
+
+msgid "Comparison: {} measured classes of the same source language. Search and package filters do not change the colors."
+msgstr "Vergleich: {} gemessene Klassen derselben Quellsprache. Suche und Paketfilter ändern die Farben nicht."
+
+msgid "Incomplete measurement · observed lower bound: {}"
+msgstr "Unvollständige Messung · beobachtete Untergrenze: {}"
+
+msgid "Other class metrics"
+msgstr "Weitere Klassenkennzahlen"
+
+msgid "Cyclomatic: {} · maximum nesting: {}"
+msgstr "Zyklomatisch: {} · maximale Verschachtelung: {}"
+
+msgid "No cyclomatic measurement for this method."
+msgstr "Keine zyklomatische Messung für diese Methode."
+
+msgid "No measurable A/I points in this report — unmeasured boundaries remain unmeasured, never plotted."
+msgstr "Keine messbaren A/I-Punkte in diesem Bericht — nicht gemessene Grenzen bleiben ungemessen und werden nie eingezeichnet."
+
+msgid "Zone of Pain"
+msgstr "Pain-Zone"
+
+msgid "Zone of Uselessness"
+msgstr "Uselessness-Zone"
+
+msgid "Main sequence"
+msgstr "Hauptsequenz"
+
+msgid "Instability I"
+msgstr "Instabilität I"
+
+msgid "Abstractness A"
+msgstr "Abstractness A"
+
+msgid "Abstractness over instability with the Martin main sequence. A point is one measured boundary; unmeasured boundaries are never plotted."
+msgstr "Abstractness über Instabilität mit der Martin-Hauptsequenz. Ein Punkt ist eine gemessene Grenze; nicht gemessene Grenzen werden nie eingezeichnet."
+
+msgid "Coverage and impact review"
+msgstr "Testabdeckung und Reichweite prüfen"
+
+msgid "Original source snapshot · {} · {} / {} imported files"
+msgstr "Ursprünglicher Quellcode-Snapshot · {} · {} / {} importierte Dateien"
+
+msgid "Review index = uncovered line fraction × (1 + transitive dependent files). It is a review order, not a defect probability. Impact uses the original file graph and is unchanged by simulation."
+msgstr "Prüfindex = Anteil ungetesteter Zeilen × (1 + transitiv abhängige Dateien). Er bestimmt eine Prüfreihenfolge, keine Fehlerwahrscheinlichkeit. Die Reichweite stammt aus dem ursprünglichen Dateigraphen und bleibt bei Simulationen unverändert."
+
+msgid "Report/source revision at import is unverified. Source changes after import make the affected index unavailable. Missing files and zero executable lines/branches are unknown (—), never 0% coverage. Line and branch counters have different denominators."
+msgstr "Die Quellcode-Revision des Berichts ist beim Import nicht verifiziert. Änderungen nach dem Import machen den betroffenen Index unverfügbar. Fehlende Dateien sowie null ausführbare Zeilen/Zweige bleiben unbekannt (—), niemals 0% Abdeckung. Zeilen- und Zweigzähler haben unterschiedliche Bezugsgrößen."
+
+msgid "Import or refresh a JaCoCo/Cobertura/Clover/LCOV report:"
+msgstr "JaCoCo-, Cobertura-, Clover- oder LCOV-Bericht importieren oder aktualisieren:"
+
+msgid "No test report imported. Coverage is unknown."
+msgstr "Kein Testbericht importiert. Die Testabdeckung ist unbekannt."
+
+msgid "No matching imported files. Missing measurements do not mean untested code."
+msgstr "Keine passenden importierten Dateien. Fehlende Messungen bedeuten nicht ungetesteten Code."
+
+msgid "12 months · Monthly"
+msgstr "12 Monate · Monat"
+
+msgid "6 months · Weekly"
+msgstr "6 Monate · Woche"
+
+msgid "Build history from Git"
+msgstr "Historie aus Git aufbauen"
+
+msgid "Find introducing commit"
+msgstr "Einführenden Commit suchen"
+
+msgid "Searching introducing commit…"
+msgstr "Suche einführenden Commit…"
+
+msgid "Play"
+msgstr "Abspielen"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Return to Live"
+msgstr "Zurück zu Live"

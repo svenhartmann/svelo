@@ -1,0 +1,28 @@
+[package]
+name = "svelo-store"
+description = "L1: graph-DB mirror (openCypher), query guard."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+svelo-core = { path = "../svelo-core" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+# Pinned LadybugDB backend (ARCHITECTURE.md Kap. 8.1): `lbug` is the official
+# Rust crate of LadybugDB, the maintained successor of the archived Kuzu.
+# Optional: enabled only via the `db` feature. lbug requests `cxx` and
+# `cxx-build` as caret ranges, so Cargo.lock moves both bridge halves together
+# and no resolver pin is needed any more.
+# lbug's build script downloads the newest prebuilt liblbug release (no
+# checksum, independent of this pin) unless LBUG_BUILD_FROM_SOURCE is set;
+# /.cargo/config.toml sets it, so the native library is built from the C++
+# sources inside this pinned crate.
+lbug = { version = "=0.22.3", optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+# Enables the graph-database backend (LadybugStore on top of lbug).
+db = ["dep:lbug"]

@@ -35,7 +35,7 @@ def hashes(root, *, all_files=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", nargs="?", type=Path, default=Path("target/debug/archguard"))
+    parser.add_argument("binary", nargs="?", type=Path, default=Path("target/debug/svelo"))
     parser.add_argument("--out", type=Path)
     parser.add_argument("--project", type=Path)
     args = parser.parse_args()
@@ -51,7 +51,7 @@ def main():
         assert process.returncode == 0, (command, options, process.returncode, process.stderr, process.stdout[:1000])
         return json.loads(process.stdout)
 
-    with tempfile.TemporaryDirectory(prefix="archguard-workspace-live-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="svelo-workspace-live-") as temporary:
         root = Path(temporary)
         inputs = {}
 
@@ -64,7 +64,7 @@ def main():
         for name, dependency in [("app", "lib"), ("lib", "app"), ("unrelated", None)]:
             dependencies = f"<dependencies><dependency><groupId>synthetic</groupId><artifactId>{dependency}</artifactId><version>1</version></dependency></dependencies>" if dependency else ""
             put(f"{name}/pom.xml", f"<project><modelVersion>4.0.0</modelVersion><groupId>synthetic</groupId><artifactId>{name}</artifactId><version>1</version><properties><maven.compiler.release>17</maven.compiler.release></properties>{dependencies}</project>\n")
-            put(f"{name}/archguard.toml", "[project]\nsource_roots=['src/main/java']\nlanguages=['java']\nexclude=[]\n[semantic.java]\nrelease=17\n")
+            put(f"{name}/svelo.toml", "[project]\nsource_roots=['src/main/java']\nlanguages=['java']\nexclude=[]\n[semantic.java]\nrelease=17\n")
         put("app/src/main/java/app/Main.java", "package app; public class Main { public int run() { return lib.Shared.value(); } public static int base() { return 1; } }\n")
         put("lib/src/main/java/lib/Shared.java", "package lib; public class Shared { public static int value() { return app.Main.base(); } }\n")
         put("unrelated/src/main/java/lib/Shared.java", "package lib; public class Shared { public static int value() { return 2; } }\n")

@@ -1,0 +1,365 @@
+{
+  "config": {
+    "architecture": "default",
+    "dependency_rules": "default",
+    "layers": "derived",
+    "modules": "derived",
+    "ownership_rules": "default",
+    "performance": "default",
+    "project": "derived",
+    "review": "default",
+    "rules": "default",
+    "semantic": "default",
+    "store": "default"
+  },
+  "findings": [
+    {
+      "cycles_sampled": 0,
+      "edge_count": 2,
+      "id": "metric-max-scc-size-scc-1",
+      "kind": "metric_threshold",
+      "nodes": [
+        "a/alpha.ts",
+        "b/beta.ts"
+      ],
+      "severity": "error",
+      "suggested_cuts": []
+    },
+    {
+      "cycles_sampled": 0,
+      "edge_count": 3,
+      "id": "metric-max-scc-size-scc-2",
+      "kind": "metric_threshold",
+      "nodes": [
+        "c/gamma.ts",
+        "d/delta.ts",
+        "e/epsilon.ts"
+      ],
+      "severity": "error",
+      "suggested_cuts": []
+    },
+    {
+      "cycles_sampled": 1,
+      "edge_count": 2,
+      "id": "scc-1",
+      "kind": "cycle",
+      "nodes": [
+        "a/alpha.ts",
+        "b/beta.ts"
+      ],
+      "sampling": {
+        "budget_exhausted": false,
+        "complete": false,
+        "cycle_limit_reached": false,
+        "edge_budget": 10000,
+        "explored_edges": 2,
+        "length_limited": false,
+        "root_search_complete": true,
+        "searched_from": "a/alpha.ts"
+      },
+      "severity": "error",
+      "suggested_cuts": [
+        {
+          "from": "a/alpha.ts",
+          "reason": "ref_count: 1; cutting this dependency breaks 1 of 1 sampled cycles; consider dependency inversion: define an interface on the depended-upon side; root-limited sample, not an exhaustive cycle search",
+          "score": 1.0,
+          "to": "b/beta.ts"
+        },
+        {
+          "from": "b/beta.ts",
+          "reason": "ref_count: 1; cutting this dependency breaks 1 of 1 sampled cycles; consider dependency inversion: define an interface on the depended-upon side; root-limited sample, not an exhaustive cycle search",
+          "score": 1.0,
+          "to": "a/alpha.ts"
+        }
+      ]
+    },
+    {
+      "cycles_sampled": 1,
+      "edge_count": 3,
+      "id": "scc-2",
+      "kind": "cycle",
+      "nodes": [
+        "c/gamma.ts",
+        "d/delta.ts",
+        "e/epsilon.ts"
+      ],
+      "sampling": {
+        "budget_exhausted": false,
+        "complete": false,
+        "cycle_limit_reached": false,
+        "edge_budget": 10000,
+        "explored_edges": 3,
+        "length_limited": false,
+        "root_search_complete": true,
+        "searched_from": "c/gamma.ts"
+      },
+      "severity": "error",
+      "suggested_cuts": [
+        {
+          "from": "c/gamma.ts",
+          "reason": "ref_count: 1; cutting this dependency breaks 1 of 1 sampled cycles; consider dependency inversion: define an interface on the depended-upon side; root-limited sample, not an exhaustive cycle search",
+          "score": 1.0,
+          "to": "d/delta.ts"
+        },
+        {
+          "from": "d/delta.ts",
+          "reason": "ref_count: 1; cutting this dependency breaks 1 of 1 sampled cycles; consider dependency inversion: define an interface on the depended-upon side; root-limited sample, not an exhaustive cycle search",
+          "score": 1.0,
+          "to": "e/epsilon.ts"
+        },
+        {
+          "from": "e/epsilon.ts",
+          "reason": "ref_count: 1; cutting this dependency breaks 1 of 1 sampled cycles; consider dependency inversion: define an interface on the depended-upon side; root-limited sample, not an exhaustive cycle search",
+          "score": 1.0,
+          "to": "c/gamma.ts"
+        }
+      ]
+    },
+    {
+      "cycles_sampled": 0,
+      "edge_count": 0,
+      "id": "layers-unranked",
+      "kind": "layer_unranked",
+      "nodes": [
+        "a/alpha.ts",
+        "b/beta.ts",
+        "c/gamma.ts",
+        "d/delta.ts",
+        "e/epsilon.ts"
+      ],
+      "severity": "info",
+      "suggested_cuts": []
+    }
+  ],
+  "metrics": {
+    "a/alpha.ts": {
+      "fan_in": 2,
+      "fan_out": 1,
+      "in_cycle": true,
+      "instability": 0.33333334
+    },
+    "app.ts": {
+      "fan_in": 0,
+      "fan_out": 3,
+      "in_cycle": false,
+      "instability": 1.0
+    },
+    "b/beta.ts": {
+      "fan_in": 1,
+      "fan_out": 1,
+      "in_cycle": true,
+      "instability": 0.5
+    },
+    "c/gamma.ts": {
+      "fan_in": 2,
+      "fan_out": 1,
+      "in_cycle": true,
+      "instability": 0.33333334
+    },
+    "d/delta.ts": {
+      "fan_in": 1,
+      "fan_out": 1,
+      "in_cycle": true,
+      "instability": 0.5
+    },
+    "e/epsilon.ts": {
+      "fan_in": 1,
+      "fan_out": 1,
+      "in_cycle": true,
+      "instability": 0.5
+    },
+    "f/zeta.ts": {
+      "fan_in": 1,
+      "fan_out": 1,
+      "in_cycle": false,
+      "instability": 0.5
+    },
+    "g/eta.ts": {
+      "fan_in": 1,
+      "fan_out": 0,
+      "in_cycle": false,
+      "instability": 0.0
+    }
+  },
+  "review_kpis": {
+    "api_surface": [
+      {
+        "exported_symbols": 8,
+        "files": 8,
+        "per_file": 1.0,
+        "top": [
+          [
+            "a/alpha.ts",
+            1
+          ],
+          [
+            "app.ts",
+            1
+          ],
+          [
+            "b/beta.ts",
+            1
+          ],
+          [
+            "c/gamma.ts",
+            1
+          ],
+          [
+            "d/delta.ts",
+            1
+          ]
+        ]
+      }
+    ],
+    "debt": {
+      "by_kind": {},
+      "loc": 46,
+      "markers": 0,
+      "per_kloc": 0.0
+    },
+    "dependencies": null,
+    "health": {
+      "level": "yellow",
+      "parts": {
+        "sdp": 0.7777777777777778,
+        "tangledness": 0.375
+      },
+      "score": 57.638888888888886,
+      "trend": null
+    },
+    "hub_gini": {
+      "gini": 0.2638888888888889,
+      "top_share": 0.7777777777777778
+    },
+    "layer_drift": null,
+    "leaks": [],
+    "propagation_cost": [
+      {
+        "affected": 2,
+        "pc": 0.25,
+        "scc_id": "scc-1",
+        "size": 2,
+        "total": 8
+      },
+      {
+        "affected": 3,
+        "pc": 0.375,
+        "scc_id": "scc-2",
+        "size": 3,
+        "total": 8
+      }
+    ],
+    "risk_gaps": [
+      {
+        "coverage": null,
+        "gap": null,
+        "hotspot": 44.0,
+        "path": "c/gamma.ts"
+      },
+      {
+        "coverage": null,
+        "gap": null,
+        "hotspot": 42.0,
+        "path": "d/delta.ts"
+      },
+      {
+        "coverage": null,
+        "gap": null,
+        "hotspot": 42.0,
+        "path": "e/epsilon.ts"
+      },
+      {
+        "coverage": null,
+        "gap": null,
+        "hotspot": 41.0,
+        "path": "a/alpha.ts"
+      },
+      {
+        "coverage": null,
+        "gap": null,
+        "hotspot": 39.0,
+        "path": "b/beta.ts"
+      },
+      {
+        "coverage": null,
+        "gap": null,
+        "hotspot": 6.0,
+        "path": "app.ts"
+      },
+      {
+        "coverage": null,
+        "gap": null,
+        "hotspot": 5.0,
+        "path": "f/zeta.ts"
+      },
+      {
+        "coverage": null,
+        "gap": null,
+        "hotspot": 4.0,
+        "path": "g/eta.ts"
+      }
+    ],
+    "sdp_violations": [
+      {
+        "evidence": [
+          "a/alpha.ts:1"
+        ],
+        "from": "a/alpha.ts",
+        "i_from": 0.3333333432674408,
+        "i_to": 0.5,
+        "to": "b/beta.ts"
+      },
+      {
+        "evidence": [
+          "c/gamma.ts:1"
+        ],
+        "from": "c/gamma.ts",
+        "i_from": 0.3333333432674408,
+        "i_to": 0.5,
+        "to": "d/delta.ts"
+      }
+    ],
+    "tangledness": {
+      "quote": 0.625,
+      "tangled_nodes": 5,
+      "total": 8
+    },
+    "zones": null
+  },
+  "schema_version": 1,
+  "semantic": {
+    "analyzers": [
+      {
+        "backend": "typescript",
+        "diagnostics": [
+          "No installed TypeScript compiler found. Install TypeScript in the project or configure semantic.typescript.compiler; Svelo never downloads packages."
+        ],
+        "files": 8,
+        "language": "typescript",
+        "project": null,
+        "status": "unavailable",
+        "version": null
+      }
+    ],
+    "diagnostics": [
+      "typescript: No installed TypeScript compiler found. Install TypeScript in the project or configure semantic.typescript.compiler; Svelo never downloads packages."
+    ],
+    "projected_calls": 0,
+    "projected_supertypes": 0,
+    "projected_type_uses": 0,
+    "skipped_project_calls": 0,
+    "skipped_type_uses": 0,
+    "status": "unavailable"
+  },
+  "summary": {
+    "acd": 3.0,
+    "ccd": 24,
+    "edges": 9,
+    "largest_scc": 3,
+    "layer_violations": 0,
+    "nccd": 1.169059381388558,
+    "nodes": 8,
+    "sccs": 2,
+    "status": "fail"
+  }
+}

@@ -1,4 +1,4 @@
-"""Runs report_html.sh with a fake archguard binary; no network."""
+"""Runs report_html.sh with a fake svelo binary; no network."""
 import os
 import subprocess
 import tempfile
@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "report_html.sh"
 ACTION_YML = HERE.parents[1] / "action.yml"
 
-FAKE_ARCHGUARD = textwrap.dedent("""\
+FAKE_SVELO = textwrap.dedent("""\
     #!/bin/sh
     echo "$*" >> "$FAKE_LOG"
     while [ $# -gt 0 ]; do
@@ -26,15 +26,15 @@ FAKE_ARCHGUARD = textwrap.dedent("""\
 class ReportHtmlScriptTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
-        self.binary = self.root / "archguard"
-        self.binary.write_text(FAKE_ARCHGUARD)
+        self.binary = self.root / "svelo"
+        self.binary.write_text(FAKE_SVELO)
         self.binary.chmod(0o755)
         self.output = self.root / "github_output"
         self.output.write_text("")
         self.log = self.root / "calls.log"
         self.env = dict(
             os.environ,
-            ARCHGUARD_BIN=str(self.binary),
+            SVELO_BIN=str(self.binary),
             FAKE_LOG=str(self.log),
             GITHUB_OUTPUT=str(self.output),
         )
@@ -45,11 +45,11 @@ class ReportHtmlScriptTest(unittest.TestCase):
         )
 
     def run_script(self, out_file, exit_code=0, path="."):
-        env = dict(self.env, FAKE_EXIT=str(exit_code), ARCHGUARD_PATH=path)
+        env = dict(self.env, FAKE_EXIT=str(exit_code), SVELO_PATH=path)
         if out_file is not None:
-            env["ARCHGUARD_HTML_REPORT_FILE"] = str(out_file)
+            env["SVELO_HTML_REPORT_FILE"] = str(out_file)
         else:
-            env.pop("ARCHGUARD_HTML_REPORT_FILE", None)
+            env.pop("SVELO_HTML_REPORT_FILE", None)
         return subprocess.run(["sh", str(SCRIPT)], env=env, capture_output=True, text=True)
 
     def test_success_writes_html_and_sets_github_output(self):
@@ -61,7 +61,7 @@ class ReportHtmlScriptTest(unittest.TestCase):
         self.assertIn(f"report examples/demo --format html --out {target}", self.log.read_text())
 
     def test_creates_nested_parent_directories(self):
-        target = self.root / "nested" / "sub" / "archguard-report.html"
+        target = self.root / "nested" / "sub" / "svelo-report.html"
         run = self.run_script(target)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertTrue(target.is_file())
@@ -78,7 +78,7 @@ class ReportHtmlScriptTest(unittest.TestCase):
     def test_missing_output_env_var_fails_before_invoking_binary(self):
         run = self.run_script(None)
         self.assertNotEqual(run.returncode, 0)
-        self.assertFalse(self.log.exists(), "must not invoke archguard when required env is missing")
+        self.assertFalse(self.log.exists(), "must not invoke svelo when required env is missing")
 
     def test_action_yml_validates_input_and_uploads_before_gate(self):
         text = ACTION_YML.read_text(encoding="utf-8")
@@ -94,7 +94,7 @@ class ReportHtmlScriptTest(unittest.TestCase):
             self.assertIn(needle, text)
         gen_idx = text.index("Generate HTML report")
         up_idx = text.index("Upload HTML report artifact")
-        gate_idx = text.index("Gate on archguard check")
+        gate_idx = text.index("Gate on svelo check")
         self.assertLess(gen_idx, up_idx)
         self.assertLess(up_idx, gate_idx)
 

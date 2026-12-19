@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Package the native desktop app as installers and verify the complete set.
 
-macOS: ArchGuard.app in a .dmg, ad-hoc signed, or with --sign-identity signed
+macOS: Svelo.app in a .dmg, ad-hoc signed, or with --sign-identity signed
 with a Developer ID (hardened runtime) and with --notary-profile notarized and
 stapled. Windows: WiX .msi and a plain .zip, with --sign-thumbprint the exe and
 the .msi Authenticode-signed. Linux (glibc): AppImage for x86_64 and aarch64.
@@ -23,9 +23,9 @@ import zipfile
 import release_artifacts as release
 
 ROOT = release.ROOT
-ICON_PNG = ROOT / 'crates/archguard-desktop/assets/icon.png'
-BINARY = 'archguard-desktop'
-BUNDLE_ID = 'eu.svenhartmann.archguard'
+ICON_PNG = ROOT / 'crates/svelo-desktop/assets/icon.png'
+BINARY = 'svelo-desktop'
+BUNDLE_ID = 'eu.svenhartmann.svelo'
 # Fixed forever: Windows Installer matches upgrades of the same product by this code.
 UPGRADE_CODE = '{159AF971-673D-48A0-9DB5-D3CE17470023}'
 SUMS = 'SHA256SUMS-desktop'
@@ -46,7 +46,7 @@ TIMESTAMP_URL = 'http://timestamp.digicert.com'
 def packages(target):
     if target not in KINDS:
         raise ValueError('Unsupported desktop target: ' + target)
-    return tuple(f'ArchGuard-{release.version()}-{target}{suffix}' for suffix in KINDS[target])
+    return tuple(f'Svelo-{release.version()}-{target}{suffix}' for suffix in KINDS[target])
 
 
 def msi_version(version):
@@ -62,9 +62,9 @@ def msi_version(version):
 
 def info_plist(version):
     return plistlib.dumps({
-        'CFBundleName': 'ArchGuard', 'CFBundleDisplayName': 'ArchGuard',
+        'CFBundleName': 'Svelo', 'CFBundleDisplayName': 'Svelo',
         'CFBundleIdentifier': BUNDLE_ID, 'CFBundleExecutable': BINARY,
-        'CFBundleIconFile': 'ArchGuard', 'CFBundlePackageType': 'APPL',
+        'CFBundleIconFile': 'Svelo', 'CFBundlePackageType': 'APPL',
         'CFBundleShortVersionString': version, 'CFBundleVersion': version,
         'CFBundleInfoDictionaryVersion': '6.0', 'LSMinimumSystemVersion': '11.0',
         'LSApplicationCategoryType': 'public.app-category.developer-tools',
@@ -73,36 +73,36 @@ def info_plist(version):
 
 
 def desktop_entry():
-    return ('[Desktop Entry]\nType=Application\nName=ArchGuard\n'
+    return ('[Desktop Entry]\nType=Application\nName=Svelo\n'
             'GenericName=Architecture viewer\n'
             'Comment=Explore and check the module architecture of a code base\n'
-            f'Exec={BINARY}\nIcon=archguard\nStartupWMClass={BUNDLE_ID}\n'
+            f'Exec={BINARY}\nIcon=svelo\nStartupWMClass={BUNDLE_ID}\n'
             'Terminal=false\nCategories=Development;\n')
 
 
 def wxs(version, source):
     return f'''<?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="ArchGuard" Manufacturer="Sven Hartmann" Version="{version}" UpgradeCode="{UPGRADE_CODE}">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of ArchGuard is already installed." />
+  <Package Name="Svelo" Manufacturer="Sven Hartmann" Version="{version}" UpgradeCode="{UPGRADE_CODE}">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Svelo is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="ArchGuard">
+      <Directory Id="INSTALLFOLDER" Name="Svelo">
         <Component Id="DesktopExecutable">
-          <File Id="ArchGuardDesktopExe" Source={quoteattr(source)} Name="{BINARY}.exe" KeyPath="yes" />
+          <File Id="SveloDesktopExe" Source={quoteattr(source)} Name="{BINARY}.exe" KeyPath="yes" />
         </Component>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="StartMenuShortcut">
-        <Shortcut Id="ArchGuardShortcut" Name="ArchGuard" Description="ArchGuard architecture viewer"
+        <Shortcut Id="SveloShortcut" Name="Svelo" Description="Svelo architecture viewer"
                   Target="[INSTALLFOLDER]{BINARY}.exe" WorkingDirectory="INSTALLFOLDER">
           <ShortcutProperty Key="System.AppUserModel.ID" Value="{BUNDLE_ID}" />
         </Shortcut>
-        <RegistryValue Root="HKCU" Key="Software\\ArchGuard" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\\Svelo" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
-    <Feature Id="Main" Title="ArchGuard">
+    <Feature Id="Main" Title="Svelo">
       <ComponentRef Id="DesktopExecutable" />
       <ComponentRef Id="StartMenuShortcut" />
     </Feature>
@@ -130,7 +130,7 @@ def install(binary, destination):
 
 
 def app_layout(binary, stage):
-    app = stage / 'ArchGuard.app'
+    app = stage / 'Svelo.app'
     install(binary, app / 'Contents/MacOS' / BINARY)
     (app / 'Contents/Resources').mkdir(parents=True, exist_ok=True)
     (app / 'Contents/Info.plist').write_bytes(info_plist(release.version()))
@@ -140,8 +140,8 @@ def app_layout(binary, stage):
 def appdir_layout(binary, appdir):
     install(binary, appdir / 'usr/bin' / BINARY)
     (appdir / 'AppRun').symlink_to('usr/bin/' + BINARY)
-    (appdir / 'archguard.desktop').write_text(desktop_entry())
-    shutil.copyfile(ICON_PNG, appdir / 'archguard.png')
+    (appdir / 'svelo.desktop').write_text(desktop_entry())
+    shutil.copyfile(ICON_PNG, appdir / 'svelo.png')
     return appdir
 
 
@@ -177,11 +177,11 @@ def macos(binary, target, out, work, identity=None, keychain=None, notary_profil
     if identity and not keychain:
         raise ValueError('Signing with an identity needs the --keychain that holds it')
     app = app_layout(binary, work / 'stage')
-    iconset = work / 'ArchGuard.iconset'
+    iconset = work / 'Svelo.iconset'
     iconset.mkdir()
     for name, size in iconset_sizes():
         run('sips', '-z', size, size, ICON_PNG, '--out', iconset / name)
-    run('iconutil', '-c', 'icns', iconset, '-o', app / 'Contents/Resources/ArchGuard.icns')
+    run('iconutil', '-c', 'icns', iconset, '-o', app / 'Contents/Resources/Svelo.icns')
     if identity:
         # Notarization requires the hardened runtime and a secure timestamp.
         run('codesign', '--force', '--options', 'runtime', '--timestamp',
@@ -195,7 +195,7 @@ def macos(binary, target, out, work, identity=None, keychain=None, notary_profil
     # GitHub's macOS runners fail hdiutil create now and then with "Resource busy" (v0.3.5); retry a few times.
     for attempt in range(5):
         try:
-            run('hdiutil', 'create', '-volname', 'ArchGuard ' + release.version(), '-srcfolder', work / 'stage',
+            run('hdiutil', 'create', '-volname', 'Svelo ' + release.version(), '-srcfolder', work / 'stage',
                 '-fs', 'HFS+', '-format', 'UDZO', '-ov', dmg)
             break
         except subprocess.CalledProcessError:
@@ -213,7 +213,7 @@ def macos(binary, target, out, work, identity=None, keychain=None, notary_profil
 
 def linux(binary, target, out, work, tool, runtime):
     image = out / packages(target)[0]
-    appdir = appdir_layout(binary, work / 'ArchGuard.AppDir')
+    appdir = appdir_layout(binary, work / 'Svelo.AppDir')
     out.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, ARCH=target.split('-')[0], APPIMAGE_EXTRACT_AND_RUN='1')
     run(tool, '--no-appstream', '--runtime-file', runtime, appdir, image, env=env)
@@ -229,7 +229,7 @@ def signtool(path, thumbprint):
 def windows(binary, out, work, thumbprint=None):
     if thumbprint:
         signtool(checked_binary(binary), thumbprint)  # before the .msi and .zip take copies
-    source = work / 'ArchGuard.wxs'
+    source = work / 'Svelo.wxs'
     source.write_text(wxs(msi_version(release.version()), str(checked_binary(binary).resolve())), encoding='utf-8')
     out.mkdir(parents=True, exist_ok=True)
     msi = out / packages('x86_64-pc-windows-msvc')[0]
@@ -286,7 +286,7 @@ def main():
         for path in verify(args.out, args.extract):
             print('Verified ' + path.name)
         return
-    with tempfile.TemporaryDirectory(prefix='archguard-desktop-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='svelo-desktop-') as temporary:
         work = Path(temporary)
         if args.action == 'macos':
             built = macos(args.binary, args.target, args.out, work,

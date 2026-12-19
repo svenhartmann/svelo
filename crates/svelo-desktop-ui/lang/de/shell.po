@@ -1,0 +1,106 @@
+msgid "File"
+msgstr "Datei"
+
+msgid "Open project…"
+msgstr "Projekt öffnen …"
+
+msgid "Open recent"
+msgstr "Zuletzt geöffnet"
+
+msgid "Clear recent"
+msgstr "Liste leeren"
+
+msgid "Close project"
+msgstr "Projekt schließen"
+
+msgid "Close all"
+msgstr "Alle Projekte schließen"
+
+msgid "Quit"
+msgstr "Beenden"
+
+msgid "Dark theme"
+msgstr "Dunkles Design"
+
+msgid "Light theme"
+msgstr "Helles Design"
+
+msgid "System theme"
+msgstr "Systemdesign"
+
+msgid "System language"
+msgstr "Systemsprache"
+
+msgid "Help"
+msgstr "Hilfe"
+
+msgid "About Svelo"
+msgstr "Über Svelo"
+
+msgid "Recent projects"
+msgstr "Zuletzt geöffnete Projekte"
+
+msgid "Save changes to {}?"
+msgstr "Änderungen an {} speichern?"
+
+msgid "Unsaved: {}"
+msgstr "Nicht gespeichert: {}"
+
+msgid "Your changes will be lost if you don't save them."
+msgstr "Nicht gespeicherte Änderungen gehen verloren."
+
+msgid "Don't save"
+msgstr "Nicht speichern"
+
+msgid "Settings could not be read, a copy was kept: {}"
+msgstr "Einstellungen waren nicht lesbar, eine Kopie liegt hier: {}"
+
+msgid "Could not save the changes: {}"
+msgstr "Änderungen konnten nicht gespeichert werden: {}"
+
+msgid "Could not open: {}"
+msgstr "Konnte nicht geöffnet werden: {}"
+
+msgid "Show or hide the explorer"
+msgstr "Navigator ein- oder ausblenden"
+
+msgid "Show or hide the details"
+msgstr "Details ein- oder ausblenden"
+
+msgid "More"
+msgstr "Weitere Aktionen"
+
+msgid "Not scanned: no dependency scan exists for this project."
+msgstr "Nicht gescannt: Für dieses Projekt gibt es keinen Abhängigkeits-Scan."
+
+msgid "No runtime recordings for this project."
+msgstr "Für dieses Projekt gibt es keine Laufzeitaufzeichnungen."
+
+msgid "No services found in this project."
+msgstr "In diesem Projekt wurden keine Dienste gefunden."
+
+msgid "Nothing to save."
+msgstr "Nichts zu speichern."
+
+msgid "Theme"
+msgstr "Design"
+
+msgid "Solarized Light"
+msgstr "Solarized hell"
+
+msgid "Solarized Dark"
+msgstr "Solarized dunkel"
+msgid "Analyze again"
+msgstr "Erneut analysieren"
+
+msgid "The project's sources changed since the analysis."
+msgstr "Die Quellen des Projekts haben sich seit der Analyse geändert."
+
+msgid "Not analyzed again: the Graph has simulated changes. Clear them first."
+msgstr "Nicht erneut analysiert: Der Graph enthält simulierte Änderungen. Bitte zuerst verwerfen."
+
+msgid "Not analyzed again: save or discard the unsaved changes first ({})."
+msgstr "Nicht erneut analysiert: Bitte zuerst die ungespeicherten Änderungen speichern oder verwerfen ({})."
+
+msgid "Analyzing again; the views update when it is done."
+msgstr "Wird erneut analysiert; die Ansichten aktualisieren sich danach."

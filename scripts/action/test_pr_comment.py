@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / 'pr_comment.py'
-MARKER = '<!-- archguard-pr-comment -->'
+MARKER = '<!-- svelo-pr-comment -->'
 BOT = {'login': 'github-actions[bot]'}
 LIMIT = 65536
 
@@ -62,7 +62,7 @@ class PrCommentTest(unittest.TestCase):
         self.env = dict(os.environ, FAKE_GH_STATE=str(self.state),
                         PATH=f'{bindir}{os.pathsep}{os.environ["PATH"]}')
         self.body = self.root / 'comment.md'
-        self.body.write_text('## ArchGuard review\n\nNo new findings.\n')
+        self.body.write_text('## Svelo review\n\nNo new findings.\n')
 
     def seed(self, comments):
         self.state.write_text(json.dumps({'comments': comments, 'next_id': 9000}))
@@ -109,7 +109,7 @@ class PrCommentTest(unittest.TestCase):
     def test_running_twice_keeps_one_sticky_comment(self):
         self.seed([])
         self.assertEqual(self.run_script().returncode, 0)
-        self.body.write_text('## ArchGuard review\n\nOne new cycle.\n')
+        self.body.write_text('## Svelo review\n\nOne new cycle.\n')
         self.assertEqual(self.run_script().returncode, 0)
         marked = [c for c in self.comments() if MARKER in c['body']]
         self.assertEqual(len(marked), 1)
@@ -133,7 +133,7 @@ class PrCommentTest(unittest.TestCase):
 
     def test_oversized_body_is_truncated_with_a_note(self):
         self.seed([])
-        self.body.write_text('## ArchGuard review\n' + 'x' * 80000 + '\nEND\n')
+        self.body.write_text('## Svelo review\n' + 'x' * 80000 + '\nEND\n')
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         posted = self.comments()[0]['body']

@@ -21,14 +21,14 @@ class ArgvGuardTest(unittest.TestCase):
 
     def test_too_few_arguments_name_the_usage(self):
         for argv in [["compact_metrics.py"],
-                     ["compact_metrics.py", "archguard"],
-                     ["compact_metrics.py", "archguard", "-"]]:
+                     ["compact_metrics.py", "svelo"],
+                     ["compact_metrics.py", "svelo", "-"]]:
             with self.subTest(argv=argv):
                 code = self.guard(argv)
                 # Die Usage-Zeile selbst, nicht irgendein Absatz des Docstrings:
                 # main() schneidet sie mit __doc__.split("\n\n")[1] heraus, und das
                 # bricht still, wenn jemand den Docstring umformatiert.
-                self.assertIn("compact_metrics.py <archguard>", code)
+                self.assertIn("compact_metrics.py <svelo>", code)
                 self.assertIn("<head-tree|->", code)
                 self.assertIn("<staged-tree>", code)
 

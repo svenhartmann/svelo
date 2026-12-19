@@ -7,7 +7,7 @@ import unittest
 from check_architecture import ALLOWED, PREFIX, verify
 
 ROOT = Path(__file__).resolve().parents[2]
-DOGFOOD_CONFIG = ROOT / ".archguard/archguard.toml"
+DOGFOOD_CONFIG = ROOT / ".svelo/svelo.toml"
 RULE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 WRITE_OR_ADMIN_RE = re.compile(
     r"\b(CREATE|DELETE|DETACH|SET|REMOVE|MERGE|DROP|ALTER|COPY|CALL)\b",
@@ -64,9 +64,9 @@ class ArchitectureTests(unittest.TestCase):
         for kind in [None, "build", "dev"]:
             for optional in [False, True]:
                 data = metadata()
-                report = next(p for p in data["packages"] if p["name"] == "archguard-report")
+                report = next(p for p in data["packages"] if p["name"] == "svelo-report")
                 report["dependencies"].append({
-                    "name": "archguard-extract", "rename": "scanner", "kind": kind,
+                    "name": "svelo-extract", "rename": "scanner", "kind": kind,
                     "optional": optional, "target": "cfg(windows)", "path": "/workspace/extract",
                 })
                 with self.subTest(kind=kind, optional=optional), self.assertRaisesRegex(ValueError, "forbidden"):
@@ -94,7 +94,7 @@ class SubmoduleGuardTests(unittest.TestCase):
 
     def test_submodule_dependency_rules_block_broken_back_edges_and_allow_lookalikes(self):
         rules = self.config.get("dependency_rules", [])
-        self.assertTrue(rules, "expected [[dependency_rules]] in .archguard/archguard.toml")
+        self.assertTrue(rules, "expected [[dependency_rules]] in .svelo/svelo.toml")
         seen_names = set()
         for rule in rules:
             name = rule.get("name", "")
@@ -107,24 +107,24 @@ class SubmoduleGuardTests(unittest.TestCase):
             self.assertTrue(rule.get("to"), f"empty to: {name}")
 
         forbidden_back_edges = [
-            ("archguard-semantic/src/call_support.rs", "archguard-semantic/src/semantic_calls.rs"),
-            ("archguard-semantic/src/call_support/disk.rs", "archguard-semantic/src/semantic_calls/memo.rs"),
-            ("archguard-semantic/src/call_support/token_calls.rs", "archguard-semantic/src/csharp_calls.rs"),
-            ("archguard-semantic/src/call_support/disk.rs", "archguard-semantic/src/php_calls.rs"),
-            ("archguard-semantic/src/csharp_calls.rs", "archguard-semantic/src/semantic_calls/kotlin_calls.rs"),
-            ("archguard-semantic/src/php_calls.rs", "archguard-semantic/src/semantic_calls.rs"),
-            ("archguard-desktop/src/export.rs", "archguard-desktop/src/start_ui.rs"),
-            ("archguard-desktop/src/export/graph.rs", "archguard-desktop/src/start_ui/view.rs"),
-            ("archguard-desktop/src/quality_ui/cards.rs", "archguard-desktop/src/start_ui/kpis.rs"),
-            ("archguard-desktop/src/calls_ui/view.rs", "archguard-desktop/src/architecture_ui/sequence.rs"),
-            ("archguard-desktop/src/screens_ui/view.rs", "archguard-desktop/src/calls_ui/actions.rs"),
-            ("archguard-desktop/src/services_ui/view.rs", "archguard-desktop/src/graph_ui/simulation.rs"),
-            ("archguard-desktop/src/coverage_detail.rs", "archguard-desktop/src/start_ui/coverage_detail.rs"),
-            ("archguard-desktop/src/sequence_diagram.rs", "archguard-desktop/src/architecture_ui/sequence.rs"),
-            ("archguard-desktop/src/navigation_bridge.rs", "archguard-desktop/src/calls_ui/view.rs"),
-            ("archguard-desktop/src/navigation_bridge.rs", "archguard-desktop/src/graph_ui/simulation.rs"),
-            ("archguard-desktop/src/navigation_bridge.rs", "archguard-desktop/src/screens_ui/view.rs"),
-            ("archguard-desktop/src/navigation_bridge.rs", "archguard-desktop/src/services_ui/view.rs"),
+            ("svelo-semantic/src/call_support.rs", "svelo-semantic/src/semantic_calls.rs"),
+            ("svelo-semantic/src/call_support/disk.rs", "svelo-semantic/src/semantic_calls/memo.rs"),
+            ("svelo-semantic/src/call_support/token_calls.rs", "svelo-semantic/src/csharp_calls.rs"),
+            ("svelo-semantic/src/call_support/disk.rs", "svelo-semantic/src/php_calls.rs"),
+            ("svelo-semantic/src/csharp_calls.rs", "svelo-semantic/src/semantic_calls/kotlin_calls.rs"),
+            ("svelo-semantic/src/php_calls.rs", "svelo-semantic/src/semantic_calls.rs"),
+            ("svelo-desktop/src/export.rs", "svelo-desktop/src/start_ui.rs"),
+            ("svelo-desktop/src/export/graph.rs", "svelo-desktop/src/start_ui/view.rs"),
+            ("svelo-desktop/src/quality_ui/cards.rs", "svelo-desktop/src/start_ui/kpis.rs"),
+            ("svelo-desktop/src/calls_ui/view.rs", "svelo-desktop/src/architecture_ui/sequence.rs"),
+            ("svelo-desktop/src/screens_ui/view.rs", "svelo-desktop/src/calls_ui/actions.rs"),
+            ("svelo-desktop/src/services_ui/view.rs", "svelo-desktop/src/graph_ui/simulation.rs"),
+            ("svelo-desktop/src/coverage_detail.rs", "svelo-desktop/src/start_ui/coverage_detail.rs"),
+            ("svelo-desktop/src/sequence_diagram.rs", "svelo-desktop/src/architecture_ui/sequence.rs"),
+            ("svelo-desktop/src/navigation_bridge.rs", "svelo-desktop/src/calls_ui/view.rs"),
+            ("svelo-desktop/src/navigation_bridge.rs", "svelo-desktop/src/graph_ui/simulation.rs"),
+            ("svelo-desktop/src/navigation_bridge.rs", "svelo-desktop/src/screens_ui/view.rs"),
+            ("svelo-desktop/src/navigation_bridge.rs", "svelo-desktop/src/services_ui/view.rs"),
         ]
         for src, dst in forbidden_back_edges:
             with self.subTest(edge=f"{src} -> {dst}"):
@@ -134,15 +134,15 @@ class SubmoduleGuardTests(unittest.TestCase):
                 )
 
         allowed_and_lookalike_edges = [
-            ("archguard-semantic/src/semantic_calls/memo.rs", "archguard-semantic/src/call_support/disk.rs"),
-            ("archguard-semantic/src/csharp_calls.rs", "archguard-semantic/src/call_support/token_calls.rs"),
-            ("archguard-semantic/src/php_calls.rs", "archguard-semantic/src/call_support/disk.rs"),
-            ("archguard-desktop/src/start_ui/view.rs", "archguard-desktop/src/export/graph.rs"),
-            ("archguard-desktop/src/start_ui/kpis.rs", "archguard-desktop/src/quality_ui/cards.rs"),
-            ("archguard-desktop/src/export_ui/view.rs", "archguard-desktop/src/start_ui/view.rs"),
-            ("archguard-desktop/src/screens_ui/view.rs", "archguard-desktop/src/navigation_bridge.rs"),
-            ("archguard-desktop/src/services_ui/view.rs", "archguard-desktop/src/navigation_bridge.rs"),
-            ("archguard-desktop/src/calls_ui/view.rs", "archguard-desktop/src/sequence_diagram.rs"),
+            ("svelo-semantic/src/semantic_calls/memo.rs", "svelo-semantic/src/call_support/disk.rs"),
+            ("svelo-semantic/src/csharp_calls.rs", "svelo-semantic/src/call_support/token_calls.rs"),
+            ("svelo-semantic/src/php_calls.rs", "svelo-semantic/src/call_support/disk.rs"),
+            ("svelo-desktop/src/start_ui/view.rs", "svelo-desktop/src/export/graph.rs"),
+            ("svelo-desktop/src/start_ui/kpis.rs", "svelo-desktop/src/quality_ui/cards.rs"),
+            ("svelo-desktop/src/export_ui/view.rs", "svelo-desktop/src/start_ui/view.rs"),
+            ("svelo-desktop/src/screens_ui/view.rs", "svelo-desktop/src/navigation_bridge.rs"),
+            ("svelo-desktop/src/services_ui/view.rs", "svelo-desktop/src/navigation_bridge.rs"),
+            ("svelo-desktop/src/calls_ui/view.rs", "svelo-desktop/src/sequence_diagram.rs"),
         ]
         for src, dst in allowed_and_lookalike_edges:
             with self.subTest(allowed=f"{src} -> {dst}"):
@@ -154,7 +154,7 @@ class SubmoduleGuardTests(unittest.TestCase):
 
     def test_submodule_cypher_rules_declared_with_rich_graph_and_report_on_unmeasured(self):
         cypher_rules = self.config.get("rules", {}).get("cypher", [])
-        self.assertTrue(cypher_rules, "expected [[rules.cypher]] in .archguard/archguard.toml")
+        self.assertTrue(cypher_rules, "expected [[rules.cypher]] in .svelo/svelo.toml")
         seen_ids = set()
         combined_queries = []
         for rule in cypher_rules:
@@ -179,21 +179,21 @@ class SubmoduleGuardTests(unittest.TestCase):
 
         joined = "\n".join(combined_queries)
         for expected_prefix in (
-            "crates/archguard-semantic/src/call_support",
-            "crates/archguard-semantic/src/semantic_calls",
-            "crates/archguard-semantic/src/csharp_calls",
-            "crates/archguard-semantic/src/php_calls",
-            "crates/archguard-desktop/src/export",
-            "crates/archguard-desktop/src/quality_ui",
-            "crates/archguard-desktop/src/start_ui",
-            "crates/archguard-desktop/src/calls_ui",
-            "crates/archguard-desktop/src/architecture_ui",
-            "crates/archguard-desktop/src/screens_ui",
-            "crates/archguard-desktop/src/services_ui",
-            "crates/archguard-desktop/src/graph_ui",
-            "crates/archguard-desktop/src/coverage_detail.rs",
-            "crates/archguard-desktop/src/sequence_diagram.rs",
-            "crates/archguard-desktop/src/navigation_bridge.rs",
+            "crates/svelo-semantic/src/call_support",
+            "crates/svelo-semantic/src/semantic_calls",
+            "crates/svelo-semantic/src/csharp_calls",
+            "crates/svelo-semantic/src/php_calls",
+            "crates/svelo-desktop/src/export",
+            "crates/svelo-desktop/src/quality_ui",
+            "crates/svelo-desktop/src/start_ui",
+            "crates/svelo-desktop/src/calls_ui",
+            "crates/svelo-desktop/src/architecture_ui",
+            "crates/svelo-desktop/src/screens_ui",
+            "crates/svelo-desktop/src/services_ui",
+            "crates/svelo-desktop/src/graph_ui",
+            "crates/svelo-desktop/src/coverage_detail.rs",
+            "crates/svelo-desktop/src/sequence_diagram.rs",
+            "crates/svelo-desktop/src/navigation_bridge.rs",
         ):
             self.assertIn(expected_prefix, joined, f"missing Cypher guard for {expected_prefix}")
 

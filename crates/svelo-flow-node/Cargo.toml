@@ -1,0 +1,14 @@
+[package]
+name = "svelo-flow-node"
+description = "L2: the Node readers: NestJS and Express UI-flow (ADR 0021) and the TypeScript domain model (ADR 0022)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+svelo-core = { path = "../svelo-core" }
+svelo-flow-common = { path = "../svelo-flow-common" }
+
+[dev-dependencies]
+tempfile.workspace = true
+toml.workspace = true

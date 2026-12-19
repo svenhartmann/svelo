@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Svelo app icon: precision isometric S formed by three unveiled architectural layers. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#1D2A3F"/>
+      <stop offset="1" stop-color="#0D1522"/>
+    </linearGradient>
+    <linearGradient id="topArm" x1="0" y1="0" x2="1" y2="0.6">
+      <stop offset="0" stop-color="#76B7FF"/>
+      <stop offset="1" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="botArm" x1="1" y1="1" x2="0" y2="0.4">
+      <stop offset="0" stop-color="#5BA0FF"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="spine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6FAFF"/>
+      <stop offset="1" stop-color="#D2E4FB"/>
+    </linearGradient>
+    <linearGradient id="foldShade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#101A2B" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#101A2B" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- App tile -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
+  <rect x="17.5" y="17.5" width="477" height="477" rx="106.5" fill="none" stroke="#2D405C" stroke-width="3"/>
+
+  <!-- Centered precision isometric S -->
+  <g transform="translate(256 256) scale(0.86) translate(-256 -256)">
+    <path d="M 126 256 L 256 181 L 386 256 L 256 331 Z"
+          fill="none" stroke="#273A54" stroke-width="2.5" opacity="0.65"/>
+    <path fill="url(#topArm)"
+          d="M 126 155 L 256 80 L 386 155 L 386 211 L 256 136 L 126 211 Z"/>
+    <path fill="url(#botArm)"
+          d="M 386 357 L 256 432 L 126 357 L 126 301 L 256 376 L 386 301 Z"/>
+    <path fill="url(#spine)"
+          d="M 126 155 L 386 301 L 386 357 L 126 211 Z"/>
+    <path d="M 126 155 L 386 301" stroke="#FFFFFF" stroke-width="2.5" stroke-opacity="0.7" fill="none"/>
+    <polygon points="126,155 170,180 170,236 126,211" fill="url(#foldShade)" opacity="0.5"/>
+  </g>
+</svg>

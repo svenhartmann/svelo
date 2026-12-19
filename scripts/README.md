@@ -7,15 +7,15 @@ These tools support development and release verification. Normal CLI and desktop
 | `integration/` | CLI, MCP, language analysis and example integration tests. |
 | `benchmarks/` | Context-token measurements, baseline capture, cases and their tests. |
 | `checks/` | Repository architecture checks and their tests. |
-| `hooks/` | Git pre-commit hook that runs `archguard check` and a compactness ratchet for methods and classes on the staged files, with its test. |
+| `hooks/` | Git pre-commit hook that runs `svelo check` and a compactness ratchet for methods and classes on the staged files, with its test. |
 | `release/` | Release packaging, verification, smoke tests, malware scans and report generation, with their tests. |
 
 ## Common commands
 
 ```sh
 python3 scripts/checks/check_architecture.py
-node scripts/integration/test_service_shop.js target/debug/archguard
-python3 scripts/integration/smoke_cli.py target/debug/archguard --db
+node scripts/integration/test_service_shop.js target/debug/svelo
+python3 scripts/integration/smoke_cli.py target/debug/svelo --db
 ```
 
 Run Python unit tests separately by directory so each suite can import its adjacent helpers:
@@ -31,15 +31,15 @@ Language and live integration tests can require a built CLI or language SDKs; se
 
 ## Pre-commit hook
 
-`scripts/hooks/pre-commit` runs the CI gate `archguard check` on the staged files: cycles, layer rules and the `[review]` ceilings in [`.archguard/archguard.toml`](../.archguard/archguard.toml). Unstaged changes are ignored. It uses `$ARCHGUARD_BIN`, else `target/release`, `target/debug`, then `archguard` on `PATH`.
+`scripts/hooks/pre-commit` runs the CI gate `svelo check` on the staged files: cycles, layer rules and the `[review]` ceilings in [`.svelo/svelo.toml`](../.svelo/svelo.toml). Unstaged changes are ignored. It uses `$SVELO_BIN`, else `target/release`, `target/debug`, then `svelo` on `PATH`.
 
-Every staged Markdown file with generated `archguard:arc42` blocks must still match the staged code: the hook runs `archguard doc --arc42 --check --out <file>` and names the outdated chapters. To fix, run `archguard doc --arc42 --out <file>`, review the diff and stage it. Text outside the generated blocks is kept. Measurements under `.archguard/` that git does not track (traces, coverage, …) are taken from the working tree, as `archguard doc` sees them.
+Every staged Markdown file with generated `svelo:arc42` blocks must still match the staged code: the hook runs `svelo doc --arc42 --check --out <file>` and names the outdated chapters. To fix, run `svelo doc --arc42 --out <file>`, review the diff and stage it. Text outside the generated blocks is kept. Measurements under `.svelo/` that git does not track (traces, coverage, …) are taken from the working tree, as `svelo doc` sees them.
 
 It then runs [`hooks/compact_metrics.py`](hooks/compact_metrics.py), which compares method and class metrics of `HEAD` and the staged tree: lines, cyclomatic and cognitive complexity, nesting, parameters and methods per class. New methods and classes must stay under the ceilings at the top of that script; existing outliers may stay or shrink, but not grow.
 
 ```sh
 git config core.hooksPath scripts/hooks
-python3 scripts/hooks/test_pre_commit.py target/debug/archguard
+python3 scripts/hooks/test_pre_commit.py target/debug/svelo
 ```
 
 `git commit --no-verify` skips the hook.

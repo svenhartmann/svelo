@@ -31,23 +31,23 @@ def fake_desktop(directory, corrupt=False, target=None):
     """Adds the target's desktop package and SHA256SUMS-desktop; returns the installed path."""
     target = target or host_target()
     if target.endswith('apple-darwin'):
-        package = directory / f'ArchGuard-{VERSION}-{target}.dmg'
+        package = directory / f'Svelo-{VERSION}-{target}.dmg'
         stage = directory / 'stage'
-        (stage / 'ArchGuard.app/Contents').mkdir(parents=True)
-        (stage / 'ArchGuard.app/Contents/marker').write_text(VERSION)
-        subprocess.run(['hdiutil', 'create', '-quiet', '-volname', 'ArchGuard', '-srcfolder', str(stage),
+        (stage / 'Svelo.app/Contents').mkdir(parents=True)
+        (stage / 'Svelo.app/Contents/marker').write_text(VERSION)
+        subprocess.run(['hdiutil', 'create', '-quiet', '-volname', 'Svelo', '-srcfolder', str(stage),
                         '-fs', 'HFS+', '-format', 'UDZO', '-ov', str(package)], check=True)
-        installed = 'apps/ArchGuard.app/Contents/marker'
+        installed = 'apps/Svelo.app/Contents/marker'
     elif target.endswith('-linux-musl'):
-        package = directory / f'ArchGuard-{VERSION}-{target.removesuffix("-musl")}-gnu.AppImage'
+        package = directory / f'Svelo-{VERSION}-{target.removesuffix("-musl")}-gnu.AppImage'
         package.write_text(VERSION)
-        installed = 'bin/archguard-desktop'
+        installed = 'bin/svelo-desktop'
     elif target.endswith('-windows-msvc'):
-        stem = f'ArchGuard-{VERSION}-{target}-portable'
+        stem = f'Svelo-{VERSION}-{target}-portable'
         package = directory / f'{stem}.zip'
         with zipfile.ZipFile(package, 'w') as bundle:
-            bundle.writestr(f'{stem}/archguard-desktop.exe', VERSION)
-        installed = 'bin/archguard-desktop.exe'
+            bundle.writestr(f'{stem}/svelo-desktop.exe', VERSION)
+        installed = 'bin/svelo-desktop.exe'
     digest = '0' * 64 if corrupt else hashlib.sha256(package.read_bytes()).hexdigest()
     (directory / 'SHA256SUMS-desktop').write_text(f'{digest}  {package.name}\n')
     return installed
@@ -55,16 +55,16 @@ def fake_desktop(directory, corrupt=False, target=None):
 
 def fake_release(directory, corrupt=False, target=None):
     target = target or host_target()
-    stem = f'archguard-{VERSION}-{target}'
-    binary = b'#!/bin/sh\necho "archguard ' + VERSION.encode() + b'"\n'
+    stem = f'svelo-{VERSION}-{target}'
+    binary = b'#!/bin/sh\necho "svelo ' + VERSION.encode() + b'"\n'
     if target.endswith('-windows-msvc'):
         archive = directory / f'{stem}.zip'
         with zipfile.ZipFile(archive, 'w') as bundle:
-            bundle.writestr(f'{stem}/archguard.exe', binary)
+            bundle.writestr(f'{stem}/svelo.exe', binary)
     else:
         archive = directory / f'{stem}.tar.gz'
         with tarfile.open(archive, 'w:gz') as bundle:
-            info = tarfile.TarInfo(f'{stem}/archguard')
+            info = tarfile.TarInfo(f'{stem}/svelo')
             info.size, info.mode = len(binary), 0o755
             bundle.addfile(info, io.BytesIO(binary))
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -80,12 +80,12 @@ class InstallScriptTest(unittest.TestCase):
         release.mkdir()
         fake_release(release, corrupt, target)
         self.desktop = root / fake_desktop(release, desktop == 'corrupt', target) if desktop else None
-        env = dict(os.environ, ARCHGUARD_VERSION=VERSION,
-                   ARCHGUARD_DOWNLOAD_URL=release.as_uri(),
-                   ARCHGUARD_INSTALL_DIR=str(bindir),
-                   ARCHGUARD_APP_DIR=str(root / 'apps'), **extra)
+        env = dict(os.environ, SVELO_VERSION=VERSION,
+                   SVELO_DOWNLOAD_URL=release.as_uri(),
+                   SVELO_INSTALL_DIR=str(bindir),
+                   SVELO_APP_DIR=str(root / 'apps'), **extra)
         result = subprocess.run(['sh', str(SCRIPT)], env=env, capture_output=True, text=True)
-        return result, bindir / 'archguard'
+        return result, bindir / 'svelo'
 
     def test_installs_verified_binary(self):
         result, binary = self.run_install()
@@ -141,13 +141,13 @@ class InstallScriptTest(unittest.TestCase):
         finally:
             sys.path.remove(str(RELEASE_SCRIPTS))
         win_zip_suffix = next(s for s in desktop.KINDS['x86_64-pc-windows-msvc'] if s.endswith('.zip'))
-        self.assertIn(f'"ArchGuard-$version-$target{win_zip_suffix}"', PS_SCRIPT.read_text())
-        self.assertIn(f'"ArchGuard-$version-$target{win_zip_suffix}"', SCRIPT.read_text())
+        self.assertIn(f'"Svelo-$version-$target{win_zip_suffix}"', PS_SCRIPT.read_text())
+        self.assertIn(f'"Svelo-$version-$target{win_zip_suffix}"', SCRIPT.read_text())
         self.assertIn(desktop.SUMS, PS_SCRIPT.read_text())
         self.assertIn(desktop.SUMS, SCRIPT.read_text())
 
     def test_desktop_opt_out(self):
-        result, binary = self.run_install(desktop='ok', ARCHGUARD_DESKTOP='0')
+        result, binary = self.run_install(desktop='ok', SVELO_DESKTOP='0')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(binary.exists())
         self.assertFalse(self.desktop.exists())

@@ -63,14 +63,14 @@ class PrePushTests(unittest.TestCase):
     def run_hook(self, lines, exit_code=0, skip=False):
         env = dict(
             os.environ,
-            ARCHGUARD_GATE_BIN=str(self.gate),
+            SVELO_GATE_BIN=str(self.gate),
             STUB_LOG=str(self.log),
             STUB_EXIT=str(exit_code),
         )
         if skip:
-            env["ARCHGUARD_SKIP_PRE_PUSH"] = "1"
+            env["SVELO_SKIP_PRE_PUSH"] = "1"
         else:
-            env.pop("ARCHGUARD_SKIP_PRE_PUSH", None)
+            env.pop("SVELO_SKIP_PRE_PUSH", None)
         return subprocess.run(
             [str(HOOK)],
             cwd=self.repo,
@@ -84,7 +84,7 @@ class PrePushTests(unittest.TestCase):
         return self.log.read_text().splitlines() if self.log.exists() else []
 
     def test_feature_branch_push_skips_gate(self):
-        head = self.commit_file("crates/archguard-core/src/lib.rs", "pub fn a() {}\n", "feat")
+        head = self.commit_file("crates/svelo-core/src/lib.rs", "pub fn a() {}\n", "feat")
         result = self.run_hook(f"refs/heads/feat/x {head} refs/heads/feat/x {self.base_sha}\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls(), [])
@@ -95,13 +95,13 @@ class PrePushTests(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_main_push_with_crate_change_runs_crate_gate(self):
-        head = self.commit_file("crates/archguard-core/src/lib.rs", "pub fn a() {}\n", "crate change")
+        head = self.commit_file("crates/svelo-core/src/lib.rs", "pub fn a() {}\n", "crate change")
         result = self.run_hook(f"refs/heads/main {head} refs/heads/main {self.base_sha}\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls(), [f"crate {self.base_sha}"])
 
     def test_main_push_blocked_when_gate_fails(self):
-        head = self.commit_file("crates/archguard-core/src/lib.rs", "pub fn a() {}\n", "crate change")
+        head = self.commit_file("crates/svelo-core/src/lib.rs", "pub fn a() {}\n", "crate change")
         result = self.run_hook(f"refs/heads/main {head} refs/heads/main {self.base_sha}\n", exit_code=1)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(self.calls(), [f"crate {self.base_sha}"])
@@ -118,11 +118,11 @@ class PrePushTests(unittest.TestCase):
                 self.assertEqual(self.calls(), ["full"])
 
     def test_skip_env_bypasses_gate(self):
-        head = self.commit_file("crates/archguard-core/src/lib.rs", "pub fn a() {}\n", "crate change")
+        head = self.commit_file("crates/svelo-core/src/lib.rs", "pub fn a() {}\n", "crate change")
         result = self.run_hook(f"refs/heads/main {head} refs/heads/main {self.base_sha}\n", skip=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls(), [])
-        self.assertIn("ARCHGUARD_SKIP_PRE_PUSH=1", result.stderr)
+        self.assertIn("SVELO_SKIP_PRE_PUSH=1", result.stderr)
 
 
 if __name__ == "__main__":

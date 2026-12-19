@@ -15,14 +15,14 @@ import tempfile
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=Path, nargs="?", default=Path("target/debug/archguard"))
+    parser.add_argument("binary", type=Path, nargs="?", default=Path("target/debug/svelo"))
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     binary = args.binary.resolve()
     environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     environment.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
 
-    with tempfile.TemporaryDirectory(prefix="archguard-synthetic-quality-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="svelo-synthetic-quality-") as temporary:
         root = Path(temporary)
         inputs = {}
 
@@ -40,10 +40,10 @@ def main():
             assert process.returncode == expected, (command, arguments, process.returncode, process.stderr, process.stdout[:1000])
             return json.loads(process.stdout)
 
-        write("archguard.toml", "derive_layers=false\n[project]\nsource_roots=['src']\nlanguages=['py']\nexclude=[]\n[modules]\ndepth=1\n[rules]\ndeny_cycles='off'\n")
-        with (root / "archguard.toml").open("a") as config:
+        write("svelo.toml", "derive_layers=false\n[project]\nsource_roots=['src']\nlanguages=['py']\nexclude=[]\n[modules]\ndepth=1\n[rules]\ndeny_cycles='off'\n")
+        with (root / "svelo.toml").open("a") as config:
             config.write("[architecture.model]\nname='Synthetic component contracts'\nseverity='error'\n[[architecture.model.components]]\nname='Application'\ninclude=['pkg/a.py','pkg/c.py']\n[[architecture.model.components]]\nname='Domain'\ninclude=['pkg/b.py','pkg/d.py']\npublic=['pkg/b.py']\nmax_incoming_components=0\n[[architecture.model.allowed_dependencies]]\nfrom='Application'\nto='Domain'\n")
-        inputs["archguard.toml"] = (root / "archguard.toml").read_text()
+        inputs["svelo.toml"] = (root / "svelo.toml").read_text()
         sources = {
             "src/pkg/a.py": "import pkg.b\nvalue_a = pkg.b.value_b\n",
             "src/pkg/b.py": "value_b = 1\n",
@@ -141,7 +141,7 @@ def main():
         assert len(run("duplicates")["groups"]) == 1
         model = run("architecture")
         assert model["violating_dependencies"] == 0 and model["violating_interfaces"] == 1 and model["coupling_violations"] == 1, model
-        assert (root / ".archguard/review.json").is_file(), "review --save records the review"
+        assert (root / ".svelo/review.json").is_file(), "review --save records the review"
         assert run("contracts")["contracts"][0]["changes"][0]["operation"] == "GET /items"
         measured = [method for method in run("calls").get("methods", []) if method.get("complexity")]
         assert all(method.get("end_line", 0) >= method["line"] for method in measured)

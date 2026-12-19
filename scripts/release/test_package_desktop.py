@@ -17,9 +17,9 @@ WIX = '{http://wixtoolset.org/schemas/v4/wxs}'
 class MetadataTests(unittest.TestCase):
     def test_info_plist_carries_workspace_version_and_bundle_id(self):
         info = plistlib.loads(desktop.info_plist(release.version()))
-        self.assertEqual(info['CFBundleIdentifier'], 'eu.svenhartmann.archguard')
-        self.assertEqual(info['CFBundleExecutable'], 'archguard-desktop')
-        self.assertEqual(info['CFBundleIconFile'], 'ArchGuard')
+        self.assertEqual(info['CFBundleIdentifier'], 'eu.svenhartmann.svelo')
+        self.assertEqual(info['CFBundleExecutable'], 'svelo-desktop')
+        self.assertEqual(info['CFBundleIconFile'], 'Svelo')
         self.assertEqual(info['CFBundleShortVersionString'], release.version())
         self.assertEqual(info['CFBundleVersion'], release.version())
         self.assertEqual(info['CFBundlePackageType'], 'APPL')
@@ -31,24 +31,24 @@ class MetadataTests(unittest.TestCase):
         entry.read_string(desktop.desktop_entry())
         section = entry['Desktop Entry']
         self.assertEqual(section['Type'], 'Application')
-        self.assertEqual(section['Exec'], 'archguard-desktop')
-        self.assertEqual(section['Icon'], 'archguard')
-        self.assertEqual(section['StartupWMClass'], 'eu.svenhartmann.archguard')
+        self.assertEqual(section['Exec'], 'svelo-desktop')
+        self.assertEqual(section['Icon'], 'svelo')
+        self.assertEqual(section['StartupWMClass'], 'eu.svenhartmann.svelo')
         self.assertEqual(section['Terminal'], 'false')
         self.assertTrue(section['Categories'].endswith(';'))
 
     def test_wxs_installs_the_exe_with_a_start_menu_shortcut(self):
-        root = ElementTree.fromstring(desktop.wxs('1.2.3', 'archguard-desktop.exe'))
+        root = ElementTree.fromstring(desktop.wxs('1.2.3', 'svelo-desktop.exe'))
         package = root.find(WIX + 'Package')
         self.assertEqual(package.get('Version'), '1.2.3')
         self.assertEqual(package.get('UpgradeCode'), desktop.UPGRADE_CODE)
         files = root.findall('.//' + WIX + 'File')
-        self.assertEqual([f.get('Source') for f in files], ['archguard-desktop.exe'])
+        self.assertEqual([f.get('Source') for f in files], ['svelo-desktop.exe'])
         shortcut = root.find('.//' + WIX + 'Shortcut')
-        self.assertEqual(shortcut.get('Target'), '[INSTALLFOLDER]archguard-desktop.exe')
+        self.assertEqual(shortcut.get('Target'), '[INSTALLFOLDER]svelo-desktop.exe')
         prop = shortcut.find(WIX + 'ShortcutProperty')
         self.assertEqual(prop.get('Key'), 'System.AppUserModel.ID')
-        self.assertEqual(prop.get('Value'), 'eu.svenhartmann.archguard')
+        self.assertEqual(prop.get('Value'), 'eu.svenhartmann.svelo')
         menus = [d for d in root.iter(WIX + 'StandardDirectory') if d.get('Id') == 'ProgramMenuFolder']
         self.assertEqual(len(menus), 1)
         refs = {ref.get('Id') for ref in root.iter(WIX + 'ComponentRef')}
@@ -56,8 +56,8 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(refs, components)
 
     def test_wxs_escapes_the_source_path(self):
-        root = ElementTree.fromstring(desktop.wxs('1.2.3', 'dir&<x>\\archguard-desktop.exe'))
-        self.assertEqual(root.find('.//' + WIX + 'File').get('Source'), 'dir&<x>\\archguard-desktop.exe')
+        root = ElementTree.fromstring(desktop.wxs('1.2.3', 'dir&<x>\\svelo-desktop.exe'))
+        self.assertEqual(root.find('.//' + WIX + 'File').get('Source'), 'dir&<x>\\svelo-desktop.exe')
 
     def test_msi_version_drops_prerelease_and_checks_ranges(self):
         self.assertEqual(desktop.msi_version('0.2.1'), '0.2.1')
@@ -70,12 +70,12 @@ class MetadataTests(unittest.TestCase):
 class NamingTests(unittest.TestCase):
     def test_package_names_per_target(self):
         v = release.version()
-        self.assertEqual(desktop.packages('aarch64-apple-darwin'), (f'ArchGuard-{v}-aarch64-apple-darwin.dmg',))
-        self.assertEqual(desktop.packages('x86_64-apple-darwin'), (f'ArchGuard-{v}-x86_64-apple-darwin.dmg',))
+        self.assertEqual(desktop.packages('aarch64-apple-darwin'), (f'Svelo-{v}-aarch64-apple-darwin.dmg',))
+        self.assertEqual(desktop.packages('x86_64-apple-darwin'), (f'Svelo-{v}-x86_64-apple-darwin.dmg',))
         self.assertEqual(desktop.packages('x86_64-pc-windows-msvc'),
-                         (f'ArchGuard-{v}-x86_64-pc-windows-msvc.msi', f'ArchGuard-{v}-x86_64-pc-windows-msvc-portable.zip'))
-        self.assertEqual(desktop.packages('x86_64-unknown-linux-gnu'), (f'ArchGuard-{v}-x86_64-unknown-linux-gnu.AppImage',))
-        self.assertEqual(desktop.packages('aarch64-unknown-linux-gnu'), (f'ArchGuard-{v}-aarch64-unknown-linux-gnu.AppImage',))
+                         (f'Svelo-{v}-x86_64-pc-windows-msvc.msi', f'Svelo-{v}-x86_64-pc-windows-msvc-portable.zip'))
+        self.assertEqual(desktop.packages('x86_64-unknown-linux-gnu'), (f'Svelo-{v}-x86_64-unknown-linux-gnu.AppImage',))
+        self.assertEqual(desktop.packages('aarch64-unknown-linux-gnu'), (f'Svelo-{v}-aarch64-unknown-linux-gnu.AppImage',))
 
     def test_unknown_or_musl_target_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -94,13 +94,13 @@ class LayoutTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.binary = self.root / 'archguard-desktop'
+        self.binary = self.root / 'svelo-desktop'
         self.binary.write_bytes(b'desktop binary fixture')
 
     def test_app_bundle_layout(self):
         app = desktop.app_layout(self.binary, self.root / 'stage')
-        self.assertEqual(app.name, 'ArchGuard.app')
-        executable = app / 'Contents/MacOS/archguard-desktop'
+        self.assertEqual(app.name, 'Svelo.app')
+        executable = app / 'Contents/MacOS/svelo-desktop'
         self.assertEqual(executable.read_bytes(), self.binary.read_bytes())
         self.assertTrue(os.access(executable, os.X_OK))
         info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
@@ -115,20 +115,20 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(len(sizes), 10)
 
     def test_appdir_layout(self):
-        appdir = desktop.appdir_layout(self.binary, self.root / 'ArchGuard.AppDir')
-        self.assertEqual((appdir / 'usr/bin/archguard-desktop').read_bytes(), self.binary.read_bytes())
-        self.assertTrue(os.access(appdir / 'usr/bin/archguard-desktop', os.X_OK))
-        self.assertEqual(os.readlink(appdir / 'AppRun'), 'usr/bin/archguard-desktop')
-        self.assertEqual((appdir / 'archguard.desktop').read_text(), desktop.desktop_entry())
-        self.assertEqual((appdir / 'archguard.png').read_bytes(), desktop.ICON_PNG.read_bytes())
+        appdir = desktop.appdir_layout(self.binary, self.root / 'Svelo.AppDir')
+        self.assertEqual((appdir / 'usr/bin/svelo-desktop').read_bytes(), self.binary.read_bytes())
+        self.assertTrue(os.access(appdir / 'usr/bin/svelo-desktop', os.X_OK))
+        self.assertEqual(os.readlink(appdir / 'AppRun'), 'usr/bin/svelo-desktop')
+        self.assertEqual((appdir / 'svelo.desktop').read_text(), desktop.desktop_entry())
+        self.assertEqual((appdir / 'svelo.png').read_bytes(), desktop.ICON_PNG.read_bytes())
 
     def test_windows_zip_contains_exe_and_licenses(self):
         archive = desktop.windows_zip(self.binary, self.root / 'dist')
         prefix = archive.name.removesuffix('.zip') + '/'
         with zipfile.ZipFile(archive) as bundle:
             self.assertEqual(set(bundle.namelist()),
-                             {prefix + n for n in ('archguard-desktop.exe', 'README.md', 'LICENSE-MIT', 'LICENSE-APACHE')})
-            self.assertEqual(bundle.read(prefix + 'archguard-desktop.exe'), self.binary.read_bytes())
+                             {prefix + n for n in ('svelo-desktop.exe', 'README.md', 'LICENSE-MIT', 'LICENSE-APACHE')})
+            self.assertEqual(bundle.read(prefix + 'svelo-desktop.exe'), self.binary.read_bytes())
 
     def test_windows_keeps_wix_side_files_out_of_the_package_directory(self):
         def fake_wix(*command, env=None):
@@ -252,7 +252,7 @@ class VerifyTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.dist = self.root / 'dist'
         self.dist.mkdir()
-        binary = self.root / 'archguard-desktop.exe'
+        binary = self.root / 'svelo-desktop.exe'
         binary.write_bytes(b'exe fixture')
         for target in desktop.TARGETS:
             for name in desktop.packages(target):
@@ -267,7 +267,7 @@ class VerifyTests(unittest.TestCase):
         packages = desktop.verify(self.dist, self.root / 'scan')
         self.assertEqual(len(packages), 6)
         self.assertEqual(len((self.dist / desktop.SUMS).read_text().splitlines()), 6)
-        self.assertEqual(len(list((self.root / 'scan').rglob('archguard-desktop.exe'))), 1)
+        self.assertEqual(len(list((self.root / 'scan').rglob('svelo-desktop.exe'))), 1)
 
     def test_missing_package_blocks_release(self):
         next(self.dist.glob('*.AppImage')).unlink()

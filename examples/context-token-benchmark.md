@@ -79,9 +79,9 @@ agent. Sources, compiler state and configuration affect results.
 ```sh
 python3 scripts/benchmarks/capture_context_baseline.py
 python3 scripts/benchmarks/capture_context_benchmark.py
-python3 -m venv /tmp/archguard-token-benchmark-venv
-/tmp/archguard-token-benchmark-venv/bin/python -m pip install tiktoken==0.14.0
-TIKTOKEN_CACHE_DIR=/tmp/archguard-token-benchmark-cache /tmp/archguard-token-benchmark-venv/bin/python scripts/benchmarks/benchmark_context_tokens.py
+python3 -m venv /tmp/svelo-token-benchmark-venv
+/tmp/svelo-token-benchmark-venv/bin/python -m pip install tiktoken==0.14.0
+TIKTOKEN_CACHE_DIR=/tmp/svelo-token-benchmark-cache /tmp/svelo-token-benchmark-venv/bin/python scripts/benchmarks/benchmark_context_tokens.py
 python3 -m unittest discover -s scripts -p 'test_*context*.py'
 ```
 
@@ -90,7 +90,7 @@ API. MCP may update its normal local caches. The 13 regression tests require
 neither network access nor a tokenizer.
 
 Local measurement artifacts live under
-`.archguard/reports/context-token-benchmark/`: `tokens.json` with both encodings,
+`.svelo/reports/context-token-benchmark/`: `tokens.json` with both encodings,
 original baseline/MCP transcripts, source/artifact hashes and `provenance.json`
 with binary hash and Git revisions. These generated files are ignored by Git.
 The separate Jellyfin follow-up is saved as `baseline/jellyfin-mcp-followup.json`
@@ -144,6 +144,6 @@ Token reductions come from selection and response projection; the same mechanism
 is possible on the in-memory graph.
 
 The original query, response, counter and DB hash are saved locally at
-`.archguard/reports/context-token-benchmark/graph-db/commons-neighbors.json`;
+`.svelo/reports/context-token-benchmark/graph-db/commons-neighbors.json`;
 the sync run is in `commons-sync.json`. The isolated database lives in the Commons
-checkout at `.archguard/reports/context-token-benchmark/graph.db`.
+checkout at `.svelo/reports/context-token-benchmark/graph.db`.

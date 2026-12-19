@@ -1,20 +1,20 @@
 #!/bin/sh
-# Installs the latest published ArchGuard release on macOS, Linux or Git Bash (Windows).
+# Installs the latest published Svelo release on macOS, Linux or Git Bash (Windows).
 #
-#   curl -fsSL https://raw.githubusercontent.com/svenhartmann/ArchGuard/main/scripts/install/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/svenhartmann/svelo/main/scripts/install/install.sh | sh
 #
 # Environment:
-#   ARCHGUARD_VERSION       version to install, e.g. 0.1.3 (default: latest release)
-#   ARCHGUARD_INSTALL_DIR   target directory (default: $HOME/.local/bin)
-#   ARCHGUARD_DOWNLOAD_URL  base URL with the release assets (default: GitHub release of that version)
-#   ARCHGUARD_DESKTOP       0 skips the desktop app (default: install it where a package exists)
-#   ARCHGUARD_APP_DIR       macOS only: where ArchGuard.app goes (default: $HOME/Applications)
+#   SVELO_VERSION       version to install, e.g. 0.1.3 (default: latest release)
+#   SVELO_INSTALL_DIR   target directory (default: $HOME/.local/bin)
+#   SVELO_DOWNLOAD_URL  base URL with the release assets (default: GitHub release of that version)
+#   SVELO_DESKTOP       0 skips the desktop app (default: install it where a package exists)
+#   SVELO_APP_DIR       macOS only: where Svelo.app goes (default: $HOME/Applications)
 set -eu
 
-REPO="svenhartmann/ArchGuard"
-INSTALL_DIR="${ARCHGUARD_INSTALL_DIR:-$HOME/.local/bin}"
+REPO="svenhartmann/svelo"
+INSTALL_DIR="${SVELO_INSTALL_DIR:-${ARCHGUARD_INSTALL_DIR:-$HOME/.local/bin}}"
 
-fail() { echo "archguard install: $*" >&2; exit 1; }
+fail() { echo "svelo install: $*" >&2; exit 1; }
 
 if command -v curl >/dev/null 2>&1; then
     fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
@@ -62,22 +62,22 @@ sha256() {
 }
 
 target="$(detect_target)"
-version="${ARCHGUARD_VERSION:-$(latest_version)}"
+version="${SVELO_VERSION:-${ARCHGUARD_VERSION:-$(latest_version)}}"
 version="${version#v}"
 [ -n "$version" ] || fail "could not determine the latest release"
-base="${ARCHGUARD_DOWNLOAD_URL:-https://github.com/$REPO/releases/download/v$version}"
+base="${SVELO_DOWNLOAD_URL:-${ARCHGUARD_DOWNLOAD_URL:-https://github.com/$REPO/releases/download/v$version}}"
 
 case "$target" in
-    *windows*) ext=zip; binary=archguard.exe ;;
-    *) ext=tar.gz; binary=archguard ;;
+    *windows*) ext=zip; binary=svelo.exe ;;
+    *) ext=tar.gz; binary=svelo ;;
 esac
-stem="archguard-$version-$target"
+stem="svelo-$version-$target"
 archive="$stem.$ext"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-echo "Downloading ArchGuard $version for $target ..."
+echo "Downloading Svelo $version for $target ..."
 fetch "$base/$archive" "$tmp/$archive" || fail "download failed: $base/$archive"
 fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || fail "download failed: $base/SHA256SUMS"
 
@@ -103,10 +103,10 @@ echo "Installed $INSTALL_DIR/$binary"
 # Desktop app: packages from the same release, checked against SHA256SUMS-desktop.
 install_desktop() {
     case "$target" in
-        *apple-darwin) package="ArchGuard-$version-$target.dmg" ;;
+        *apple-darwin) package="Svelo-$version-$target.dmg" ;;
         # The CLI is musl, the desktop AppImage is glibc-based.
-        *-unknown-linux-musl) package="ArchGuard-$version-${target%-musl}-gnu.AppImage" ;;
-        *windows*) package="ArchGuard-$version-$target-portable.zip" ;;
+        *-unknown-linux-musl) package="Svelo-$version-${target%-musl}-gnu.AppImage" ;;
+        *windows*) package="Svelo-$version-$target-portable.zip" ;;
         *) echo "No desktop app for $target; skipped."; return 0 ;;
     esac
     if ! fetch "$base/$package" "$tmp/$package" 2>/dev/null || ! fetch "$base/SHA256SUMS-desktop" "$tmp/SHA256SUMS-desktop" 2>/dev/null; then
@@ -116,39 +116,42 @@ install_desktop() {
     verify "$tmp/$package" "$tmp/SHA256SUMS-desktop"
     case "$package" in
         *.dmg)
-            app_dir="${ARCHGUARD_APP_DIR:-$HOME/Applications}"
+            app_dir="${SVELO_APP_DIR:-${ARCHGUARD_APP_DIR:-$HOME/Applications}}"
             mnt="$tmp/mnt"
             mkdir "$mnt"
             hdiutil attach -nobrowse -readonly -quiet -mountpoint "$mnt" "$tmp/$package" || fail "could not mount $package"
-            [ -d "$mnt/ArchGuard.app" ] || { hdiutil detach -quiet "$mnt"; fail "$package does not contain ArchGuard.app"; }
+            [ -d "$mnt/Svelo.app" ] || { hdiutil detach -quiet "$mnt"; fail "$package does not contain Svelo.app"; }
             mkdir -p "$app_dir"
-            rm -rf "$app_dir/.ArchGuard.app.new"
-            ditto "$mnt/ArchGuard.app" "$app_dir/.ArchGuard.app.new"
+            rm -rf "$app_dir/.Svelo.app.new"
+            ditto "$mnt/Svelo.app" "$app_dir/.Svelo.app.new"
             hdiutil detach -quiet "$mnt"
-            rm -rf "$app_dir/ArchGuard.app"
-            mv "$app_dir/.ArchGuard.app.new" "$app_dir/ArchGuard.app"
-            echo "Installed $app_dir/ArchGuard.app"
+            rm -rf "$app_dir/Svelo.app"
+            mv "$app_dir/.Svelo.app.new" "$app_dir/Svelo.app"
+            echo "Installed $app_dir/Svelo.app"
             ;;
         *.AppImage)
-            cp "$tmp/$package" "$INSTALL_DIR/.archguard-desktop.new"
-            chmod 755 "$INSTALL_DIR/.archguard-desktop.new"
-            mv -f "$INSTALL_DIR/.archguard-desktop.new" "$INSTALL_DIR/archguard-desktop"
-            echo "Installed $INSTALL_DIR/archguard-desktop (AppImage, needs glibc and FUSE)"
+            cp "$tmp/$package" "$INSTALL_DIR/.svelo-desktop.new"
+            chmod 755 "$INSTALL_DIR/.svelo-desktop.new"
+            mv -f "$INSTALL_DIR/.svelo-desktop.new" "$INSTALL_DIR/svelo-desktop"
+            echo "Installed $INSTALL_DIR/svelo-desktop (AppImage, needs glibc and FUSE)"
             ;;
         *.zip)
             mkdir "$tmp/d"
             unzip -q "$tmp/$package" -d "$tmp/d"
-            exe="$tmp/d/${package%.zip}/archguard-desktop.exe"
-            [ -f "$exe" ] || fail "$package does not contain archguard-desktop.exe"
-            cp "$exe" "$INSTALL_DIR/archguard-desktop.exe"
-            echo "Installed $INSTALL_DIR/archguard-desktop.exe"
+            exe="$tmp/d/${package%.zip}/svelo-desktop.exe"
+            [ -f "$exe" ] || fail "$package does not contain svelo-desktop.exe"
+            cp "$exe" "$INSTALL_DIR/svelo-desktop.exe"
+            echo "Installed $INSTALL_DIR/svelo-desktop.exe"
             ;;
     esac
 }
-[ "${ARCHGUARD_DESKTOP:-1}" = 0 ] || install_desktop
+[ "${SVELO_DESKTOP:-${ARCHGUARD_DESKTOP:-1}}" = 0 ] || install_desktop
+if [ -x "$INSTALL_DIR/archguard" ] || [ -d "${SVELO_APP_DIR:-${ARCHGUARD_APP_DIR:-$HOME/Applications}}/ArchGuard.app" ]; then
+    echo "Note: ArchGuard was renamed to Svelo. You can remove the old archguard binary/ArchGuard.app once migrated."
+fi
 case ":$PATH:" in
     *":$INSTALL_DIR:"*) ;;
     *) echo "Note: $INSTALL_DIR is not on your PATH. Add it, e.g.:"
        echo "  export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
 esac
-echo "Update later with: archguard update"
+echo "Update later with: svelo update"

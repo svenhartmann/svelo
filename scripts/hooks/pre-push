@@ -3,12 +3,12 @@
 # Feature branches and branch deletions skip the gate.
 #
 # Install:  git config core.hooksPath scripts/hooks
-# Override: $ARCHGUARD_GATE_BIN (defaults to <repo-root>/scripts/checks/gate.sh)
-# Bypass:   ARCHGUARD_SKIP_PRE_PUSH=1 or git push --no-verify
+# Override: $SVELO_GATE_BIN (defaults to <repo-root>/scripts/checks/gate.sh)
+# Bypass:   SVELO_SKIP_PRE_PUSH=1 or git push --no-verify
 set -eu
 
-if [ "${ARCHGUARD_SKIP_PRE_PUSH:-0}" = "1" ]; then
-    echo "pre-push: skipped via ARCHGUARD_SKIP_PRE_PUSH=1" >&2
+if [ "${SVELO_SKIP_PRE_PUSH:-0}" = "1" ]; then
+    echo "pre-push: skipped via SVELO_SKIP_PRE_PUSH=1" >&2
     exit 0
 fi
 
@@ -20,7 +20,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     fi
 
     top=$(git rev-parse --show-toplevel)
-    gate=${ARCHGUARD_GATE_BIN:-$top/scripts/checks/gate.sh}
+    gate=${SVELO_GATE_BIN:-$top/scripts/checks/gate.sh}
 
     if [ "$remote_sha" = "$zero" ]; then
         if git rev-parse --verify -q origin/main >/dev/null; then
@@ -43,7 +43,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         continue
     fi
 
-    if printf '%s\n' "$files" | grep -qvE '^(crates/|docs/|scripts/|\.github/|\.archguard/archguard\.toml$|[^/]*\.md$)'; then
+    if printf '%s\n' "$files" | grep -qvE '^(crates/|docs/|scripts/|\.github/|\.svelo/svelo\.toml$|[^/]*\.md$)'; then
         echo "pre-push: running $gate full" >&2
         rc=0
         "$gate" full </dev/null || rc=$?

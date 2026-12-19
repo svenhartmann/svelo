@@ -45,7 +45,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          scan_root="$(mktemp -d "$RUNNER_TEMP/archguard-source.XXXXXX")"
+          scan_root="$(mktemp -d "$RUNNER_TEMP/svelo-source.XXXXXX")"
           # Export the exact revision: no .git objects, local caches or build trees.
           git archive --format=tar HEAD | tar -xf - -C "$scan_root"
           bash scripts/release/scan_malware.sh "$scan_root"
@@ -60,10 +60,10 @@ jobs:
           cache-on-failure: true
 
       - name: Build the default CLI artifact
-        run: cargo build -p archguard-cli --release --locked
+        run: cargo build -p svelo-cli --release --locked
 
       - name: Scan the built CLI
-        run: bash scripts/release/scan_malware.sh target/release/archguard
+        run: bash scripts/release/scan_malware.sh target/release/svelo
 
   secrets:
     name: Secrets / Gitleaks

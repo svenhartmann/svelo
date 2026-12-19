@@ -1,8 +1,8 @@
 """Compactness ratchet for methods and classes, called by the pre-commit hook.
 
-Usage: python3 compact_metrics.py <archguard> <head-tree|-> <staged-tree>
+Usage: python3 compact_metrics.py <svelo> <head-tree|-> <staged-tree>
 
-Reads `archguard calls --format json` for HEAD and for the staged tree. A
+Reads `svelo calls --format json` for HEAD and for the staged tree. A
 method or class fails when it exceeds a ceiling below and is new or got worse
 than in HEAD. Existing outliers may stay as they are or shrink, so the gate
 can run on today's tree; every touched outlier has to move toward the ceiling.
@@ -34,7 +34,7 @@ def calls(binary, tree):
     env = {k: v for k, v in os.environ.items() if k not in GIT_ENV}
     result = subprocess.run([binary, "calls", tree, "--format", "json"], env=env, capture_output=True, text=True)
     if result.returncode != 0:
-        sys.exit(f"pre-commit: archguard calls failed for {tree}:\n{result.stderr}")
+        sys.exit(f"pre-commit: svelo calls failed for {tree}:\n{result.stderr}")
     return json.loads(result.stdout)
 
 

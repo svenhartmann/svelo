@@ -39,7 +39,7 @@ def main():
 
     try:
         rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
-                           "clientInfo": {"name": "archguard-marketing-reproduction", "version": "1"}})
+                           "clientInfo": {"name": "svelo-marketing-reproduction", "version": "1"}})
         process.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
         process.stdin.flush()
         rpc("tools/call", {"name": "edge_evidence", "arguments": {

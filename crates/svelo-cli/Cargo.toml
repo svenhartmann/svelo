@@ -1,0 +1,33 @@
+[package]
+name = "svelo-cli"
+description = "L3: the `svelo` command-line interface."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[[bin]]
+name = "svelo"
+path = "src/main.rs"
+
+[dependencies]
+svelo-engine = { path = "../svelo-engine" }
+svelo-mcp = { path = "../svelo-mcp" }
+svelo-update = { path = "../svelo-update" }
+clap = { version = "4", features = ["derive"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+assert_cmd = "2"
+# The update tests build release archives and checksums like the release scripts.
+flate2.workspace = true
+sha2.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+
+[features]
+db = ["svelo-engine/db", "svelo-mcp/db"]
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

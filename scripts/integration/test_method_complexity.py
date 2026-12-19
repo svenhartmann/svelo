@@ -57,7 +57,7 @@ abstract class Metrics {
 
 
 def csharp():
-    with tempfile.TemporaryDirectory(prefix="archguard-complexity-cs-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="svelo-complexity-cs-") as tmp:
         directory = Path(tmp)
         binary, home = compile_helper(directory)
         root = directory / "project"
@@ -111,7 +111,7 @@ abstract class Metrics {
 
 def java21():
     """Explicit JDK21+ lane; fails on unsupported JDKs rather than skipping."""
-    with tempfile.TemporaryDirectory(prefix="archguard-complexity-java21-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="svelo-complexity-java21-") as tmp:
         root = Path(tmp)
         empty = root / "empty"
         empty.mkdir()

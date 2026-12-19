@@ -50,6 +50,6 @@ services:
     networks: [data]
 networks:
   shop:
-    name: archguard-service-shop-demo
+    name: svelo-service-shop-demo
     external: true
   data: {}

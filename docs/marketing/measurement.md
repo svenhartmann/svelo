@@ -26,11 +26,11 @@ Manuell mit einem angemeldeten GitHub-CLI-Konto ausführen, das Repository-Traff
 ```sh
 mkdir marketing-snapshot-YYYY-MM-DD
 cd marketing-snapshot-YYYY-MM-DD
-gh api repos/svenhartmann/ArchGuard > repository.json
-gh api --paginate --slurp repos/svenhartmann/ArchGuard/releases > releases-pages.json
-gh api repos/svenhartmann/ArchGuard/traffic/views > views.json
-gh api repos/svenhartmann/ArchGuard/traffic/clones > clones.json
-gh api repos/svenhartmann/ArchGuard/traffic/popular/referrers > referrers.json
+gh api repos/svenhartmann/svelo > repository.json
+gh api --paginate --slurp repos/svenhartmann/svelo/releases > releases-pages.json
+gh api repos/svenhartmann/svelo/traffic/views > views.json
+gh api repos/svenhartmann/svelo/traffic/clones > clones.json
+gh api repos/svenhartmann/svelo/traffic/popular/referrers > referrers.json
 ```
 
 Replace `YYYY-MM-DD` with the actual date. Record capture timestamp, command failures and the published content URLs in a neighbouring note. A denied or unavailable response is missing data, never a zero. GitHub's releases API exposes asset `download_count`; report it per asset rather than summing binary archives, checksums and desktop packages as if they were people. [GitHub release API](https://docs.github.com/en/rest/releases/releases).
@@ -43,9 +43,9 @@ Traffic umfasst ein rollierendes 14-Tage-Fenster. Wöchentlich sichern und Tages
 
 ## Manual adoption log / Manuelles Nutzungsprotokoll
 
-Search GitHub code for `"svenhartmann/ArchGuard" path:.github/workflows`, then inspect each result. Record repository, workflow path, pinned action ref, observation date and whether the configuration actually invokes ArchGuard. Deduplicate repositories; separate this project's tests and forks. Search visibility and indexing limit coverage.
+Search GitHub code for `"svenhartmann/svelo" path:.github/workflows`, then inspect each result. Record repository, workflow path, pinned action ref, observation date and whether the configuration actually invokes Svelo. Deduplicate repositories; separate this project's tests and forks. Search visibility and indexing limit coverage.
 
-In GitHub Code Search nach `"svenhartmann/ArchGuard" path:.github/workflows` suchen und Treffer einzeln prüfen. Repository, Workflow-Pfad, Action-Ref und Datum notieren. Repositories deduplizieren; eigene Tests und Forks getrennt halten. Sichtbarkeit und Indexierung begrenzen die Aussage.
+In GitHub Code Search nach `"svenhartmann/svelo" path:.github/workflows` suchen und Treffer einzeln prüfen. Repository, Workflow-Pfad, Action-Ref und Datum notieren. Repositories deduplizieren; eigene Tests und Forks getrennt halten. Sichtbarkeit und Indexierung begrenzen die Aussage.
 
 For MCP, log the exact listing or mention URL, discovery date and relevance. Do not collect user-level telemetry. For issues/discussions, record themes such as installation friction, missing language evidence or useful workflows; avoid labelling criticism as a negative user.
 

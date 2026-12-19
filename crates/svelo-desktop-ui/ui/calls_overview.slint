@@ -1,0 +1,352 @@
+// The call overview column: connections, "Most calls" and cycles
+// (renderCalls, renderCallRankings, renderCallCycles in the web viewer).
+import { ScrollView } from "std-widgets.slint";
+import { ComboBox } from "combo.slint";
+import { Theme } from "theme.slint";
+import { Fmt } from "format.slint";
+import { Button, SectionHeading, Badge, Disclosure, HelpTip } from "widgets.slint";
+import { CallsData, CallsModel, CallsStep } from "calls_data.slint";
+import { CallsColumn, Muted, Card, LineButton } from "calls_parts.slint";
+
+component Connections inherits VerticalLayout {
+    property <CallsModel> m: CallsData.model;
+    spacing: 8px;
+    for r[i] in m.relations: Card {
+        selected: r.selected;
+        tip: r.tip;
+        clicked => { CallsData.select-relation(i); }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Text {
+                text: r.title;
+                color: r.selected ? Theme.accent : Theme.text;
+                font-size: Theme.font-body;
+                font-weight: Theme.weight-medium;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if r.language != "": Badge { text: r.language; y: (parent.height - self.height) / 2; }
+        }
+        Muted {
+            text: @tr("{} call sites · {} target methods · {}", Fmt.int(r.sites), Fmt.int(r.methods), CallsData.resolution-label(r.resolution));
+        }
+        // Ends outside the selected package; the tooltip has full names.
+        if r.full != r.title: Muted { text: r.full; }
+    }
+    // No call site at all: say why and what to install or run.
+    if m.no-calls: VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: @tr("This project has no recorded call sites.");
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: Theme.weight-strong;
+            wrap: word-wrap;
+        }
+        for a in m.analyzers: Text {
+            visible: a.note != 0;
+            max-height: a.note != 0 ? 100000px : 0px;
+            text: CallsData.note-text(a.note, a.language);
+            color: Theme.text;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+        Muted {
+            font-size: Theme.font-small;
+            text: @tr("Run svelo doctor in a terminal to see which analyzers this machine has. Import connections are analyzed without them.");
+        }
+    }
+    if m.relations.length == 0 && !m.no-calls: Text {
+        text: m.status == "unavailable" || m.status == "not_applicable"
+            ? @tr("No call relations available.")
+            : @tr("No matching call relations. Change the package, search, target filter or internal-call setting.");
+        color: Theme.text;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+    }
+    if m.relations-more: HorizontalLayout {
+        alignment: start;
+        Button {
+            compact: true;
+            text: @tr("Show next 100 type/module connections");
+            clicked => { CallsData.relations-more(); }
+        }
+    }
+}
+
+component Labeled inherits VerticalLayout {
+    in property <string> label;
+    spacing: 4px;
+    Text { text: root.label; color: Theme.muted; font-size: Theme.font-caption; }
+    @children
+}
+
+component Rankings inherits VerticalLayout {
+    property <CallsModel> m: CallsData.model;
+    property <bool> measured: m.rank-sort >= 3;
+    // ComboBox keeps its own index once used; follow the model's.
+    property <int> kind-index: m.rank-method ? 1 : 0;
+    property <int> sort-index: m.rank-sort;
+    changed kind-index => { kind.current-index = self.kind-index; }
+    changed sort-index => { sort.current-index = self.sort-index; }
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        Labeled {
+            label: @tr("Elements");
+            horizontal-stretch: 1;
+            kind := ComboBox {
+                model: [@tr("Types / modules"), @tr("Methods")];
+                current-index: root.kind-index;
+                selected => { CallsData.set-rank-method(self.current-index == 1); }
+            }
+        }
+        Labeled {
+            label: @tr("Sort by");
+            horizontal-stretch: 1;
+            sort := ComboBox {
+                model: m.rank-method
+                    ? [@tr("Incoming"), @tr("Outgoing"), @tr("Involved call sites"), @tr("AST complexity"), @tr("Max. nesting")]
+                    : [@tr("Incoming"), @tr("Outgoing"), @tr("Involved call sites")];
+                current-index: root.sort-index;
+                selected => { CallsData.set-rank-sort(self.current-index); }
+            }
+        }
+    }
+    Muted {
+        text: @tr("{} / {} · ", Fmt.int(m.ranks.length), Fmt.int(m.rank-total))
+            + (root.measured
+                ? @tr("AST complexity and nesting of declared methods, including methods without recorded calls.")
+                : @tr("Static call sites, not runtime frequency."))
+            + " " + @tr("Coverage: {}.", CallsData.coverage(m.status));
+    }
+    HorizontalLayout {
+        alignment: start;
+        HelpTip {
+            tip: @tr("Uses the filters above, including related callers and targets. Selecting an element keeps this ranking unchanged. Each involved site counts once, even for a self-call.")
+                + "\n\n" + @tr("Coverage: {}.", CallsData.coverage(m.status))
+                + (m.status == "partial" ? " " + @tr("Counts are incomplete and may change when missing dependencies are resolved.") : "")
+                + (m.rank-unresolved > 0 ? " " + @tr("{} unresolved target sites in this scope.", Fmt.int(m.rank-unresolved)) : "")
+                + (m.rank-missing-callers > 0 ? " " + @tr("{} sites without a declared caller method (including initializers).", Fmt.int(m.rank-missing-callers)) : "")
+                + (m.rank-missing-targets > 0 ? " " + @tr("{} project target sites without a declared method.", Fmt.int(m.rank-missing-targets)) : "")
+                + " " + @tr("Project types, module owners and declared functions/methods are ranked. Module owners group top-level functions and initializers; they are not declared classes. Calls to external or unknown targets can count as outgoing; no target is invented.")
+                + (root.measured ? " " + @tr("Language, package and search select declarations. Target and internal-call filters only affect the accompanying In/Out counts. {} declarations in scope have no measurement.", Fmt.int(m.rank-unmeasured)) : "");
+        }
+    }
+    for r[i] in m.ranks: Card {
+        selected: r.pressed;
+        tip: r.tip;
+        clicked => { CallsData.rank-select(i); }
+        Text {
+            text: (i + 1) + ". " + r.label;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            font-weight: Theme.weight-strong;
+            wrap: word-wrap;
+        }
+        Muted { text: @tr("Incoming {} · Outgoing {} · Involved sites {}", Fmt.int(r.incoming), Fmt.int(r.outgoing), Fmt.int(r.total)); }
+        if r.method: Muted {
+            text: r.measured
+                ? @tr("AST complexity {} · max. nesting {}", Fmt.int(r.cyclomatic), Fmt.int(r.nesting))
+                : @tr("AST complexity {} · max. nesting {}", "—", "—");
+        }
+        if r.language != "": Muted { text: r.language; }
+        if r.module: Muted { text: @tr("Module · top-level functions"); }
+    }
+    if m.ranks.length == 0: Text {
+        text: root.measured
+            ? @tr("No measured method bodies in this declaration scope. Missing metrics are unknown, not zero.")
+            : @tr("No recorded call sites for this direction and these filters.");
+        color: Theme.text;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+    }
+    if m.rank-more: HorizontalLayout {
+        alignment: start;
+        Button {
+            compact: true;
+            text: @tr("Show next 20");
+            clicked => { CallsData.rank-more(); }
+        }
+    }
+}
+
+component Steps inherits VerticalLayout {
+    in property <[CallsStep]> steps;
+    in property <bool> more;
+    in property <string> more-text;
+    callback select(int);
+    callback load-more();
+    spacing: 5px;
+    for s[i] in root.steps: LineButton {
+        text: s.label + (s.sites >= 0 ? @tr(" · {} call sites", Fmt.int(s.sites)) : "");
+        pressed-state: s.pressed;
+        clicked => { root.select(i); }
+    }
+    if root.more: HorizontalLayout {
+        alignment: start;
+        Button {
+            compact: true;
+            text: root.more-text;
+            clicked => { root.load-more(); }
+        }
+    }
+}
+
+component Cycles inherits VerticalLayout {
+    property <CallsModel> m: CallsData.model;
+    property <int> kind-index: m.cycle-method ? 1 : 0;
+    changed kind-index => { kind.current-index = self.kind-index; }
+    property <bool> members-open;
+    property <bool> edges-open: true;
+    spacing: 8px;
+    Labeled {
+        label: @tr("Cycle level");
+        kind := ComboBox {
+            model: [@tr("Types / modules"), @tr("Methods / recursion")];
+            current-index: root.kind-index;
+            selected => { CallsData.set-cycle-method(self.current-index == 1); }
+        }
+    }
+    Muted {
+        text: @tr("{} / {} recorded cyclic groups", Fmt.int(m.cycle-count), Fmt.int(m.cycle-total)) + " · "
+            + (m.cycle-method ? @tr("functions / methods / recursion") : @tr("types / modules")) + " · "
+            + @tr("Coverage: {}.", CallsData.coverage(m.status))
+            + (m.cycle-count == 0 ? " " + @tr("No recorded cyclic group matches this scope.") : "")
+            + (m.status != "ready" ? " " + @tr("Incomplete analysis cannot rule out further cycles.") : "");
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 6px;
+        Button {
+            compact: true;
+            text: @tr("All cycle groups");
+            clicked => { CallsData.cycles-show-all(); }
+        }
+        HelpTip {
+            y: (parent.height - self.height) / 2;
+            tip: @tr("Each group is a strongly connected component (SCC), shown with all its internal connections and one closed example path. This does not enumerate every possible elementary cycle. Type/module cycles aggregate calls; they do not necessarily form a function/method cycle. Module owners group top-level functions, not declared classes. Function/method cycles include direct and mutual recursion within one owner. ")
+            + @tr("Language, package and search select complete groups when a member matches. Target and internal-call controls are paused here to preserve return paths. Static compiler targets do not prove that a loop occurs at runtime. ")
+            + @tr("{} unresolved target sites; {} project sites without complete method identities in the source snapshot.", Fmt.int(m.cycle-unresolved), Fmt.int(m.cycle-missing));
+        }
+    }
+    for g in m.cycle-rows: Card {
+        selected: g.selected;
+        tip: g.tip;
+        clicked => { CallsData.cycle-select(g.number - 1); }
+        Text {
+            text: g.number + ". ↻ " + g.preview;
+            color: g.selected ? Theme.accent : Theme.text;
+            font-size: Theme.font-small;
+            font-weight: Theme.weight-strong;
+            wrap: word-wrap;
+        }
+        Muted { text: @tr("{} elements · {} connections · {} call sites", Fmt.int(g.members), Fmt.int(g.edges), Fmt.int(g.sites)); }
+    }
+    if m.cycles-more: HorizontalLayout {
+        alignment: start;
+        Button {
+            compact: true;
+            text: @tr("Next 20 groups");
+            clicked => { CallsData.cycles-more(); }
+        }
+    }
+    if m.has-group: VerticalLayout {
+        spacing: 8px;
+        padding-top: 10px;
+        Rectangle { height: 1px; background: Theme.border; }
+        Text {
+            text: @tr("Selected group · {} elements · {} connections", Fmt.int(m.group-members), Fmt.int(m.group-edges));
+            color: Theme.cycle;
+            font-size: Theme.font-small;
+            font-weight: Theme.weight-strong;
+            wrap: word-wrap;
+        }
+        Text {
+            text: @tr("Closed example path: ") + (m.witness != "" ? m.witness
+                : @tr("{} directed steps. Follow the numbered connections below; the full closed path is included in the export.", Fmt.int(m.witness-steps)));
+            color: Theme.text;
+            font-size: Theme.font-caption;
+            font-family: Theme.mono-family;
+            wrap: word-wrap;
+        }
+        Steps {
+            steps: m.path;
+            more: m.path-more;
+            more-text: @tr("Next 20 path steps");
+            select(i) => { CallsData.path-select(i); }
+            load-more => { CallsData.path-more(); }
+        }
+        Disclosure {
+            text: @tr("All {} members", Fmt.int(m.group-members));
+            open: root.members-open;
+            tint: Theme.text;
+            clicked => { root.members-open = !root.members-open; }
+        }
+        if root.members-open: Steps {
+            steps: m.members;
+            more: m.members-more;
+            more-text: @tr("Next 50 members");
+            select(i) => { CallsData.member-select(i); }
+            load-more => { CallsData.members-more(); }
+        }
+        Disclosure {
+            text: @tr("All {} internal connections", Fmt.int(m.group-edges));
+            open: root.edges-open;
+            tint: Theme.text;
+            clicked => { root.edges-open = !root.edges-open; }
+        }
+        if root.edges-open: Steps {
+            steps: m.edges;
+            more: m.edges-more;
+            more-text: @tr("Next 50 connections");
+            select(i) => { CallsData.edge-select(i); }
+            load-more => { CallsData.edges-more(); }
+        }
+    }
+}
+
+export component CallsOverview inherits CallsColumn {
+    property <CallsModel> m: CallsData.model;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+        SectionHeading { label: @tr("Call overview"); }
+        HorizontalLayout {
+            spacing: 5px;
+            alignment: start;
+            Button {
+                compact: true;
+                text: @tr("Connections");
+                pressed-state: m.mode == 0;
+                clicked => { CallsData.set-mode(0); }
+            }
+            Button {
+                compact: true;
+                text: @tr("Most calls");
+                pressed-state: m.mode == 1;
+                clicked => { CallsData.set-mode(1); }
+            }
+            Button {
+                compact: true;
+                text: @tr("Cycles");
+                pressed-state: m.mode == 2;
+                clicked => { CallsData.set-mode(2); }
+            }
+        }
+        list := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                width: list.visible-width;
+                alignment: start;
+                padding-right: 4px;
+                padding-bottom: 8px;
+                if m.mode == 0: Connections { }
+                if m.mode == 1: Rankings { }
+                if m.mode == 2: Cycles { }
+            }
+        }
+    }
+}

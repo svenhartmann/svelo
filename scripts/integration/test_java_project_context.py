@@ -6,13 +6,13 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-HELPER = Path(__file__).resolve().parents[2] / "crates/archguard-semantic/src/ArchguardCallScanner.java"
+HELPER = Path(__file__).resolve().parents[2] / "crates/svelo-semantic/src/SveloCallScanner.java"
 JAVAC_API = "jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"
 ENV = {k: v for k, v in os.environ.items() if k not in ("JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH")}
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="archguard-java-context-") as temp:
+    with tempfile.TemporaryDirectory(prefix="svelo-java-context-") as temp:
         root = Path(temp)
         empty = root / "empty"
         empty.mkdir()

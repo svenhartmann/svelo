@@ -1,5 +1,5 @@
-# Windows `\\?\` prefixes: use `archguard_core::CanonicalPath::canonical`.
+# Windows `\\?\` prefixes: use `svelo_core::CanonicalPath::canonical`.
 disallowed-methods = [
-    { path = "std::path::Path::canonicalize", reason = 'use archguard_core::CanonicalPath::canonical (no \\?\ prefix on Windows)' },
-    { path = "std::fs::canonicalize", reason = 'use archguard_core::CanonicalPath::canonical (no \\?\ prefix on Windows)' },
+    { path = "std::path::Path::canonicalize", reason = 'use svelo_core::CanonicalPath::canonical (no \\?\ prefix on Windows)' },
+    { path = "std::fs::canonicalize", reason = 'use svelo_core::CanonicalPath::canonical (no \\?\ prefix on Windows)' },
 ]

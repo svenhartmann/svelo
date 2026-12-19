@@ -77,5 +77,5 @@
   <text x="660" y="301" class="body">geprüft werden können.</text>
 
   <!-- Footer -->
-  <text x="32" y="340" class="foot">Quelle: soft-arch · Commits 08165271 → 31fa39f8 (ArchGuard v0.4.1) · crates/archguard-extract/src/rust.rs &amp; leaky.rs</text>
+  <text x="32" y="340" class="foot">Quelle: soft-arch · Commits 08165271 → 31fa39f8 (Svelo v0.4.1) · crates/svelo-extract/src/rust.rs &amp; leaky.rs</text>
 </svg>

@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 const {execFileSync}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'../..'),example=path.join(root,'examples/service-shop');
-const binary=process.argv[2]||path.join(root,'target/debug/archguard');
+const binary=process.argv[2]||path.join(root,'target/debug/svelo');
 const topology=JSON.parse(execFileSync(binary,['services',example,'--format','json'],{encoding:'utf8'}));
 
 async function main(){

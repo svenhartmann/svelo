@@ -1,0 +1,25 @@
+[package]
+name = "svelo-search"
+description = "L2: the Elasticsearch map: sources (Terraform, search templates, code), merge, findings, graph (ADR 0025)."
+version.workspace = true
+edition.workspace = true
+autotests = false
+license.workspace = true
+
+[dependencies]
+# ADR 0015: Terraform HCL with byte spans for file:line evidence; parser only.
+hcl-edit.workspace = true
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+svelo-core = { path = "../svelo-core" }
+svelo-flow-common = { path = "../svelo-flow-common" }
+svelo-terraform = { path = "../svelo-terraform" }
+
+[dev-dependencies]
+svelo-test-support = { path = "../svelo-test-support" }
+tempfile.workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+

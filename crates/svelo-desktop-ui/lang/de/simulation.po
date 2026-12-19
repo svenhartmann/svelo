@@ -1,0 +1,170 @@
+msgid "Cut {} → {}"
+msgstr "Kante {} → {} trennen"
+
+msgid "Move {} under {}"
+msgstr "{} unter {} verschieben"
+
+msgid "Merge {} into {}"
+msgstr "{} in {} zusammenführen"
+
+msgid "Add {}"
+msgstr "{} hinzufügen"
+
+msgid "Add {} ({})"
+msgstr "{} ({}) hinzufügen"
+
+msgid "Add edge {} → {}"
+msgstr "Kante {} → {} hinzufügen"
+
+msgid "Manual simulation"
+msgstr "Manuelle Simulation"
+
+msgid "This changes only the simulated graph; source files remain unchanged."
+msgstr "Dies ändert nur den simulierten Graphen; Quelldateien bleiben unverändert."
+
+msgid "Move under module"
+msgstr "Unter Modul verschieben"
+
+msgid "Propose move"
+msgstr "Verschiebung vorschlagen"
+
+msgid "Simulated changes"
+msgstr "Simulierte Änderungen"
+
+msgid "Cycle groups {} → {} · ACD {} → {}"
+msgstr "Zyklusgruppen {} → {} · ACD {} → {}"
+
+msgid "Clear changes"
+msgstr "Änderungen verwerfen"
+
+msgid "Export changes"
+msgstr "Änderungen exportieren"
+
+msgid "Not applied: {}"
+msgstr "Nicht angewendet: {}"
+
+msgid "Cut edge"
+msgstr "Trennen"
+
+msgid "Resolve this cycle"
+msgstr "Diesen Zyklus auflösen"
+
+msgid "No cut breaks a sampled cycle of this group."
+msgstr "Keine Trennung bricht einen gefundenen Zyklus dieser Gruppe."
+
+msgid "Breaks {} of {} sampled cycles"
+msgstr "Bricht {} von {} gefundenen Zyklen"
+
+msgid "{0} reference"
+msgid_plural "{0} references"
+msgstr[0] "{0} Beleg"
+msgstr[1] "{0} Belege"
+
+msgid "A sample of cycles, not an exhaustive search. A cut still needs a source change, e.g. an interface on the depended-upon side."
+msgstr "Eine Stichprobe von Zyklen, keine vollständige Suche. Eine Trennung braucht noch eine Änderung im Quellcode, etwa eine Schnittstelle auf der Seite, von der abgehangen wird."
+
+msgid "Scenarios"
+msgstr "Szenarien"
+
+msgid "Import…"
+msgstr "Importieren …"
+
+msgid "Scenario name"
+msgstr "Name des Szenarios"
+
+msgid "Save current changes"
+msgstr "Aktuelle Änderungen speichern"
+
+msgid "No saved scenarios yet."
+msgstr "Noch keine gespeicherten Szenarien."
+
+msgid "other analysis"
+msgstr "andere Analyse"
+
+msgid "{0} change"
+msgid_plural "{0} changes"
+msgstr[0] "{0} Änderung"
+msgstr[1] "{0} Änderungen"
+
+msgid "Load"
+msgstr "Laden"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Confirm"
+msgstr "Bestätigen"
+
+msgid "Load “{}” with {} changes and replace {} current changes?"
+msgstr "„{}“ mit {} Änderungen laden und {} aktuelle Änderungen ersetzen?"
+
+msgid "It was made on another analysis; its changes were checked against the current graph."
+msgstr "Es stammt aus einer anderen Analyse; seine Änderungen wurden am aktuellen Graphen geprüft."
+
+msgid "Delete the saved scenario “{}”? The current changes are kept."
+msgstr "Gespeichertes Szenario „{}“ löschen? Die aktuellen Änderungen bleiben erhalten."
+
+msgid "Replace the saved scenario “{}” with the current {} changes?"
+msgstr "Gespeichertes Szenario „{}“ durch die aktuellen {} Änderungen ersetzen?"
+
+msgid "Saved “{}” in .svelo/scenarios."
+msgstr "„{}“ in .svelo/scenarios gespeichert."
+
+msgid "Loaded “{}” as simulated changes; source files were not edited."
+msgstr "„{}“ als simulierte Änderungen geladen; Quelldateien wurden nicht bearbeitet."
+
+msgid "Deleted “{}”."
+msgstr "„{}“ gelöscht."
+
+msgid "Scenario action failed: {}"
+msgstr "Szenarioaktion fehlgeschlagen: {}"
+
+msgid "Apply these {} changes together?"
+msgstr "Diese {} Änderungen gemeinsam anwenden?"
+
+msgid "Repair plans"
+msgstr "Lösungsalternativen"
+
+msgid "No plan of dependency removals was found for this group."
+msgstr "Für diese Gruppe wurde kein Plan zum Entfernen von Abhängigkeiten gefunden."
+
+msgid "Option {}"
+msgstr "Option {}"
+
+msgid "cycle removed"
+msgstr "Zyklus aufgelöst"
+
+msgid "partial improvement"
+msgstr "teilweise Verbesserung"
+
+msgid "Cyclic modules {} → {} · cyclic dependencies {} → {} · largest group {} → {}"
+msgstr "Zyklische Module {} → {} · zyklische Abhängigkeiten {} → {} · größte Gruppe {} → {}"
+
+msgid "{0} affected file"
+msgid_plural "{0} affected files"
+msgstr[0] "{0} betroffene Datei"
+msgstr[1] "{0} betroffene Dateien"
+
+msgid "Search incomplete: {} candidates checked, more alternatives may exist."
+msgstr "Suche unvollständig: {} Kandidaten geprüft, weitere Alternativen sind möglich."
+
+msgid "The order is uncertain: some reference totals are lower bounds."
+msgstr "Die Reihenfolge ist unsicher: Einige Belegzahlen sind nur Untergrenzen."
+
+msgid "Ranked by affected files and references, not by effort. Every removed dependency still needs a source change."
+msgstr "Gereiht nach betroffenen Dateien und Belegen, nicht nach Aufwand. Jede entfernte Abhängigkeit braucht noch eine Änderung im Quellcode."
+
+msgid "Copy brief"
+msgstr "Brief kopieren"
+
+msgid "Export brief…"
+msgstr "Brief exportieren …"
+
+msgid "Refactoring brief copied."
+msgstr "Refactoring-Brief kopiert."
+
+msgid "Refactoring brief exported: {}"
+msgstr "Refactoring-Brief exportiert: {}"
+
+msgid "Brief export failed: {}"
+msgstr "Brief-Export fehlgeschlagen: {}"

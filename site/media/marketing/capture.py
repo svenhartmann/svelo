@@ -44,7 +44,7 @@ def prepare(project, sources):
         if digest != additional["sha256"]:
             raise ValueError(f"{checkout.name}: additional license file does not match recorded source")
     if project.get("configuration"):
-        config = checkout / "archguard.toml"
+        config = checkout / "svelo.toml"
         if config.exists() and config.read_text() != project["configuration"]:
             raise ValueError(f"{checkout.name}: refusing to overwrite a different configuration")
         config.write_text(project["configuration"])
@@ -52,22 +52,22 @@ def prepare(project, sources):
 
 
 def capture(app, checkout, output, env, timeout):
-    with tempfile.TemporaryDirectory(prefix="archguard-marketing-config-") as cfg:
+    with tempfile.TemporaryDirectory(prefix="svelo-marketing-config-") as cfg:
         output.parent.mkdir(parents=True, exist_ok=True)
         # Validate a new render before replacing a previously reviewed capture.
         # A program that exits successfully without a PNG must not reuse a stale file.
         temporary = Path(cfg) / "capture.png"
-        environment = {**os.environ, "ARCHGUARD_DESKTOP_CONFIG_DIR": cfg,
-                       "ARCHGUARD_DESKTOP_LANG": "en", "ARCHGUARD_DESKTOP_SNAPSHOT_MS": "1500",
-                       "ARCHGUARD_DESKTOP_SIZE": "1480x920",
-                       "ARCHGUARD_DESKTOP_SNAPSHOT": str(temporary), **env}
+        environment = {**os.environ, "SVELO_DESKTOP_CONFIG_DIR": cfg,
+                       "SVELO_DESKTOP_LANG": "en", "SVELO_DESKTOP_SNAPSHOT_MS": "1500",
+                       "SVELO_DESKTOP_SIZE": "1480x920",
+                       "SVELO_DESKTOP_SNAPSHOT": str(temporary), **env}
         # No external project compiler and no Helm/Kustomize rendering opt-in.
-        environment.pop("ARCHGUARD_TRUST_PROJECT_COMPILER", None)
-        environment.pop("ARCHGUARD_RENDER_MANIFESTS", None)
+        environment.pop("SVELO_TRUST_PROJECT_COMPILER", None)
+        environment.pop("SVELO_RENDER_MANIFESTS", None)
         run([str(app), str(checkout)], env=environment, timeout=timeout,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if not temporary.is_file() or temporary.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
-            raise ValueError("No PNG produced; build archguard-desktop with --features snapshot")
+            raise ValueError("No PNG produced; build svelo-desktop with --features snapshot")
         # The temporary directory and destination can be on different volumes.
         output.write_bytes(temporary.read_bytes())
 

@@ -33,9 +33,9 @@ def render_html(report):
     link = f'<a href="{escape(run)}">Pipeline-Lauf und vollständige Build-Protokolle</a>' if run.startswith('https://') else 'Pipeline-Link nicht verfügbar'
     logs = ''.join(f'<li><a href="logs/{escape(name)}">{escape(name)}</a></li>' for name in report.get('logs', []))
     return f'''<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ArchGuard · Release-Prüfbericht</title><style>
+<title>Svelo · Release-Prüfbericht</title><style>
 body{{font:15px/1.6 system-ui,sans-serif;color:#172033;background:#f4f6fa;margin:0;padding:24px}}main{{max-width:980px;margin:auto;background:white;border:1px solid #dce3ed;border-radius:18px;padding:32px}}h1{{margin:4px 0 12px}}h2{{margin-top:30px;font-size:19px}}small,.muted{{color:#586579}}.status{{padding:12px 16px;background:#edf2ff;border-radius:10px}}table{{border-collapse:collapse;width:100%}}th,td{{padding:10px;text-align:left;border-bottom:1px solid #e5eaf2;overflow-wrap:anywhere}}th{{font-weight:500}}code{{overflow-wrap:anywhere}}a{{color:#2459c4}}@media(max-width:600px){{body{{padding:10px}}main{{padding:18px}}th,td{{padding:8px;font-size:13px}}}}@media print{{body{{padding:0;background:white}}main{{border:0}}}}
-</style><main><small>ArchGuard · RELEASE-NACHWEIS</small><h1>Prüfbericht {escape(report['version'])}</h1>
+</style><main><small>Svelo · RELEASE-NACHWEIS</small><h1>Prüfbericht {escape(report['version'])}</h1>
 <p class="status">{escape(label)}</p><p>Commit: <code>{escape(report['revision'])}</code><br>Erstellt (UTC): {escape(report['generated_at'])}<br>{link}</p>
 <h2>Prüfungen</h2><table><thead><tr><th>Prüfung</th><th>Ergebnis dieses Laufs</th></tr></thead><tbody>{checks}</tbody></table>
 <h2>Plattformen</h2><p class="muted">Funktionstest: Version, CLI-Hilfe, echte Importanalyse, Architekturprüfung und HTML-Export. Einzelne Matrix-Ergebnisse werden nur bei erfolgreichem Gesamt-Build bestätigt; bei Fehlern siehe Pipeline-Protokolle.</p><table><thead><tr><th>Rust-Zielplattform</th><th>Build und Funktionstest</th></tr></thead><tbody>{platforms}</tbody></table>
@@ -54,7 +54,7 @@ def bundle(directory, logs, needs, revision, run_url, out):
         evidence = logs / 'release-malware.log'
         if not evidence.is_file() or not re.search(r'^Infected files:\s+0\s*$', evidence.read_text(encoding='utf-8'), re.MULTILINE):
             raise ValueError('Successful scan requires its clean ClamAV log')
-        with tempfile.TemporaryDirectory(prefix='archguard-bundle-verify-') as temporary:
+        with tempfile.TemporaryDirectory(prefix='svelo-bundle-verify-') as temporary:
             release.verify(directory, Path(temporary), revision)
         for path in sorted(directory.iterdir()):
             entries['packages/' + path.name] = path.read_bytes()
@@ -75,10 +75,10 @@ def bundle(directory, logs, needs, revision, run_url, out):
     }
     entries['report.json'] = (json.dumps(report, indent=2, ensure_ascii=False) + '\n').encode()
     entries['report.html'] = render_html(report).encode()
-    entries['report.txt'] = ('ArchGuard Release-Prüfbericht ' + report['version'] + '\nCommit: ' + revision + '\nPipeline: ' + run_url + '\n\n' + '\n'.join(CHECKS[key] + ': ' + STATUS.get(value, STATUS['unknown']) for key, value in checks.items()) + '\n\nRelease-Pakete enthalten: ' + ('Ja' if include else 'Nein') + '\nDetails: report.html / report.json\n').encode()
+    entries['report.txt'] = ('Svelo Release-Prüfbericht ' + report['version'] + '\nCommit: ' + revision + '\nPipeline: ' + run_url + '\n\n' + '\n'.join(CHECKS[key] + ': ' + STATUS.get(value, STATUS['unknown']) for key, value in checks.items()) + '\n\nRelease-Pakete enthalten: ' + ('Ja' if include else 'Nein') + '\nDetails: report.html / report.json\n').encode()
     entries['CONTENTS.sha256'] = ''.join(release.digest(data) + '  ' + name + '\n' for name, data in sorted(entries.items())).encode()
     out.mkdir(parents=True, exist_ok=True)
-    archive = out / f'archguard-{release.version()}-release-bundle.zip'
+    archive = out / f'svelo-{release.version()}-release-bundle.zip'
     with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as package:
         for name, data in entries.items():
             package.writestr(name, data, compress_type=zipfile.ZIP_STORED if name.endswith(('.zip', '.tar.gz')) else zipfile.ZIP_DEFLATED)

@@ -1,19 +1,19 @@
 /target/
 
-/archguard/
+/svelo/
 
 # Regenerated analysis outputs; configs, baselines, scenarios and history remain trackable.
-**/.archguard/cache.json
-**/.archguard/graph.json
-**/.archguard/effective-config.json
-**/.archguard/security.json
-**/.archguard/services.json
-**/.archguard/reports/
-**/.archguard/graph.db*
-**/.archguard/.*.tmp
-**/.archguard/.gitignore
-**/.archguard/review.json
-**/.archguard/validations/
+**/.svelo/cache.json
+**/.svelo/graph.json
+**/.svelo/effective-config.json
+**/.svelo/security.json
+**/.svelo/services.json
+**/.svelo/reports/
+**/.svelo/graph.db*
+**/.svelo/.*.tmp
+**/.svelo/.gitignore
+**/.svelo/review.json
+**/.svelo/validations/
 
 # Local agent worktrees (managed separately with git worktree).
 /.claude/worktrees/
@@ -30,4 +30,16 @@ __pycache__/
 *.DS_Store
 
 # Local runtime recordings (OTLP traces of the app itself).
+**/.svelo/runtime/
+**/.archguard/cache.json
+**/.archguard/graph.json
+**/.archguard/effective-config.json
+**/.archguard/security.json
+**/.archguard/services.json
+**/.archguard/reports/
+**/.archguard/graph.db*
+**/.archguard/.*.tmp
+**/.archguard/.gitignore
+**/.archguard/review.json
+**/.archguard/validations/
 **/.archguard/runtime/

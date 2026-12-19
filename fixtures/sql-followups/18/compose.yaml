@@ -1,4 +1,4 @@
-# Static example only. No containers are started by archguard.
+# Static example only. No containers are started by svelo.
 services:
   shop:
     build: ./shop

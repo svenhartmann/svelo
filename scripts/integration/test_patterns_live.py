@@ -9,13 +9,13 @@ import tempfile
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('binary', type=Path, nargs='?', default=Path('target/debug/archguard'))
+    parser.add_argument('binary', type=Path, nargs='?', default=Path('target/debug/svelo'))
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     binary = args.binary.resolve()
     output = args.out.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='archguard-patterns-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='svelo-patterns-') as temporary:
         root = Path(temporary)
         inputs = {}
 
@@ -32,7 +32,7 @@ def main():
         def row(report, name):
             return next(p for p in report['assessments'] if p['pattern'] == name)
 
-        write('ports/archguard.toml', "derive_layers=false\n[project]\nlanguages=['java']\nsource_roots=['src']\nexclude=[]\n")
+        write('ports/svelo.toml', "derive_layers=false\n[project]\nlanguages=['java']\nsource_roots=['src']\nexclude=[]\n")
         write('ports/src/core/Store.java', 'package core; public interface Store { void save(); }\n')
         write('ports/src/core/Use.java', 'package core; public class Use { public void run(Store store) { store.save(); } }\n')
         write('ports/src/infra/Db.java', 'package infra; public class Db implements core.Store { public void save() {} }\n')
@@ -51,7 +51,7 @@ def main():
         assert row(ports, 'event_driven')['status'] == 'candidate'
         (output / 'ports.json').write_text(json.dumps(ports, indent=2) + '\n')
 
-        write('layers/archguard.toml', "derive_layers=false\n[project]\nlanguages=['ts']\nsource_roots=['src']\nexclude=[]\n")
+        write('layers/svelo.toml', "derive_layers=false\n[project]\nlanguages=['ts']\nsource_roots=['src']\nexclude=[]\n")
         write('layers/src/web/page.ts', "import '../application/use';\n")
         write('layers/src/application/use.ts', "import '../data/store';\n")
         write('layers/src/data/store.ts', 'export const value=1;\n')
@@ -60,7 +60,7 @@ def main():
         assert row(layers, 'pipeline')['status'] == 'candidate'
         (output / 'layers.json').write_text(json.dumps(layers, indent=2) + '\n')
 
-        write('modules/archguard.toml', "derive_layers=false\n[project]\nlanguages=['ts']\nsource_roots=['src']\nexclude=[]\n")
+        write('modules/svelo.toml', "derive_layers=false\n[project]\nlanguages=['ts']\nsource_roots=['src']\nexclude=[]\n")
         for package in ('sales', 'stock'):
             write(f'modules/src/{package}/use.ts', "import './model';\n")
             write(f'modules/src/{package}/model.ts', 'export const value=1;\n')

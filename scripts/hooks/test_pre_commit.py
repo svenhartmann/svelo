@@ -1,7 +1,7 @@
 """Runs the pre-commit hook against throwaway repositories.
 
-Usage: python3 scripts/hooks/test_pre_commit.py [path/to/archguard]
-The binary defaults to target/release/archguard, then target/debug/archguard.
+Usage: python3 scripts/hooks/test_pre_commit.py [path/to/svelo]
+The binary defaults to target/release/svelo, then target/debug/svelo.
 """
 import json
 import os
@@ -14,7 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOK = ROOT / "scripts/hooks/pre-commit"
-CONFIG = ROOT / ".archguard/archguard.toml"
+CONFIG = ROOT / ".svelo/svelo.toml"
 BINARY = None
 
 ACYCLIC = {"lib.rs": "pub mod a;\npub mod b;\n", "a.rs": "pub struct A;\n", "b.rs": "use crate::a::A;\npub struct B(A);\n"}
@@ -35,9 +35,9 @@ class PreCommitTests(unittest.TestCase):
         self.repo = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.repo)
         git(self.repo, "init", "-q")
-        (self.repo / ".archguard").mkdir()
-        shutil.copy(CONFIG, self.repo / ".archguard/archguard.toml")
-        self.src = self.repo / "crates/archguard-core/src"
+        (self.repo / ".svelo").mkdir()
+        shutil.copy(CONFIG, self.repo / ".svelo/svelo.toml")
+        self.src = self.repo / "crates/svelo-core/src"
         self.src.mkdir(parents=True)
         for name, text in ACYCLIC.items():
             (self.src / name).write_text(text)
@@ -58,7 +58,7 @@ class PreCommitTests(unittest.TestCase):
             self.assertIn(word, output)
 
     def run_hook(self):
-        env = dict(os.environ, ARCHGUARD_BIN=str(BINARY))
+        env = dict(os.environ, SVELO_BIN=str(BINARY))
         return subprocess.run([str(HOOK)], cwd=self.repo, env=env, capture_output=True, text=True)
 
     def test_acyclic_index_passes(self):
@@ -110,7 +110,7 @@ class PreCommitTests(unittest.TestCase):
         method = long_fn("legacy", 80).replace("fn legacy()", "fn legacy(&self)")
         self.stage("a.rs", "pub struct A;\nimpl A {\n" + method + "}\n" + long_fn("legacy", 80))
         self.commit()
-        git(self.repo, "mv", "crates/archguard-core/src/a.rs", "crates/archguard-core/src/moved.rs")
+        git(self.repo, "mv", "crates/svelo-core/src/a.rs", "crates/svelo-core/src/moved.rs")
         self.stage("lib.rs", "pub mod moved;\npub mod b;\n")
         self.stage("b.rs", "use crate::moved::A;\npub struct B(A);\n")
         result = self.run_hook()
@@ -164,10 +164,10 @@ class PreCommitTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_arc42_citing_ignored_measurements_passes(self):
-        (self.repo / ".gitignore").write_text(".archguard/measurement-runs.json\n")
+        (self.repo / ".gitignore").write_text(".svelo/measurement-runs.json\n")
         run = {"run_id": "r1", "kind": "test", "name": "unit", "revision": "a" * 40, "environment": "ci",
                "producer": "pytest", "timestamp": 1, "outcome": "passed", "duration_seconds": 1.5}
-        (self.repo / ".archguard/measurement-runs.json").write_text(json.dumps({"schema_version": 1, "runs": [run]}))
+        (self.repo / ".svelo/measurement-runs.json").write_text(json.dumps({"schema_version": 1, "runs": [run]}))
         self.write_arc42()
         self.assertIn("pytest", (self.repo / "arc42.md").read_text())
         result = self.run_hook()
@@ -180,21 +180,21 @@ class PreCommitTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_markdown_only_mentioning_the_marker_passes(self):
-        (self.repo / "NOTES.md").write_text("Blocks start with `<!-- archguard:arc42:05:start -->`.\n")
+        (self.repo / "NOTES.md").write_text("Blocks start with `<!-- svelo:arc42:05:start -->`.\n")
         git(self.repo, "add", ".")
         result = self.run_hook()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_missing_binary_blocks_commit(self):
-        env = dict(os.environ, ARCHGUARD_BIN=str(self.repo / "missing"))
+        env = dict(os.environ, SVELO_BIN=str(self.repo / "missing"))
         result = subprocess.run([str(HOOK)], cwd=self.repo, env=env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("ARCHGUARD_BIN", result.stderr)
+        self.assertIn("SVELO_BIN", result.stderr)
 
 
 if __name__ == "__main__":
-    candidates = [Path(a) for a in sys.argv[1:2]] or [ROOT / "target/release/archguard", ROOT / "target/debug/archguard"]
+    candidates = [Path(a) for a in sys.argv[1:2]] or [ROOT / "target/release/svelo", ROOT / "target/debug/svelo"]
     BINARY = next((c.resolve() for c in candidates if c.is_file()), None)
     if BINARY is None:
-        sys.exit("no archguard binary; build with cargo build or pass its path")
+        sys.exit("no svelo binary; build with cargo build or pass its path")
     unittest.main(argv=sys.argv[:1])

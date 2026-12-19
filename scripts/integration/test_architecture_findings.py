@@ -9,8 +9,8 @@ import tempfile
 
 
 def main():
-    binary = Path(sys.argv[1] if len(sys.argv) > 1 else 'target/debug/archguard').resolve()
-    with tempfile.TemporaryDirectory(prefix='archguard-findings-') as directory:
+    binary = Path(sys.argv[1] if len(sys.argv) > 1 else 'target/debug/svelo').resolve()
+    with tempfile.TemporaryDirectory(prefix='svelo-findings-') as directory:
         base = Path(directory)
         root = base / 'project'
         root.mkdir()
@@ -23,7 +23,7 @@ def main():
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
-        (root / 'archguard.toml').write_text('''derive_layers=false
+        (root / 'svelo.toml').write_text('''derive_layers=false
 [project]
 source_roots=['src']
 languages=['ts']
@@ -121,8 +121,8 @@ to='Core'
                 assert call('architecture_findings', **arguments).get('error', {}).get('code') == -32602
             assert call('architecture_finding', finding_id=cycle['id'], path='../outside').get('error', {}).get('code') == -32602
             assert all((root / name).read_text() == content for name, content in sources.items())
-            assert not (root / '.archguard/review.json').exists()
-            assert not (root / '.archguard/reviews.json').exists()
+            assert not (root / '.svelo/review.json').exists()
+            assert not (root / '.svelo/reviews.json').exists()
             # A real source repair invalidates paging and removes the old observation.
             (root / 'src/core/B.ts').write_text('export const b=1;\n')
             assert call('architecture_findings', expected_revision=first['metadata']['revision'], offset=1).get('error', {}).get('code') == -32602
@@ -157,7 +157,7 @@ to='Core'
             assert stale_findings[0]['source_status'] == 'changed_since_import'
             assert stale_page['metadata']['evidence_status']['quality'] == 'stale'
             assert stale_page['metadata']['revision'] != imported_page['metadata']['revision']
-            assert not (root / '.archguard/review.json').exists()
+            assert not (root / '.svelo/review.json').exists()
             print('Architecture findings MCP: discovery, structural kinds, bounded pages, source evidence, usable follow-up calls, filters, path guards, read-only behavior, re-analysis and stale imported findings passed')
         finally:
             process.stdin.close()

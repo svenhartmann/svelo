@@ -8,10 +8,10 @@ import subprocess
 import sys
 import tempfile
 
-binary = Path(sys.argv[1] if len(sys.argv) > 1 else 'target/debug/archguard').resolve()
+binary = Path(sys.argv[1] if len(sys.argv) > 1 else 'target/debug/svelo').resolve()
 env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
 env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
-with tempfile.TemporaryDirectory(prefix='archguard-branches-mcp-') as directory:
+with tempfile.TemporaryDirectory(prefix='svelo-branches-mcp-') as directory:
     root = Path(directory)
     def git(*args):
         return subprocess.check_output(['git', '-C', str(root), *args], env=env, stderr=subprocess.DEVNULL)
@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix='archguard-branches-mcp-') as directory:
     git('config', 'user.name', 'Fixture')
     git('config', 'user.email', 'fixture@example.invalid')
     git('config', 'commit.gpgsign', 'false')
-    (root / 'archguard.toml').write_text("derive_layers=false\n[project]\nlanguages=['ts']\n[modules]\ndepth=0\n")
+    (root / 'svelo.toml').write_text("derive_layers=false\n[project]\nlanguages=['ts']\n[modules]\ndepth=0\n")
     (root / 'a.ts').write_text("import './b';\n")
     (root / 'b.ts').write_text('export const b=1;\n')
     git('add', '.'); git('commit', '-qm', 'base')
@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix='archguard-branches-mcp-') as directory:
         process.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); process.stdin.flush()
         for dirty in [False, True]:
             if dirty:
-                (root / 'archguard.toml').write_text('[invalid')
+                (root / 'svelo.toml').write_text('[invalid')
                 (root / 'b.ts').write_text('export const ignored=1;\n')
             reply = compare(base='main', target='feature/architecture')
             assert 'error' not in reply and not reply['result'].get('isError'), reply

@@ -2,10 +2,10 @@
 
 How the engineering skills find this repo's domain knowledge before exploring the codebase.
 
-## Before exploring, ask the archguard MCP server
+## Before exploring, ask the svelo MCP server
 
-This repo keeps no glossary file. Domain terms, structure and rules come from the archguard MCP
-server, which reads them from the code and `archguard.toml` instead of a hand-maintained list:
+This repo keeps no glossary file. Domain terms, structure and rules come from the svelo MCP
+server, which reads them from the code and `svelo.toml` instead of a hand-maintained list:
 
 - **`domain_model`**: entities, aggregates, relations, state machines, use cases and events, with
   the source file of each. Use its names when you name a domain concept.

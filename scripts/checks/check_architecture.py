@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-PREFIX = "archguard-"
+PREFIX = "svelo-"
 ALLOWED = {
     "core": {"test-support"},
     "update": set(),

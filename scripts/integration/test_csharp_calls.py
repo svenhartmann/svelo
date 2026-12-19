@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 REPO = Path(__file__).resolve().parents[2]
-HELPER = REPO / "crates/archguard-semantic/src/ArchguardCallScanner.cs"
+HELPER = REPO / "crates/svelo-semantic/src/SveloCallScanner.cs"
 
 
 def compile_helper(directory):
@@ -60,7 +60,7 @@ def analyze(executable, home, root, sources, project=None, raw_output=False):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="archguard-cs-test-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="svelo-cs-test-") as temporary:
         temp = Path(temporary)
         binary, home = compile_helper(temp)
         root = temp / "project"

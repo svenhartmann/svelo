@@ -4,7 +4,7 @@
 
 Dieses absichtlich gekoppelte Demo-System zeigt **14 Dienste in drei getrennten
 Compose-Stacks**, darunter zehn lokale APIs, zwei Datenbanken, Redis und RabbitMQ.
-ArchGuard erkennt 15 konfigurierte HTTP-Verbindungen, zwei zyklische Gruppen
+Svelo erkennt 15 konfigurierte HTTP-Verbindungen, zwei zyklische Gruppen
 mit jeweils drei Diensten und sieben separate Startabhängigkeiten.
 
 Die API-Handler führen Produktabfragen und Bestellungen aus. Daten bleiben im
@@ -13,12 +13,12 @@ lokal gesammelt. Datenbank-, Cache- und Broker-Adapter sind nicht implementiert;
 deren Compose-Einträge zeigen die vorgesehene Deployment-Umgebung. Sie sind
 über **Startup**, nicht als angeblich beobachtete API-Aufrufe sichtbar.
 
-## In der ArchGuard-Desktop-App öffnen
+## In der Svelo-Desktop-App öffnen
 
 Alle Befehle vom Repository-Root aus:
 
 ```bash
-archguard-desktop examples/service-shop
+svelo-desktop examples/service-shop
 ```
 
 Den Tab **Services** öffnen. Laufende Container sind
@@ -79,17 +79,17 @@ API-Zyklus. Eine hohe Zahl von Beziehungen bedeutet also nicht automatisch Zyklu
 
 ## APIs lokal ausprobieren, ohne Docker
 
-Node 20+ und die gebaute ArchGuard-Binary genügen; keine npm-Pakete erforderlich:
+Node 20+ und die gebaute Svelo-Binary genügen; keine npm-Pakete erforderlich:
 
 ```bash
-cargo build -p archguard-cli --locked
+cargo build -p svelo-cli --locked
 node examples/service-shop/dev.js
 ```
 
-Der Starter liest die Compose-Topologie über ArchGuard und verdrahtet genau deren
+Der Starter liest die Compose-Topologie über Svelo und verdrahtet genau deren
 HTTP-Verbindungen auf lokale Ports. Das Gateway liegt auf `127.0.0.1:8890`, die
 anderen neun APIs auf freien Loopback-Ports. `PORT` ändert den Gateway-Port;
-`ARCHGUARD_BIN` kann eine andere gebaute Binary angeben. `Ctrl-C` beendet alle APIs.
+`SVELO_BIN` kann eine andere gebaute Binary angeben. `Ctrl-C` beendet alle APIs.
 
 ```bash
 curl http://127.0.0.1:8890/products
@@ -109,8 +109,8 @@ Bestand ohne abgeschlossene Bestellung hinterlassen.
 Echte Request-Traces zeichnet `node examples/service-shop/scripts/record-traces.js` auf.
 Das Skript startet den Shop mit gesetztem `SHOP_TRACE_DIR`, ruft Produkte ab, bestellt
 einmal erfolgreich und zweimal fehlerhaft (409 kein Bestand, 404 unbekanntes Produkt)
-und schreibt die OTLP-Spans nach `examples/service-shop/.archguard/otel-traces.json`;
-`archguard doc examples/service-shop --arc42 --chapter 6` zeichnet daraus je Trace eine Sequenz. Die Datei ist nicht eingecheckt, weil sie der
+und schreibt die OTLP-Spans nach `examples/service-shop/.svelo/otel-traces.json`;
+`svelo doc examples/service-shop --arc42 --chapter 6` zeichnet daraus je Trace eine Sequenz. Die Datei ist nicht eingecheckt, weil sie der
 Analyse gemessene Kanten und einen `browser`-Aufrufer hinzufügt; Löschen stellt die statische Sicht wieder her.
 
 ## Optional mit Docker Compose
@@ -122,7 +122,7 @@ Die drei Stacks werden getrennt gestartet, damit ihre relativen Pfade und privat
 Netzwerke erhalten bleiben:
 
 ```bash
-docker network create archguard-service-shop-demo
+docker network create svelo-service-shop-demo
 docker compose -p shop-fulfillment -f examples/service-shop/stacks/fulfillment/compose.yaml up --build -d
 docker compose -p shop-checkout -f examples/service-shop/stacks/checkout/compose.yaml up --build -d
 docker compose -p shop-storefront -f examples/service-shop/stacks/storefront/compose.yaml up --build -d
@@ -139,13 +139,13 @@ Beenden:
 docker compose -p shop-storefront -f examples/service-shop/stacks/storefront/compose.yaml down
 docker compose -p shop-checkout -f examples/service-shop/stacks/checkout/compose.yaml down
 docker compose -p shop-fulfillment -f examples/service-shop/stacks/fulfillment/compose.yaml down
-docker network rm archguard-service-shop-demo
+docker network rm svelo-service-shop-demo
 ```
 
 ## Automatisiert geprüft
 
 ```bash
-cargo test -p archguard-engine --locked --test service_shop_example
+cargo test -p svelo-engine --locked --test service_shop_example
 node --test examples/service-shop/test/*.test.js
 node scripts/integration/test_service_shop.js
 ```

@@ -8,11 +8,11 @@ import subprocess
 import tempfile
 
 REPO = Path(__file__).resolve().parents[2]
-HELPER = REPO / "crates/archguard-semantic/src/ArchguardCallScanner.cjs"
+HELPER = REPO / "crates/svelo-semantic/src/SveloCallScanner.cjs"
 
 
 def analyze(compiler, sources, config=None, project=None, extra=None):
-    with tempfile.TemporaryDirectory(prefix="archguard-ts-calls-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="svelo-ts-calls-") as tmp:
         root = Path(tmp)
         for name, text in {**sources, **(extra or {})}.items():
             path = root / name

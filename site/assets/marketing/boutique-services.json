@@ -2,7 +2,7 @@
   "scenario": "Static service discovery; manifest rendering is disabled.",
   "normalization": "Only the local checkout prefix is replaced with '.'; measurements are unchanged.",
   "commit": "c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712",
-  "cli_version": "archguard 0.3.5",
+  "cli_version": "svelo 0.3.5",
   "exit_code": 0,
   "report": {
     "schema_version": 1,
@@ -2442,7 +2442,7 @@
       {
         "file": "helm-chart/Chart.yaml",
         "service": null,
-        "message": "Helm chart is not rendered, so its services and connections stay unknown; templates are not executed. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with helm template (helm on PATH or ARCHGUARD_HELM)."
+        "message": "Helm chart is not rendered, so its services and connections stay unknown; templates are not executed. Set SVELO_RENDER_MANIFESTS=1 to render it offline with helm template (helm on PATH or SVELO_HELM)."
       },
       {
         "file": "helm-chart/templates/adservice.yaml",
@@ -2512,72 +2512,72 @@
       {
         "file": "kubernetes-manifests/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/components/alloydb/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/components/container-images-registry/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/components/container-images-tag-suffix/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/components/container-images-tag/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/components/custom-base-url/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/components/non-public-frontend/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/components/shopping-assistant/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/components/single-shared-session/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/components/without-loadgenerator/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/tests/memorystore-with-all-components/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/tests/service-mesh-istio-with-all-components/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "kustomize/tests/spanner-with-all-components/kustomization.yaml",
         "service": null,
-        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set ARCHGUARD_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or ARCHGUARD_KUSTOMIZE)."
+        "message": "Kustomize overlay is not applied; its files are read only as plain manifests. Set SVELO_RENDER_MANIFESTS=1 to render it offline with kustomize build (kustomize or kubectl on PATH, or SVELO_KUSTOMIZE)."
       },
       {
         "file": "terraform/main.tf",

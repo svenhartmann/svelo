@@ -31,7 +31,7 @@ def run(compiler=None):
       int ladder(int x) { if(x>0) return 1; else if(x<0) return 2; else return 3; }
       boolean logic(boolean a, boolean b, boolean c) { if(a && b || c) return true; return false; }
     } class Base {} class Child extends Base {}'''}))
-    with tempfile.TemporaryDirectory(prefix='archguard-advanced-') as temp:
+    with tempfile.TemporaryDirectory(prefix='svelo-advanced-') as temp:
         directory=Path(temp); binary,home=compile_helper(directory); root=directory/'project';root.mkdir()
         (root/'App.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>')
         (root/'Metrics.cs').write_text('''abstract class Metrics {

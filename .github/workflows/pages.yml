@@ -23,13 +23,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Build static site
-        run: python3 site/build.py --out "${{ runner.temp }}/archguard-pages" --repository "$GITHUB_REPOSITORY"
+        run: python3 site/build.py --out "${{ runner.temp }}/svelo-pages" --repository "$GITHUB_REPOSITORY"
       - name: Validate local links and assets
-        run: python3 site/check.py "${{ runner.temp }}/archguard-pages"
+        run: python3 site/check.py "${{ runner.temp }}/svelo-pages"
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
-          path: ${{ runner.temp }}/archguard-pages
+          path: ${{ runner.temp }}/svelo-pages
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build

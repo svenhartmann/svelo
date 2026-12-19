@@ -2,10 +2,10 @@
 """Protocol-level architecture entry, bounded atlas pages and real tool routes."""
 import json, os, select, subprocess, sys, tempfile
 from pathlib import Path
-binary=Path(sys.argv[1] if len(sys.argv)>1 else 'target/debug/archguard').resolve()
-with tempfile.TemporaryDirectory(prefix='archguard-development-') as directory:
+binary=Path(sys.argv[1] if len(sys.argv)>1 else 'target/debug/svelo').resolve()
+with tempfile.TemporaryDirectory(prefix='svelo-development-') as directory:
  root=Path(directory)
- (root/'archguard.toml').write_text("derive_layers=false\n[project]\nlanguages=['ts']\n[modules]\ndepth=0\n")
+ (root/'svelo.toml').write_text("derive_layers=false\n[project]\nlanguages=['ts']\n[modules]\ndepth=0\n")
  for name,body in {'org/demo/search/a.ts':"import '../client/b';\n",'org/demo/search/types.ts':'export const value=1;\n','org/demo/client/b.ts':"import '../search/types';\n"}.items():
   file=root/name;file.parent.mkdir(parents=True,exist_ok=True);file.write_text(body)
  originals={str(f.relative_to(root)):f.read_bytes() for f in root.rglob('*.ts')}

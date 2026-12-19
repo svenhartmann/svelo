@@ -2,14 +2,14 @@
 """Read-only staged architecture pages and revision rejection over MCP stdio."""
 import json, select, subprocess, sys, tempfile
 from pathlib import Path
-binary=Path(sys.argv[1] if len(sys.argv)>1 else 'target/debug/archguard').resolve()
-with tempfile.TemporaryDirectory(prefix='archguard-staged-mcp-') as directory:
+binary=Path(sys.argv[1] if len(sys.argv)>1 else 'target/debug/svelo').resolve()
+with tempfile.TemporaryDirectory(prefix='svelo-staged-mcp-') as directory:
  root=Path(directory)
  def git(*args):return subprocess.check_output(['git','-C',str(root),*args],stderr=subprocess.DEVNULL)
  git('init','-q');git('config','user.name','Fixture');git('config','user.email','fixture@example.invalid');git('config','commit.gpgsign','false')
- (root/'archguard.toml').write_text("derive_layers=false\n[project]\nsource_roots=[]\nlanguages=['ts']\n[modules]\ndepth=0\n")
+ (root/'svelo.toml').write_text("derive_layers=false\n[project]\nsource_roots=[]\nlanguages=['ts']\n[modules]\ndepth=0\n")
  (root/'a.ts').write_text("import './b';\n");(root/'b.ts').write_text('export const b=1;\n');git('add','.');git('commit','-qm','base')
- (root/'b.ts').write_text("import './a';\n");git('add','b.ts');(root/'b.ts').write_text('export const unstaged=2;\n');(root/'archguard.toml').write_text('[invalid')
+ (root/'b.ts').write_text("import './a';\n");git('add','b.ts');(root/'b.ts').write_text('export const unstaged=2;\n');(root/'svelo.toml').write_text('[invalid')
  before=(root/'.git/index').read_bytes()
  process=subprocess.Popen([str(binary),'mcp','--root',str(root),'--profile','full'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
  identifier=0

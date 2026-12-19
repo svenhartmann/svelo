@@ -71,7 +71,7 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RELEASE_TARGET: ${{ matrix.target }}
-      RELEASE_BINARY: target/${{ matrix.target }}/release/archguard${{ matrix.suffix }}
+      RELEASE_BINARY: target/${{ matrix.target }}/release/svelo${{ matrix.suffix }}
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
     steps:
@@ -91,7 +91,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends musl-tools
       - name: Build locked release CLI
-        run: cargo build -p archguard-cli --release --locked --target "$RELEASE_TARGET"
+        run: cargo build -p svelo-cli --release --locked --target "$RELEASE_TARGET"
       - name: Native functional smoke test
         run: python scripts/release/smoke_release.py "$RELEASE_BINARY"
       - name: Package binary and metadata
@@ -150,13 +150,13 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       DESKTOP_TARGET: ${{ matrix.target }}
-      DESKTOP_BINARY: target/${{ matrix.target }}/release/archguard-desktop${{ matrix.suffix }}
+      DESKTOP_BINARY: target/${{ matrix.target }}/release/svelo-desktop${{ matrix.suffix }}
       WIX_VERSION: 5.0.2
       APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${{ matrix.appimage_arch }}.AppImage
       APPIMAGETOOL_SHA256: ${{ matrix.appimagetool_sha256 }}
       APPIMAGE_RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${{ matrix.appimage_arch }}
       APPIMAGE_RUNTIME_SHA256: ${{ matrix.runtime_sha256 }}
-      NOTARY_PROFILE: archguard-notary
+      NOTARY_PROFILE: svelo-notary
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -222,7 +222,7 @@ jobs:
             exit 1
           fi
       - name: Build locked release desktop app
-        run: cargo build -p archguard-desktop --release --locked --target "$DESKTOP_TARGET"
+        run: cargo build -p svelo-desktop --release --locked --target "$DESKTOP_TARGET"
       - name: Import Developer ID certificate into a temporary keychain
         if: matrix.platform == 'macos' && steps.signing.outputs.enabled == 'true'
         env:
@@ -277,12 +277,12 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$mount" dist-desktop/*.dmg
           trap 'hdiutil detach "$mount"' EXIT
           test -L "$mount/Applications"
-          plutil -lint "$mount/ArchGuard.app/Contents/Info.plist"
-          codesign --verify --deep --strict --verbose=2 "$mount/ArchGuard.app"
-          file "$mount/ArchGuard.app/Contents/MacOS/archguard-desktop"
+          plutil -lint "$mount/Svelo.app/Contents/Info.plist"
+          codesign --verify --deep --strict --verbose=2 "$mount/Svelo.app"
+          file "$mount/Svelo.app/Contents/MacOS/svelo-desktop"
           if [ "$SIGN" = true ]; then
             xcrun stapler validate dist-desktop/*.dmg
-            spctl --assess --type execute --verbose=2 "$mount/ArchGuard.app"
+            spctl --assess --type execute --verbose=2 "$mount/Svelo.app"
           fi
       - name: Import the Authenticode certificate and find signtool
         if: matrix.platform == 'windows' && steps.signing.outputs.enabled == 'true'
@@ -332,8 +332,8 @@ jobs:
           $target = Join-Path $env:RUNNER_TEMP 'msi-check'
           $process = Start-Process msiexec.exe -ArgumentList '/a', "`"$msi`"", '/qn', "TARGETDIR=`"$target`"" -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "msiexec /a failed with $($process.ExitCode)" }
-          $exe = Get-ChildItem -Recurse -Path $target -Filter archguard-desktop.exe
-          if (-not $exe) { throw 'archguard-desktop.exe missing from the MSI' }
+          $exe = Get-ChildItem -Recurse -Path $target -Filter svelo-desktop.exe
+          if (-not $exe) { throw 'svelo-desktop.exe missing from the MSI' }
           $exe.FullName
           if ($env:SIGN -eq 'true') {
             foreach ($file in @($msi, $exe.FullName)) {
@@ -354,8 +354,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/appimage-check"
           cd "$RUNNER_TEMP/appimage-check"
           "$image" --appimage-extract > /dev/null
-          test -x squashfs-root/usr/bin/archguard-desktop
-          desktop-file-validate squashfs-root/archguard.desktop
+          test -x squashfs-root/usr/bin/svelo-desktop
+          desktop-file-validate squashfs-root/svelo.desktop
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-candidate-${{ matrix.target }}
@@ -519,7 +519,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf 'ArchGuard %s\n\nCommit: %s\n\nFive native CLI builds passed smoke tests and ClamAV archive/binary scans. CI, RustSec advisories and secret scanning passed. Verify downloads with SHA256SUMS. See RELEASES.md for installation, signing and optional tool requirements.\n' "$RELEASE_VERSION" "$GITHUB_SHA" > "$RUNNER_TEMP/release-notes.md"
+          printf 'Svelo %s\n\nCommit: %s\n\nFive native CLI builds passed smoke tests and ClamAV archive/binary scans. CI, RustSec advisories and secret scanning passed. Verify downloads with SHA256SUMS. See RELEASES.md for installation, signing and optional tool requirements.\n' "$RELEASE_VERSION" "$GITHUB_SHA" > "$RUNNER_TEMP/release-notes.md"
           cat >> "$RUNNER_TEMP/release-notes.md" <<'NOTES'
 
           ## Desktop app
@@ -529,9 +529,9 @@ jobs:
           NOTES
           # The desktop job fails on a partial secret set, so presence of the certificate means signed.
           if [ "$MACOS_SIGNED" = true ]; then
-            echo '- macOS: signed with a Developer ID and notarized; drag ArchGuard.app to Applications.' >> "$RUNNER_TEMP/release-notes.md"
+            echo '- macOS: signed with a Developer ID and notarized; drag Svelo.app to Applications.' >> "$RUNNER_TEMP/release-notes.md"
           else
-            echo '- macOS: **not signed or notarized**. Drag ArchGuard.app to Applications, then right-click it and choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/ArchGuard.app`.' >> "$RUNNER_TEMP/release-notes.md"
+            echo '- macOS: **not signed or notarized**. Drag Svelo.app to Applications, then right-click it and choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/Svelo.app`.' >> "$RUNNER_TEMP/release-notes.md"
           fi
           if [ "$WINDOWS_SIGNED" = true ]; then
             echo '- Windows: the `.msi` and the exe are Authenticode-signed. SmartScreen can still warn while the certificate has little reputation.' >> "$RUNNER_TEMP/release-notes.md"
@@ -540,6 +540,6 @@ jobs:
           fi
           echo '- Linux: `chmod +x` the AppImage and run it; it needs glibc 2.39 or newer and fontconfig.' >> "$RUNNER_TEMP/release-notes.md"
           gh release create "$RELEASE_TAG" --verify-tag --draft \
-            --title "ArchGuard $RELEASE_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --title "Svelo $RELEASE_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" \
             dist/*.zip dist/*.tar.gz dist/SHA256SUMS bundle/*.zip bundle/*.sha256 \
             dist-desktop/*.dmg dist-desktop/*.msi dist-desktop/*.zip dist-desktop/*.AppImage dist-desktop/SHA256SUMS-desktop

@@ -16,11 +16,11 @@ def main():
     binary = args.binary.resolve()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='archguard-arc42-') as directory:
+    with tempfile.TemporaryDirectory(prefix='svelo-arc42-') as directory:
         root = Path(directory)
         (root / 'src/app').mkdir(parents=True)
         (root / 'src/domain').mkdir(parents=True)
-        (root / 'archguard.toml').write_text("derive_layers=false\n[project]\nsource_roots=['src']\nlanguages=['java']\n[modules]\ndepth=0\n[[architecture.goals]]\nname='Modifiability'\npriority='high'\nrationale='Independent changes'\n[[architecture.decisions]]\nid='ADR-1'\ntitle='Use ports'\nstatus='proposed'\nchosen_option='Interface boundary'\n")
+        (root / 'svelo.toml').write_text("derive_layers=false\n[project]\nsource_roots=['src']\nlanguages=['java']\n[modules]\ndepth=0\n[[architecture.goals]]\nname='Modifiability'\npriority='high'\nrationale='Independent changes'\n[[architecture.decisions]]\nid='ADR-1'\ntitle='Use ports'\nstatus='proposed'\nchosen_option='Interface boundary'\n")
         (root / 'src/app/Use.java').write_text('package app; public class Use { public int run(int n){if(n>0)return new domain.Model().value(); return 0;} }')
         (root / 'src/domain/Model.java').write_text('package domain; public class Model { public int value(){return 3;} }')
         (root / 'compose.yaml').write_text('services:\n  api:\n    image: api\n    environment:\n      WORKER_URL: http://worker:8080\n  worker:\n    image: worker\n')

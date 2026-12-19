@@ -16,13 +16,13 @@ def main():
     binary = args.binary.resolve()
     compiler = args.compiler.resolve()
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update({"ARCHGUARD_TRUST_PROJECT_COMPILER": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
-    with tempfile.TemporaryDirectory(prefix="archguard-ts-live-") as tmp:
+    env.update({"SVELO_TRUST_PROJECT_COMPILER": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+    with tempfile.TemporaryDirectory(prefix="svelo-ts-live-") as tmp:
         root = Path(tmp)
         (root / "src").mkdir()
         (root / "src/a.ts").write_text("export function first(n: number): number { return n; }\n")
         (root / "src/b.ts").write_text("import { first } from './a'; export function second(n: number): number { return first(n); }\n")
-        (root / "archguard.toml").write_text('[project]\nsource_roots=["src"]\nlanguages=["ts"]\n[modules]\ndepth=0\n[semantic.typescript]\ncompiler=' + json.dumps(str(compiler)) + '\n')
+        (root / "svelo.toml").write_text('[project]\nsource_roots=["src"]\nlanguages=["ts"]\n[modules]\ndepth=0\n[semantic.typescript]\ncompiler=' + json.dumps(str(compiler)) + '\n')
         (root / "tsconfig.json").write_text(json.dumps({"compilerOptions": {"strict": True, "target": "ES2020"}, "include": ["src/*.ts"]}))
 
         def command(*arguments, expected=0):

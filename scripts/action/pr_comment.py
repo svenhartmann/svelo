@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create or update ONE sticky ArchGuard comment on a pull request.
+"""Create or update ONE sticky Svelo comment on a pull request.
 
     pr_comment.py --repo OWNER/NAME --pr NUMBER --body FILE
 
@@ -16,11 +16,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-MARKER = '<!-- archguard-pr-comment -->'
+MARKER = '<!-- svelo-pr-comment -->'
 AUTHOR = 'github-actions[bot]'
 PER_PAGE = 100
 MAX_BODY = 65536
-NOTE = '\n\n> **Note:** ArchGuard truncated this comment to fit the GitHub size limit; see the job summary for the full text.'
+NOTE = '\n\n> **Note:** Svelo truncated this comment to fit the GitHub size limit; see the job summary for the full text.'
 
 
 def gh_api(*args, payload=None):

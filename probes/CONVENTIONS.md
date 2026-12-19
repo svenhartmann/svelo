@@ -1,24 +1,24 @@
 # Runtime input conventions (schema 1)
 
 This is the contract between programs that record runtime data and the
-ArchGuard importer (`crates/archguard-engine/src/runtime_traces*`). The
+Svelo importer (`crates/svelo-engine/src/runtime_traces*`). The
 decision behind it is [ADR 0004](../docs/adr/0004-runtime-probes.md).
-Any OpenTelemetry setup can produce valid input; the ArchGuard probes add
-the optional `archguard.*` attributes.
+Any OpenTelemetry setup can produce valid input; the Svelo probes add
+the optional `svelo.*` attributes.
 
 ## Files
 
 | Path | Format |
 | --- | --- |
-| `.archguard/runtime/**/*.jsonl` (up to 4 directory levels) | OTLP JSON Lines: one `ExportTraceServiceRequest` (`{"resourceSpans":[...]}`) per line, as in the [OTLP file exporter spec](https://opentelemetry.io/docs/specs/otel/protocol/file-exporter/) |
-| `.archguard/otel-traces.json` (legacy) | One OTLP JSON document, at most 16 MiB |
+| `.svelo/runtime/**/*.jsonl` (up to 4 directory levels) | OTLP JSON Lines: one `ExportTraceServiceRequest` (`{"resourceSpans":[...]}`) per line, as in the [OTLP file exporter spec](https://opentelemetry.io/docs/specs/otel/protocol/file-exporter/) |
+| `.svelo/otel-traces.json` (legacy) | One OTLP JSON document, at most 16 MiB |
 
 Files are read in path order. Symlinks are refused. Lines over 16 MiB, files
 over 1 GiB and spans beyond 500,000 are skipped with a diagnostic; the
 profile is then marked incomplete. A span repeated with the same trace and
 span id counts once.
 
-Probes write `.archguard/runtime/<run>/traces-<nnnn>.jsonl`:
+Probes write `.svelo/runtime/<run>/traces-<nnnn>.jsonl`:
 
 - `<run>` names one recording (for example a start time or a name the user
   chose); it may contain letters, digits, `-`, `_` and `.`.
@@ -39,13 +39,13 @@ Old attribute names are accepted next to the stable ones.
 | Attribute | Use |
 | --- | --- |
 | `service.name` | Service of all spans in the resource; `unknown_service` when absent |
-| `archguard.probe.schema` | Set by ArchGuard probes, currently `1` |
-| `archguard.sampling` | `always_on` or the sampling ratio; reported with every profile |
+| `svelo.probe.schema` | Set by Svelo probes, currently `1` |
+| `svelo.sampling` | `always_on` or the sampling ratio; reported with every profile |
 
 ### Request spans (kind SERVER or CONSUMER)
 
 Each such span is one request. So is a root span (no parent) of kind
-INTERNAL with `archguard.entry = true` (boolean): a CLI run, a tool call or
+INTERNAL with `svelo.entry = true` (boolean): a CLI run, a tool call or
 a desktop action, which have no HTTP request; its endpoint name is its span
 name. Its endpoint name is `http.request.method` (or
 `http.method`) plus `http.route`, else `rpc.service/rpc.method`, else the span
@@ -62,10 +62,10 @@ span), only the innermost one is counted.
 | Attribute | Use |
 | --- | --- |
 | `db.system.name` / `db.system` | Database system, e.g. `postgresql` |
-| `archguard.db.statement_hash` | Grouping key, preferred: set by ArchGuard probes, see below |
+| `svelo.db.statement_hash` | Grouping key, preferred: set by Svelo probes, see below |
 | `db.query.summary` | Grouping key when no hash exists |
 | `db.query.text` / `db.statement` | Shown as the statement, normalized (below). Grouping key when neither of the above exists |
-| `archguard.db.read_ms` | Time spent reading rows after execution (double, milliseconds) |
+| `svelo.db.read_ms` | Time spent reading rows after execution (double, milliseconds) |
 
 The span duration is taken as execution time as seen by the client, which
 includes network and pool wait.
@@ -85,7 +85,7 @@ positional placeholder `?1` becomes `??`. These cases follow the importer
 (`normalize_sql`) and are part of the contract, so producers and importer
 hash the same text.
 
-**`archguard.db.statement_hash`**: the first 16 lowercase hexadecimal
+**`svelo.db.statement_hash`**: the first 16 lowercase hexadecimal
 characters of SHA-256 over the UTF-8 bytes of the normalized text. Probes
 send the normalized text as `db.query.text` (or `db.statement`) next to it,
 so the statement can be shown. They do not enable `db.query.summary`; if an
@@ -98,7 +98,7 @@ Test vector for producers:
 | --- | --- |
 | Input | `SELECT *  FROM orders /* by id */ WHERE id = 42 AND status = 'it''s' AND tag = @p0 -- tag` |
 | Normalized | `SELECT * FROM orders WHERE id = ? AND status = ? AND tag = @p0` |
-| `archguard.db.statement_hash` | `5acbd1b5486068b4` |
+| `svelo.db.statement_hash` | `5acbd1b5486068b4` |
 
 ### Call site (on the database span or on a database span wrapping it)
 
@@ -107,7 +107,7 @@ Test vector for producers:
 | `code.function.name` (old: `code.namespace` + `code.function`) | The declared method, see below |
 | `code.file.path` (old: `code.filepath`) | Source file, see below |
 | `code.line.number` (old: `code.lineno`) | Line of the call |
-| `archguard.callsite.source` | How the probe found the site: `stack`, `tag` or `none` |
+| `svelo.callsite.source` | How the probe found the site: `stack`, `tag` or `none` |
 
 **`code.function.name`** is `<namespace or package>.<type>.<method>`, `.`
 between all parts; nested types as the runtime names them (`Outer+Inner` in
@@ -150,8 +150,8 @@ generically, never per project:
 | span `name` | `<Type>.<Method>` (short type name) |
 | `code.function.name` | The declared method, as for call sites |
 | `code.file.path`, `code.line.number` | The call site in the calling method, when the stack has it |
-| `archguard.section.kind` | `controller`, `service`, `repository`, `component` or `method` |
-| `archguard.caller.function` | The calling method, compiler-generated names mapped back |
+| `svelo.section.kind` | `controller`, `service`, `repository`, `component` or `method` |
+| `svelo.caller.function` | The calling method, compiler-generated names mapped back |
 
 Rules:
 
@@ -165,7 +165,7 @@ Rules:
 - Getters, framework types and the probe itself are not boundaries.
   Probes may stop recording method spans of a request after a configurable
   number (default 500, the importer's limit per request) and then set
-  `archguard.sections.truncated = true` on the request span.
+  `svelo.sections.truncated = true` on the request span.
 
 ### Samples (sampling profiler)
 
@@ -178,10 +178,10 @@ the samples:
 
 | Attribute | Type | Use |
 | --- | --- | --- |
-| `archguard.profile.interval_ms` | double | The sampler's configured interval |
-| `archguard.profile.clock` | string | `cpu`: only threads running code are sampled (Java JFR `jdk.ExecutionSample`); `wall`: running and waiting threads are sampled (.NET EventPipe sample profiler) |
-| `archguard.profile.samples` | int | Samples attributed to this span, including those of stacks left out below |
-| `archguard.profile.stacks` | string array | Folded stacks: frames root first, separated by `;`, then one space and the number of samples, e.g. `Shop.Orders.OrderController.Get;Shop.Pricing.PriceCalculator.Total 3` |
+| `svelo.profile.interval_ms` | double | The sampler's configured interval |
+| `svelo.profile.clock` | string | `cpu`: only threads running code are sampled (Java JFR `jdk.ExecutionSample`); `wall`: running and waiting threads are sampled (.NET EventPipe sample profiler) |
+| `svelo.profile.samples` | int | Samples attributed to this span, including those of stacks left out below |
+| `svelo.profile.stacks` | string array | Folded stacks: frames root first, separated by `;`, then one space and the number of samples, e.g. `Shop.Orders.OrderController.Get;Shop.Pricing.PriceCalculator.Total 3` |
 
 Rules:
 
@@ -191,7 +191,7 @@ Rules:
   code stay: the leaf frame is where the time was spent.
 - At most 64 frames per stack, the ones nearest to the leaf.
 - At most 100 distinct stacks per span, the most frequent first; the samples
-  of the stacks left out still count in `archguard.profile.samples`.
+  of the stacks left out still count in `svelo.profile.samples`.
 - A span without samples has none of these attributes.
 
 The importer derives per request and per span the number of samples, and
@@ -240,20 +240,20 @@ Producers must not write:
 Paths (`url.path`, `http.route`) are kept: they are needed to tell
 requests apart, and routes keep IDs out where the framework knows them.
 
-Files under `.archguard/runtime/` may be committed or shared by mistake, so
+Files under `.svelo/runtime/` may be committed or shared by mistake, so
 this holds even though the importer keeps no other attribute values than
 those listed here. It additionally replaces literals in query texts.
 
 ## Changes
 
 A change that makes older input read differently needs a new
-`archguard.probe.schema` value, and the importer keeps reading the old one.
+`svelo.probe.schema` value, and the importer keeps reading the old one.
 
 - 2026-11-09: file numbering, hash algorithm, normalization, method and
   file formats, outgoing call names, span kind and the privacy list fixed
   after the first Java probe. The hash now wins over `db.query.summary`; no
   producer sent both before, so schema 1 stays.
-- 2026-11-09: marked INTERNAL root spans (`archguard.entry`) are requests.
+- 2026-11-09: marked INTERNAL root spans (`svelo.entry`) are requests.
 - 2026-11-09: method spans at application boundaries (controller, service,
   repository, component, method), recorded generically, with async
   durations to completion and nesting.
@@ -262,5 +262,5 @@ A change that makes older input read differently needs a new
   project root, client identity, headers and exception text added to the
   privacy list.
 - 2026-11-18: optional samples of a sampling profiler on spans
-  (`archguard.profile.*`, folded stacks). Older input has none, so schema 1
+  (`svelo.profile.*`, folded stacks). Older input has none, so schema 1
   stays.

@@ -1,0 +1,87 @@
+[
+  {
+    "case": "this repository, level 2 (source roots below the crates)",
+    "names": ["svelo-analysis/src", "svelo-cli/src", "svelo-cli", "svelo-core/src", "svelo-desktop/src", "svelo-desktop", "svelo-engine/src/semantic_calls", "svelo-engine/src", "svelo-extract/src/kotlin", "svelo-extract/src", "svelo-mcp/src", "svelo-report/src", "svelo-store/src"],
+    "labels": ["svelo-analysis", "svelo-cli/src", "svelo-cli", "svelo-core", "svelo-desktop/src", "svelo-desktop", "svelo-engine/semantic_calls", "svelo-engine", "svelo-extract/kotlin", "svelo-extract", "svelo-mcp", "svelo-report", "svelo-store"]
+  },
+  {
+    "case": "this repository, level 2 with the crates directory",
+    "names": ["crates/svelo-analysis/src", "crates/svelo-engine/src/semantic_calls", "crates/svelo-engine/src", "crates/svelo-extract/src/kotlin"],
+    "labels": ["svelo-analysis", "svelo-engine/semantic_calls", "svelo-engine", "svelo-extract/kotlin"]
+  },
+  {
+    "case": "this repository, level 3 below one crate",
+    "names": ["svelo-desktop/src/architecture_ui", "svelo-desktop/src/calls_ui", "svelo-desktop/src/export"],
+    "labels": ["architecture_ui", "calls_ui", "export"]
+  },
+  {
+    "case": "Rust workspace with a sub-package",
+    "names": ["crates/x/src", "crates/y/src/sub"],
+    "labels": ["x", "y/sub"]
+  },
+  {
+    "case": "examples/service-shop, level 2",
+    "names": ["catalog", "gateway", "inventory", "notifications", "orders", "payments", "pricing", "promotions", "risk", "shipping", "test"],
+    "labels": ["catalog", "gateway", "inventory", "notifications", "orders", "payments", "pricing", "promotions", "risk", "shipping", "test"]
+  },
+  {
+    "case": "a crate root next to its source root keeps the distinguishing segment",
+    "names": ["crates/engine/src", "crates/cli/src", "crates/cli"],
+    "labels": ["engine", "cli/src", "cli"]
+  },
+  {
+    "case": "a single block",
+    "names": ["crates/svelo-report/src"],
+    "labels": ["svelo-report"]
+  },
+  {
+    "case": "Maven packages",
+    "names": ["src/main/java/com/example/a", "src/main/java/com/example/b"],
+    "labels": ["a", "b"]
+  },
+  {
+    "case": "SwiftPM targets",
+    "names": ["Sources/App", "Sources/Core"],
+    "labels": ["App", "Core"]
+  },
+  {
+    "case": "no common prefix",
+    "names": ["x/a/src", "y/a/src", "src"],
+    "labels": ["x/a", "y/a", "src"]
+  },
+  {
+    "case": "dropping a source root would collide",
+    "names": ["a/src/x", "a/x"],
+    "labels": ["src/x", "x"]
+  },
+  {
+    "case": "only a source root",
+    "names": ["lib"],
+    "labels": ["lib"]
+  },
+  {
+    "case": "a Cargo workspace with a build script",
+    "names": ["crates/svelo-analysis/src", "crates/svelo-cli/src", "crates/svelo-cli/build.rs", "crates/svelo-engine/src/semantic_calls"],
+    "labels": ["svelo-analysis", "svelo-cli", "svelo-cli/build.rs", "svelo-engine/semantic_calls"]
+  },
+  {
+    "case": "Maven modules drop src/main/java",
+    "names": ["orders/src/main/java/com/shop/orders", "billing/src/main/java/com/shop/billing"],
+    "labels": ["orders/com/shop/orders", "billing/com/shop/billing"]
+  },
+  {
+    "case": "only the src root",
+    "names": ["src"],
+    "labels": ["src"]
+  },
+  {
+    "case": "two source roots of one block keep their names",
+    "names": ["app/src", "app/lib"],
+    "labels": ["src", "lib"]
+  },
+  {
+    "case": "unrelated names stay whole",
+    "names": ["services/catalog", "dev.js"],
+    "labels": ["services/catalog", "dev.js"]
+  }
+]

@@ -40,7 +40,7 @@ class BuildTests(unittest.TestCase):
     def test_locales_inventory_and_repository_links(self):
         inventory = json.loads((SOURCE / 'data/languages.json').read_text())
         guides = len(list((SOURCE / 'docs').glob('*.html'))) - 1
-        for repository in (None, 'example/archguard'):
+        for repository in (None, 'example/svelo'):
             with self.subTest(repository=repository), tempfile.TemporaryDirectory() as directory:
                 out = Path(directory) / 'public'
                 self.build(out, repository)
@@ -52,7 +52,7 @@ class BuildTests(unittest.TestCase):
                         self.assertIn(language['name'], text)
                     self.assertNotIn('@@', text)
                     self.assertIn(f'{len(inventory)} ' + ('languages.' if locale == 'en' else 'Sprachen.'), text)
-                    self.assertEqual('https://raw.githubusercontent.com/example/archguard/' in text, bool(repository))
+                    self.assertEqual('https://raw.githubusercontent.com/example/svelo/' in text, bool(repository))
                 self.assertIn(f'Browse all {guides} guides', (out / 'index.html').read_text())
                 for page in out.rglob('*.html'):
                     self.assertNotIn('@@', page.read_text(), str(page))
@@ -75,7 +75,7 @@ class BuildTests(unittest.TestCase):
     def test_handbook_navigation_and_search_use_final_content(self):
         navigation = json.loads((SOURCE / 'data/docs-navigation.json').read_text())
         slugs = [page['slug'] for group in navigation for page in group['pages']]
-        for repository in (None, 'example/archguard'):
+        for repository in (None, 'example/svelo'):
             with self.subTest(repository=repository), tempfile.TemporaryDirectory() as directory:
                 out = Path(directory) / 'public'
                 self.build(out, repository)
@@ -85,7 +85,7 @@ class BuildTests(unittest.TestCase):
                     self.assertEqual({row['url'].split('#')[0] for row in index},
                                      {'index.html', *(slug + '.html' for slug in slugs)})
                     self.assertNotIn('@@', json.dumps(index))
-                    self.assertEqual('raw.githubusercontent.com/example/archguard' in json.dumps(index),
+                    self.assertEqual('raw.githubusercontent.com/example/svelo' in json.dumps(index),
                                      bool(repository))
                     for row in index:
                         filename, _, anchor = row['url'].partition('#')

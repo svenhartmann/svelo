@@ -2,7 +2,7 @@
 """Count captured retrieval text, not billable API usage. Requires tiktoken.
 
 Run capture_context_baseline.py and capture_context_benchmark.py first.
-Inputs and results default to .archguard/reports/context-token-benchmark/.
+Inputs and results default to .svelo/reports/context-token-benchmark/.
 """
 import argparse
 from datetime import datetime, timezone
@@ -45,7 +45,7 @@ def totals(rows, single_schema, catalog_schema):
 def main():
     import tiktoken
 
-    base = Path('.archguard/reports/context-token-benchmark')
+    base = Path('.svelo/reports/context-token-benchmark')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', type=Path, default=base / 'baseline')
     parser.add_argument('--mcp', type=Path, default=base / 'mcp')

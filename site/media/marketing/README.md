@@ -1,27 +1,27 @@
 # Marketing captures
 
-These are real offscreen renders of ArchGuard's desktop widgets, recorded on
+These are real offscreen renders of Svelo's desktop widgets, recorded on
 2026-11-20 from fresh public upstream clones. No graph, terminal output or metric
 was painted into an image. The projects are pinned in `sources.json`, including
 the exact requested source configuration and the hash of each upstream license file.
 The desktop repository overview can additionally aggregate discovered project scopes
 (for example NestJS samples); the screenshot keeps that broader overview visible.
 
-Build the desktop app at the `archguard_source_commit` in that manifest:
+Build the desktop app at the `svelo_source_commit` in that manifest:
 
 ```sh
-cargo build --locked -p archguard-desktop -p archguard-cli \
-  --features archguard-desktop/snapshot
+cargo build --locked -p svelo-desktop -p svelo-cli \
+  --features svelo-desktop/snapshot
 python3 site/media/marketing/capture.py \
-  --app target/debug/archguard-desktop \
-  --sources /tmp/archguard-marketing-fresh-sources
+  --app target/debug/svelo-desktop \
+  --sources /tmp/svelo-marketing-fresh-sources
 python3 site/media/marketing/record-session.py \
-  --cli target/debug/archguard \
-  --project /tmp/archguard-marketing-fresh-sources/commons-collections \
+  --cli target/debug/svelo \
+  --project /tmp/svelo-marketing-fresh-sources/commons-collections \
   --out site/assets/marketing/mcp-session.json
 python3 site/media/marketing/record-cli.py \
-  --cli target/debug/archguard \
-  --sources /tmp/archguard-marketing-fresh-sources
+  --cli target/debug/svelo \
+  --sources /tmp/svelo-marketing-fresh-sources
 python3 site/media/marketing/render-gallery.py
 ```
 

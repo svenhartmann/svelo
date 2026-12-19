@@ -1,6 +1,6 @@
 {
   "capture_date": "2026-11-20",
-  "archguard_source_commit": "18fc5437afad88d3738513c966375ce4c7f97645",
+  "svelo_source_commit": "18fc5437afad88d3738513c966375ce4c7f97645",
   "projects": [
     {
       "id": "commons-collections",

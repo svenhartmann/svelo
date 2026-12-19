@@ -1,5 +1,5 @@
-// Record a few real request traces of the local shop into .archguard/otel-traces.json
-// (OTLP JSON, read by `archguard services` and the arc42 chapter 6 sequence diagrams).
+// Record a few real request traces of the local shop into .svelo/otel-traces.json
+// (OTLP JSON, read by `svelo services` and the arc42 chapter 6 sequence diagrams).
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -36,7 +36,7 @@ const resourceSpans = [...spans].sort(([a], [b]) => a.localeCompare(b)).map(([se
   resource: {attributes: [{key: 'service.name', value: {stringValue: service}}]},
   scopeSpans: [{scope: {name: 'service-shop/runtime/http.js'}, spans: list}],
 }));
-const out = path.join(root, '.archguard', 'otel-traces.json');
+const out = path.join(root, '.svelo', 'otel-traces.json');
 mkdirSync(path.dirname(out), {recursive: true});
 writeFileSync(out, JSON.stringify({resourceSpans}, null, 1) + '\n');
 console.log(`Recorded ${[...spans.values()].flat().length} spans from ${spans.size} services in ${path.relative(root, out)}`);

@@ -6,14 +6,14 @@
   <meta name="description" content="Open-Source-Softwarearchitekturanalyse für 12 Sprachen: Abhängigkeitsgraphen, SCC-Zyklusgruppen, Lakos-Metriken (ACD/NCCD), Service- &amp; Datastore-Topologien, Elasticsearch-Lineage, CI-Gates und lokaler MCP-Server für Coding-Agents.">
   <meta name="theme-color" content="#091426">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="ArchGuard — Architekturanalyse für Code, Services und Agents.">
+  <meta property="og:title" content="Svelo — Architekturanalyse für Code, Services und Agents.">
   <meta property="og:description" content="Lokale, deterministische Architekturanalyse über 12 Sprachen ohne Projekt-Build. Native Desktop-App, CI-CLI mit Baselines und SARIF sowie lokaler MCP-Server. MIT / Apache-2.0.">
   <meta property="og:image" content="../assets/world.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="ArchGuard — Architekturanalyse für Code, Services und Agents.">
+  <meta name="twitter:title" content="Svelo — Architekturanalyse für Code, Services und Agents.">
   <meta name="twitter:description" content="SCC-Zyklen, Lakos-Metriken, Service-/DB-/Elasticsearch-Lineage, CI-Gates und begrenzter lokaler MCP — ein natives Rust-Werkzeug für 12 Sprachen.">
   <meta name="twitter:image" content="../assets/world.png">
-  <title>ArchGuard — Architekturanalyse für Code, Services und Agents.</title>
+  <title>Svelo — Architekturanalyse für Code, Services und Agents.</title>
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../styles.css">
   <script src="../site.js" defer></script>
@@ -21,7 +21,7 @@
 <body class="home">
 <a class="skip" href="#main">Zum Inhalt</a>
 <header class="header wrap">
-  <a class="brand" href="index.html" aria-label="ArchGuard Startseite"><span class="mark" aria-hidden="true">A<span>G</span></span> ArchGuard</a>
+  <a class="brand" href="index.html" aria-label="Svelo Startseite"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>
   <nav aria-label="Hauptnavigation">
     <a href="#explore">Tour</a>
     <a href="#examples">Beispiele</a>
@@ -38,7 +38,7 @@
   <div class="hero-copy">
     <div class="eyebrow">OPEN-SOURCE-ARCHITEKTURANALYSE · DESKTOP · CLI · MCP</div>
     <h1>Architekturanalyse für Code, Services und Agents. <em>Lokal, deterministisch, Open Source.</em></h1>
-    <p class="hero-lead">ArchGuard extrahiert Abhängigkeitsgraphen, SCC-Zyklusgruppen, Lakos-Metriken (ACD/NCCD), Service-Topologien, Datenbank- und Elasticsearch-Beziehungen sowie UI-Flows und Domänenmodelle direkt aus dem Repository — ohne Projekt-Build und über 12 Sprachen hinweg. Als native Desktop-App, CLI für deterministische CI-Gates und lokaler MCP-Server mit begrenztem Kontext für Coding-Agents.</p>
+    <p class="hero-lead">Svelo extrahiert Abhängigkeitsgraphen, SCC-Zyklusgruppen, Lakos-Metriken (ACD/NCCD), Service-Topologien, Datenbank- und Elasticsearch-Beziehungen sowie UI-Flows und Domänenmodelle direkt aus dem Repository — ohne Projekt-Build und über 12 Sprachen hinweg. Als native Desktop-App, CLI für deterministische CI-Gates und lokaler MCP-Server mit begrenztem Kontext für Coding-Agents.</p>
     <div class="hero-install terminal">
       <!--repo-->
       <div class="hero-install-bar">
@@ -59,7 +59,7 @@
         <span class="hero-install-label">Baut <strong>Desktop-App + CLI</strong> aus dem Quellcode</span>
       </div>
       <div class="hero-install-row">
-        <pre><code>cargo install --path crates/archguard-cli --locked</code></pre>
+        <pre><code>cargo install --path crates/svelo-cli --locked</code></pre>
         <button class="copy" type="button" aria-label="Build-Befehl kopieren">Kopieren</button>
       </div>
       <!--/norepo-->
@@ -74,14 +74,14 @@
     <div class="hero-screen">
       <div class="screen-bar">
         <span><i></i><i></i><i></i></span>
-        <span data-hero-label>ArchGuard / WORLD VIEW</span>
+        <span data-hero-label>Svelo / WORLD VIEW</span>
         <div class="stage-switch" role="group" aria-label="Vorschau wechseln">
           <button type="button" data-hero-view="world" aria-pressed="true">Code-Welt</button>
           <button type="button" data-hero-view="eshop-world" aria-pressed="false">Service-Karte</button>
         </div>
       </div>
-      <a data-hero-link href="../assets/world.png" aria-label="Vorschau der ArchGuard Desktop-App in voller Auflösung öffnen">
-        <img data-hero-image src="../assets/world.png" width="1480" height="920" alt="Apache Commons Collections in der ArchGuard World View: Pakete als Bezirke, Abhängigkeiten als Kanten, Paket-Zyklen in Rot">
+      <a data-hero-link href="../assets/world.png" aria-label="Vorschau der Svelo Desktop-App in voller Auflösung öffnen">
+        <img data-hero-image src="../assets/world.png" width="1480" height="920" alt="Apache Commons Collections in der Svelo World View: Pakete als Bezirke, Abhängigkeiten als Kanten, Paket-Zyklen in Rot">
       </a>
     </div>
     <div class="hero-caption">
@@ -105,7 +105,7 @@
     <article>
       <span class="pillar-kicker">01 · INFERENZ VOR KONFIGURATION</span>
       <h2>Vollständiger Abhängigkeitsgraph ohne Build-Setup.</h2>
-      <p>Import-Graphen, Pakethierarchie, Zyklusgruppen (SCC) und Schichtvorschläge werden direkt aus dem Repository abgeleitet. Eine <code>archguard.toml</code> ist erst nötig, wenn Regeln zu CI-Gates werden.</p>
+      <p>Import-Graphen, Pakethierarchie, Zyklusgruppen (SCC) und Schichtvorschläge werden direkt aus dem Repository abgeleitet. Eine <code>svelo.toml</code> ist erst nötig, wenn Regeln zu CI-Gates werden.</p>
     </article>
     <article>
       <span class="pillar-kicker">02 · DETERMINISTISCHE CI-GATES &amp; MCP</span>
@@ -181,7 +181,7 @@
       <p>Statt ganze Repositories zu greppen oder den Kontext mit Rohgraphen zu fluten, rufen Agents gezielt <code>change_context</code>, <code>edge_evidence</code>, <code>cycles_list</code> und <code>compare</code> auf. Antworten sind stabil sortiert, auf 4 KiB begrenzt und über IDs paginierbar.</p>
       <div class="code dark-code">
         <button class="copy" type="button" aria-label="MCP-Server-Befehl kopieren">Kopieren</button>
-        <pre><code>archguard mcp --root /pfad/zum/projekt</code></pre>
+        <pre><code>svelo mcp --root /pfad/zum/projekt</code></pre>
       </div>
       <div class="agent-prompt-list">
         <p class="prompt-heading">Beispiel-Prompts:</p>
@@ -224,11 +224,11 @@
       <span class="tag">CI-GATE · BASELINES · SARIF · GITHUB ACTION</span>
       <h3>Schichtregeln und Kopplungsgrenzen im Pull Request.</h3>
       <p class="question">Bestehende Befunde einmalig als Baseline festhalten. CI blockiert nur Regressionen.</p>
-      <p>Vorhandene Architektur-Befunde werden per <code>archguard baseline write</code> fixiert. Im Pull Request meldet <code>archguard check --baseline</code> ausschließlich neue Verstöße, exportiert SARIF für GitHub Code Scanning und kommentiert KPI-Deltas (ACD, NCCD, zyklische Knoten) mit Datei und Zeile.</p>
+      <p>Vorhandene Architektur-Befunde werden per <code>svelo baseline write</code> fixiert. Im Pull Request meldet <code>svelo check --baseline</code> ausschließlich neue Verstöße, exportiert SARIF für GitHub Code Scanning und kommentiert KPI-Deltas (ACD, NCCD, zyklische Knoten) mit Datei und Zeile.</p>
       <div class="code">
         <button class="copy" type="button" aria-label="CI-Gate-Befehle kopieren">Kopieren</button>
-        <pre><code>archguard check . --baseline
-archguard review . --base main --format pr-comment</code></pre>
+        <pre><code>svelo check . --baseline
+svelo review . --base main --format pr-comment</code></pre>
       </div>
       <p class="small">Aufgezeichnetes Ergebnis für Spring PetClinic: <a href="../assets/marketing/petclinic-check.json">Check-JSON</a> · <a href="about.html#marketing-sources">Quellstand</a>.</p>
       <details class="recorded-evidence"><summary>Aufgezeichnetes PR-Kommentar-Markdown ansehen</summary><pre><code>## Architektur-Review
@@ -243,10 +243,10 @@ archguard review . --base main --format pr-comment</code></pre>
 - org/springframework/samples/petclinic/owner/PetController.java (207 lines) — Direct coupling: 0 incoming + 8 outgoing (+16)</code></pre></details>
       <a class="text-link" href="docs/ci.html">CI-Gate einrichten <span aria-hidden="true">→</span></a>
     </div>
-    <div class="pr-preview" aria-label="Aufgezeichneter ArchGuard Pull-Request-Kommentar für Spring PetClinic">
+    <div class="pr-preview" aria-label="Aufgezeichneter Svelo Pull-Request-Kommentar für Spring PetClinic">
       <div class="pr-header">
         <span class="pr-avatar" aria-hidden="true">GH</span>
-        <div><strong>github-actions[bot]</strong> · ArchGuard GitHub Action</div>
+        <div><strong>github-actions[bot]</strong> · Svelo GitHub Action</div>
         <span class="pr-status-fail">1 neuer Befund</span>
       </div>
       <div class="pr-body">
@@ -276,7 +276,7 @@ archguard review . --base main --format pr-comment</code></pre>
       <p>Virtuelle Schnitte (<code>cut_edge</code>), Modul-Verschiebungen und Zusammenführungen berechnen direkt am In-Memory-Graphen die exakte Auswirkung auf SCC-Zyklusgruppen und Average Component Dependency (ACD) — ohne Quelldateien zu verändern.</p>
       <div class="code">
         <button class="copy" type="button" aria-label="Simulations-Befehl kopieren">Kopieren</button>
-        <pre><code>archguard simulate . --ops operations.json --format json</code></pre>
+        <pre><code>svelo simulate . --ops operations.json --format json</code></pre>
       </div>
       <p class="small">Wechsle die echte Desktop-Aufnahme für Apache Commons Collections vor und nach dem Schnitt <code>comparators → ComparatorUtils.java</code>. <a href="about.html#marketing-sources">Quellstand</a>.</p>
       <a class="text-link" href="docs/cli.html#simulate">Wie Simulation funktioniert <span aria-hidden="true">→</span></a>
@@ -304,7 +304,7 @@ archguard review . --base main --format pr-comment</code></pre>
       <h3>Index-Mappings, Analyzer-Ketten und Schreiber ohne Cluster.</h3>
       <p class="question">Indizes, Analyzer-Ketten, Tokenizer, Stoppwort-Filter und schreibende Services in einem UML-Diagramm.</p>
       <p>Parst Terraform (<code>elasticstack_*</code>, OpenSearch), JSON/YAML-Definitionen, Spring Data, Python-DSL, <code>.http</code>-/<code>curl</code>-Skripte sowie Java-, C#-, Python- und TypeScript-Clients statisch — ohne Cluster-Verbindung und ohne <code>terraform</code>. Zeigt Mehrfach-Schreiber, undeklarierte Pipelines und alle Felder hinter einem Filter oder Tokenizer.</p>
-      <p class="small">Aufnahmen aus <code>elastic/examples</code> in der ArchGuard-Desktop-Ansicht Database.</p>
+      <p class="small">Aufnahmen aus <code>elastic/examples</code> in der Svelo-Desktop-Ansicht Database.</p>
       <a class="text-link" href="docs/services.html#elasticsearch">Elasticsearch- &amp; Datastore-Topologie <span aria-hidden="true">→</span></a>
     </div>
     <div class="sim-stage es-stage" data-es-stage>
@@ -315,7 +315,7 @@ archguard review . --base main --format pr-comment</code></pre>
       </div>
       <figure class="gallery">
         <a class="light-stage" data-es-link href="../assets/marketing/es-filter-stop.png" aria-label="Elasticsearch Index-Diagramm Screenshot in voller Auflösung öffnen">
-          <img data-es-image src="../assets/marketing/es-filter-stop.png" width="1983" height="1220" loading="lazy" alt="Elasticsearch Index-Diagramm in ArchGuard: Index als UML-Box neben zwei Analyzern und dem gemeinsamen Stoppwort-Filter english_stop_questions">
+          <img data-es-image src="../assets/marketing/es-filter-stop.png" width="1983" height="1220" loading="lazy" alt="Elasticsearch Index-Diagramm in Svelo: Index als UML-Box neben zwei Analyzern und dem gemeinsamen Stoppwort-Filter english_stop_questions">
         </a>
         <figcaption>
           <p data-es-caption><strong>Stoppwort-Filter &amp; „Used by“:</strong> Ein Klick auf <code>english_stop_questions</code> zeigt sofort beide abhängigen Analyzer (<code>english_bigrams</code>, <code>english_questions</code>) und die betroffenen Felder.</p>
@@ -331,7 +331,7 @@ archguard review . --base main --format pr-comment</code></pre>
       <div class="eyebrow">SYSTEMÜBERGREIFENDE ANALYSE</div>
       <h2>Von Frontend-Routen bis zu SQL-Tabellen und API-Verträgen.</h2>
     </div>
-    <p>ArchGuard verknüpft Code-Abhängigkeiten mit Deployment-Manifesten, Datastore-Zugriffen, UI-Berechtigungen, Domänenmodellen, API-Verträgen und arc42-Dokumentation in einem gemeinsamen Modell.</p>
+    <p>Svelo verknüpft Code-Abhängigkeiten mit Deployment-Manifesten, Datastore-Zugriffen, UI-Berechtigungen, Domänenmodellen, API-Verträgen und arc42-Dokumentation in einem gemeinsamen Modell.</p>
   </div>
   <div class="docs-cards">
     <a class="doc-card" href="docs/services.html">
@@ -379,7 +379,7 @@ archguard review . --base main --format pr-comment</code></pre>
   <div class="proof-grid">
     <article class="example proof-card">
       <a class="proof-thumb" href="../assets/kafka-world.png" aria-label="Apache Kafka World View Screenshot öffnen">
-        <img src="../assets/kafka-world.png" width="1480" height="920" loading="lazy" alt="Apache Kafka Paket-Zyklen in der World View der ArchGuard Desktop-App">
+        <img src="../assets/kafka-world.png" width="1480" height="920" loading="lazy" alt="Apache Kafka Paket-Zyklen in der World View der Svelo Desktop-App">
       </a>
       <div class="proof-body">
         <span class="tag">GROSSE JAVA-CODEBASIS</span>
@@ -392,7 +392,7 @@ archguard review . --base main --format pr-comment</code></pre>
 
     <article class="example proof-card">
       <a class="proof-thumb" href="../assets/eshop-services.png" aria-label="Microsoft eShop Event-Zyklus Screenshot öffnen">
-        <img src="../assets/eshop-services.png" width="1480" height="920" loading="lazy" alt="Hergeleiteter Event-Zyklus von Microsoft eShop mit Quellbelegen in ArchGuard">
+        <img src="../assets/eshop-services.png" width="1480" height="920" loading="lazy" alt="Hergeleiteter Event-Zyklus von Microsoft eShop mit Quellbelegen in Svelo">
       </a>
       <div class="proof-body">
         <span class="tag">.NET ASPIRE · MICROSERVICES</span>
@@ -405,7 +405,7 @@ archguard review . --base main --format pr-comment</code></pre>
 
     <article class="example proof-card">
       <a class="proof-thumb" href="../assets/otel-cycle.png" aria-label="OpenTelemetry Demo Konfigurationszyklus Screenshot öffnen">
-        <img src="../assets/otel-cycle.png" width="1480" height="920" loading="lazy" alt="OpenTelemetry Demo Konfigurationszyklus rund um otel-collector in der ArchGuard Desktop-App">
+        <img src="../assets/otel-cycle.png" width="1480" height="920" loading="lazy" alt="OpenTelemetry Demo Konfigurationszyklus rund um otel-collector in der Svelo Desktop-App">
       </a>
       <div class="proof-body">
         <span class="tag">POLYGLOT · GO / JAVA / C# / TS / RUST</span>
@@ -500,8 +500,8 @@ archguard review . --base main --format pr-comment</code></pre>
     <div>
       <div class="eyebrow">INSTALLATION</div>
       <h2>Desktop-App und CLI installieren.</h2>
-      <!--repo--><p>Ein prüfsummen-verifizierter Befehl installiert Desktop-App und CLI (geprüft gegen <code>SHA256SUMS</code> des Releases). Lokal, ohne Account und ohne Telemetrie; Updates per <code>archguard update</code>.</p><!--/repo-->
-      <!--norepo--><p>ArchGuard mit einer Rust-Toolchain lokal bauen und anschließend direkt gegen jedes Repository starten.</p><!--/norepo-->
+      <!--repo--><p>Ein prüfsummen-verifizierter Befehl installiert Desktop-App und CLI (geprüft gegen <code>SHA256SUMS</code> des Releases). Lokal, ohne Account und ohne Telemetrie; Updates per <code>svelo update</code>.</p><!--/repo-->
+      <!--norepo--><p>Svelo mit einer Rust-Toolchain lokal bauen und anschließend direkt gegen jedes Repository starten.</p><!--/norepo-->
       <div class="start-links">
         <a class="text-link" href="docs/getting-started.html">Alle Installationswege &amp; erste Schritte <span aria-hidden="true">→</span></a>
         <a class="text-link repo-link" href="@@REPOSITORY_URL@@" hidden>Quellcode auf GitHub <span aria-hidden="true">↗</span></a>
@@ -526,7 +526,7 @@ archguard review . --base main --format pr-comment</code></pre>
           <span class="step-label">1. AUS DEM QUELLCODE BAUEN</span>
           <button type="button" class="copy" aria-label="Build-Befehl kopieren">Kopieren</button>
         </div>
-        <pre><code>cargo install --path crates/archguard-cli --locked</code></pre>
+        <pre><code>cargo install --path crates/svelo-cli --locked</code></pre>
         <!--/norepo-->
       </div>
       <div class="terminal">
@@ -535,13 +535,13 @@ archguard review . --base main --format pr-comment</code></pre>
           <button type="button" class="copy" aria-label="Analyse-Befehle kopieren">Kopieren</button>
         </div>
         <!--repo-->
-        <pre><code>archguard check .
-archguard diagram .</code></pre>
-        <p>Desktop-App: <code>~/Applications/ArchGuard.app</code> öffnen (macOS) oder <code>archguard-desktop .</code> starten (Linux / Windows).</p>
+        <pre><code>svelo check .
+svelo diagram .</code></pre>
+        <p>Desktop-App: <code>~/Applications/Svelo.app</code> öffnen (macOS) oder <code>svelo-desktop .</code> starten (Linux / Windows).</p>
         <!--/repo-->
         <!--norepo-->
-        <pre><code>archguard check .
-cargo run --release -p archguard-desktop -- .</code></pre>
+        <pre><code>svelo check .
+cargo run --release -p svelo-desktop -- .</code></pre>
         <p>Über <strong>Datei → Projekt öffnen…</strong> lässt sich in der Desktop-App jederzeit ein anderes Repository laden.</p>
         <!--/norepo-->
       </div>
@@ -561,12 +561,12 @@ cargo run --release -p archguard-desktop -- .</code></pre>
     <a class="doc-card" href="compare/index.html">
       <span class="tag">VERGLEICH</span>
       <h2>Architekturwerkzeuge vergleichen</h2>
-      <p>Wie sich ArchGuard im Vergleich zu Structure101, Sonargraph, jQAssistant und dependency-cruiser einordnet.</p>
+      <p>Wie sich Svelo im Vergleich zu Structure101, Sonargraph, jQAssistant und dependency-cruiser einordnet.</p>
     </a>
     <a class="doc-card" href="docs/getting-started.html">
       <span class="tag">HANDBUCH</span>
       <h2>Erste Analyse durchführen</h2>
-      <p>ArchGuard installieren, Analyseumfang wählen, World View erkunden und erste Baseline setzen.</p>
+      <p>Svelo installieren, Analyseumfang wählen, World View erkunden und erste Baseline setzen.</p>
     </a>
     <a class="doc-card" href="stories/index.html">
       <span class="tag">HINTERGRUND</span>
@@ -578,7 +578,7 @@ cargo run --release -p archguard-desktop -- .</code></pre>
 
 </main>
 <footer class="wrap footer">
-  <a class="brand" href="index.html"><span class="mark" aria-hidden="true">A<span>G</span></span> ArchGuard</a>
+  <a class="brand" href="index.html"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>
   <p>Open-Source-Softwarearchitekturanalyse · MIT OR Apache-2.0 · Lokal, keine Telemetrie · Drittprojekte behalten ihre Lizenzen.</p>
   <a href="about.html">Über die Beispiele</a>
   <a href="compare/index.html">Vergleich</a>

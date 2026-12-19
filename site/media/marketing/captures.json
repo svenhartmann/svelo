@@ -4,9 +4,9 @@
     "project": "kafka",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -14,8 +14,8 @@
     "project": "kafka",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x920"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x920"
     }
   },
   {
@@ -23,9 +23,9 @@
     "project": "eshop",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -33,8 +33,8 @@
     "project": "eshop",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -42,9 +42,9 @@
     "project": "nest",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -52,8 +52,8 @@
     "project": "nest",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -61,9 +61,9 @@
     "project": "prometheus",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -71,8 +71,8 @@
     "project": "prometheus",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -80,9 +80,9 @@
     "project": "ripgrep",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -90,8 +90,8 @@
     "project": "ripgrep",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -99,9 +99,9 @@
     "project": "django",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -109,8 +109,8 @@
     "project": "django",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -118,9 +118,9 @@
     "project": "symfony",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -128,8 +128,8 @@
     "project": "symfony",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -137,9 +137,9 @@
     "project": "okhttp",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -147,8 +147,8 @@
     "project": "okhttp",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -156,9 +156,9 @@
     "project": "leveldb",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -166,8 +166,8 @@
     "project": "leveldb",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -175,9 +175,9 @@
     "project": "swift-nio",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -185,8 +185,8 @@
     "project": "swift-nio",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -194,9 +194,9 @@
     "project": "mastodon",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -204,8 +204,8 @@
     "project": "mastodon",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -213,9 +213,9 @@
     "project": "pekko",
     "view": "world",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "start",
-      "ARCHGUARD_DESKTOP_START_MODE": "architecture",
-      "ARCHGUARD_DESKTOP_KPI": "0"
+      "SVELO_DESKTOP_TAB": "start",
+      "SVELO_DESKTOP_START_MODE": "architecture",
+      "SVELO_DESKTOP_KPI": "0"
     }
   },
   {
@@ -223,8 +223,8 @@
     "project": "pekko",
     "view": "matrix",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "dsm",
-      "ARCHGUARD_DESKTOP_SIZE": "1480x600"
+      "SVELO_DESKTOP_TAB": "dsm",
+      "SVELO_DESKTOP_SIZE": "1480x600"
     }
   },
   {
@@ -232,9 +232,9 @@
     "project": "online-boutique",
     "view": "services",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "services",
-      "ARCHGUARD_DESKTOP_SVC_KIND": "5",
-      "ARCHGUARD_DESKTOP_SVC_SERVICE": "checkoutservice"
+      "SVELO_DESKTOP_TAB": "services",
+      "SVELO_DESKTOP_SVC_KIND": "5",
+      "SVELO_DESKTOP_SVC_SERVICE": "checkoutservice"
     },
     "caption_en": "Online Boutique: static deployment evidence; Helm and Kustomize remain unrendered.",
     "caption_de": "Online Boutique: statische Deployment-Belege; Helm und Kustomize bleiben ungerendert."
@@ -244,8 +244,8 @@
     "project": "eshop",
     "view": "arc42 context",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "architecture",
-      "ARCHGUARD_DESKTOP_CHAPTER": "3"
+      "SVELO_DESKTOP_TAB": "architecture",
+      "SVELO_DESKTOP_CHAPTER": "3"
     },
     "caption_en": "eShop arc42 context derived from source and configuration.",
     "caption_de": "arc42-Kontext von eShop aus Quellcode und Konfiguration."
@@ -255,9 +255,9 @@
     "project": "commons-collections",
     "view": "graph before simulation",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "graph",
-      "ARCHGUARD_DESKTOP_OPEN": "org/apache/commons/collections4",
-      "ARCHGUARD_DESKTOP_SIM": "explorer:1"
+      "SVELO_DESKTOP_TAB": "graph",
+      "SVELO_DESKTOP_OPEN": "org/apache/commons/collections4",
+      "SVELO_DESKTOP_SIM": "explorer:1"
     },
     "caption_en": "Commons Collections before the virtual cut: three package cycle groups in this scope.",
     "caption_de": "Commons Collections vor dem virtuellen Schnitt: drei Paketzyklusgruppen in diesem Umfang."
@@ -267,9 +267,9 @@
     "project": "commons-collections",
     "view": "graph with simulated edge cut",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "graph",
-      "ARCHGUARD_DESKTOP_OPEN": "org/apache/commons/collections4",
-      "ARCHGUARD_DESKTOP_SIM": "toggle,plan:org/apache/commons/collections4/comparators>org/apache/commons/collections4/ComparatorUtils.java,confirm,explorer:1"
+      "SVELO_DESKTOP_TAB": "graph",
+      "SVELO_DESKTOP_OPEN": "org/apache/commons/collections4",
+      "SVELO_DESKTOP_SIM": "toggle,plan:org/apache/commons/collections4/comparators>org/apache/commons/collections4/ComparatorUtils.java,confirm,explorer:1"
     },
     "caption_en": "Cutting comparators \u2192 ComparatorUtils virtually leaves two cycle groups. Source files are unchanged.",
     "caption_de": "Der virtuelle Schnitt comparators \u2192 ComparatorUtils l\u00e4sst zwei Zyklusgruppen \u00fcbrig. Quelldateien bleiben unver\u00e4ndert."
@@ -279,8 +279,8 @@
     "project": "petclinic",
     "view": "illustrative layer policy violation",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "graph",
-      "ARCHGUARD_DESKTOP_OPEN": "org/springframework/samples/petclinic"
+      "SVELO_DESKTOP_TAB": "graph",
+      "SVELO_DESKTOP_OPEN": "org/springframework/samples/petclinic"
     },
     "caption_en": "Spring PetClinic under an illustrative local layer policy. The actual check exits 1.",
     "caption_de": "Spring PetClinic mit einer beispielhaften lokalen Schichtenregel. Der echte Check endet mit Exit-Code 1."
@@ -290,9 +290,9 @@
     "project": "online-boutique",
     "view": "configured Redis dependency evidence",
     "environment": {
-      "ARCHGUARD_DESKTOP_TAB": "services",
-      "ARCHGUARD_DESKTOP_SVC_KIND": "5",
-      "ARCHGUARD_DESKTOP_SVC_SERVICE": "redis-cart"
+      "SVELO_DESKTOP_TAB": "services",
+      "SVELO_DESKTOP_SVC_KIND": "5",
+      "SVELO_DESKTOP_SVC_SERVICE": "redis-cart"
     },
     "caption_en": "Online Boutique: redis-cart configuration evidence. A configured Redis reference does not establish a shared-table finding or live traffic.",
     "caption_de": "Online Boutique: Konfigurationsbelege f\u00fcr redis-cart. Ein konfigurierter Redis-Verweis belegt weder eine gemeinsam genutzte Tabelle noch Live-Traffic."

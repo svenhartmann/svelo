@@ -35,7 +35,7 @@ fresh signatures scans both the final archives and their extracted contents.
 Detections, scanner errors and scan limits fail the job. Only after success is
 `release-scanned` uploaded with the archives and `SHA256SUMS` as an internal
 verified handoff. For downloads, use **release-bundle**: it contains
-`archguard-<version>-release-bundle.zip` and its SHA-256 checksum. The short-lived `release-candidate-*` artifacts are internal,
+`svelo-<version>-release-bundle.zip` and its SHA-256 checksum. The short-lived `release-candidate-*` artifacts are internal,
 not yet malware-cleared build outputs.
 
 Tag runs also call the existing complete CI and Security workflows for the same
@@ -68,31 +68,31 @@ remove the draft first if you need to regenerate it.
 ## Use an archive
 
 Choose your OS and CPU, verify the archive against `SHA256SUMS`, and extract it.
-Run `archguard --version` (`archguard.exe --version` on Windows), then
-`archguard check /path/to/project` and `archguard diagram /path/to/project`;
+Run `svelo --version` (`svelo.exe --version` on Windows), then
+`svelo check /path/to/project` and `svelo diagram /path/to/project`;
 the desktop app is a separate download. External compiler and scanner
 requirements still depend on the analyzed language and KPI; see
-`archguard doctor`.
+`svelo doctor`.
 
 SHA-256 checksums verify consistency with the downloaded manifest; they are not
 a publisher signature. A successful malware scan is not a guarantee of safety.
 
 ## Desktop app
 
-The same workflow packages the native desktop app (`crates/archguard-desktop`):
+The same workflow packages the native desktop app (`crates/svelo-desktop`):
 
 | Platform | Rust target | Runner | Package |
 | --- | --- | --- | --- |
-| macOS Apple Silicon | `aarch64-apple-darwin` | macOS 15 ARM64 | `ArchGuard-<version>-aarch64-apple-darwin.dmg` |
-| macOS Intel | `x86_64-apple-darwin` | macOS 15 Intel | `ArchGuard-<version>-x86_64-apple-darwin.dmg` |
+| macOS Apple Silicon | `aarch64-apple-darwin` | macOS 15 ARM64 | `Svelo-<version>-aarch64-apple-darwin.dmg` |
+| macOS Intel | `x86_64-apple-darwin` | macOS 15 Intel | `Svelo-<version>-x86_64-apple-darwin.dmg` |
 | Windows x64 | `x86_64-pc-windows-msvc` | Windows 2025 | `.msi` installer and a plain `-portable.zip` |
 | Linux x64 | `x86_64-unknown-linux-gnu` | Ubuntu 24.04 x64 | `.AppImage` |
 | Linux ARM64 | `aarch64-unknown-linux-gnu` | Ubuntu 24.04 ARM64 | `.AppImage` |
 
 `scripts/release/package_desktop.py` builds the packages; its unit tests cover
 the Info.plist, `.desktop` and WiX source, the file names and the complete-set
-check. The `.dmg` holds `ArchGuard.app` and an `/Applications` link. The `.msi`
-(WiX 5.0.2) installs to `Program Files\ArchGuard` with a Start menu shortcut. The
+check. The `.dmg` holds `Svelo.app` and an `/Applications` link. The `.msi`
+(WiX 5.0.2) installs to `Program Files\Svelo` with a Start menu shortcut. The
 AppImages are built with appimagetool 1.9.1 and type2 runtime 20251108 of the
 matching architecture, all pinned and checked by SHA-256. Linux uses glibc (Slint needs fontconfig), not
 musl: the AppImage needs glibc 2.39 or newer and the system's fontconfig.
@@ -104,7 +104,7 @@ its `.desktop` file validated. The scan job then rejects missing or extra
 packages, verifies every `.sha256`, writes `SHA256SUMS-desktop` and runs ClamAV
 over all packages and the extracted Windows ZIP. ClamAV unpacks the `.dmg` and
 `.msi` as far as it supports these formats; the AppImage's SquashFS is scanned
-as one file. `archguard update` updates the CLI only, never the desktop app.
+as one file. `svelo update` updates the CLI only, never the desktop app.
 
 ### Signing secrets
 
@@ -126,7 +126,7 @@ Per platform the job needs **all or none** of its secrets:
 
 - **All macOS secrets:** after the build, the certificate goes into a temporary
   keychain in `$RUNNER_TEMP` together with a `notarytool` profile;
-  `package_desktop.py` signs `ArchGuard.app` with
+  `package_desktop.py` signs `Svelo.app` with
   `codesign --options runtime --timestamp`, builds the `.dmg`, submits it with
   `xcrun notarytool submit --wait`, then runs `xcrun stapler staple` and
   `stapler validate` (a rejected submission has no ticket, so stapling fails the
@@ -134,7 +134,7 @@ Per platform the job needs **all or none** of its secrets:
   right after packaging, also after a failure.
 - **All Windows secrets:** after the build, the `.pfx` is imported into
   `Cert:\CurrentUser\My` and deleted from disk; `package_desktop.py` signs
-  `archguard-desktop.exe` (before the `.msi` and the portable `.zip` take their
+  `svelo-desktop.exe` (before the `.msi` and the portable `.zip` take their
   copies) and then the `.msi` with
   `signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256`
   (RFC 3161 timestamp) and checks each with `signtool verify /pa`. The check
@@ -158,12 +158,12 @@ Without the secrets the packages are **not signed**: no Apple Developer ID, no
 notarization, no Windows code-signing certificate. The macOS app has only an
 ad-hoc signature, which Apple Silicon needs to start it at all. On first start:
 
-- **macOS:** drag `ArchGuard.app` to Applications, then right-click it and choose
+- **macOS:** drag `Svelo.app` to Applications, then right-click it and choose
   **Open**, and confirm. Or remove the quarantine flag:
-  `xattr -dr com.apple.quarantine /Applications/ArchGuard.app`.
+  `xattr -dr com.apple.quarantine /Applications/Svelo.app`.
 - **Windows:** when SmartScreen shows "Windows protected your PC", click
   **More info**, then **Run anyway**.
-- **Linux:** `chmod +x ArchGuard-<version>-<arch>-unknown-linux-gnu.AppImage`
+- **Linux:** `chmod +x Svelo-<version>-<arch>-unknown-linux-gnu.AppImage`
   (`x86_64` or `aarch64`) and run it.
 
 The app links Slint under the Slint Royalty-free License 2.0; the attribution it
@@ -171,18 +171,18 @@ requires is shown in the app's About dialog.
 
 ## Update an installed binary
 
-`archguard update --check` reports whether a newer release exists;
-`archguard update` installs it in place. It reads the latest **published**
+`svelo update --check` reports whether a newer release exists;
+`svelo update` installs it in place. It reads the latest **published**
 release from the GitHub API (drafts and pre-releases are invisible to it), picks
 the archive for the target the binary was built for, verifies the archive
 against `SHA256SUMS` and the binary against `release-info.json`, and only then
 replaces the running executable. Any mismatch leaves the installed binary
 untouched and exits with code 3. A binary built for a target without a release
 archive (for example `*-linux-gnu` from `cargo build`) cannot update itself.
-`ARCHGUARD_UPDATE_API` replaces `https://api.github.com`, e.g. for a mirror.
+`SVELO_UPDATE_API` replaces `https://api.github.com`, e.g. for a mirror.
 
 The lookup, download limit, checksum checks and install live in the crate
-`crates/archguard-update`, shared with the desktop app. A request fails
+`crates/svelo-update`, shared with the desktop app. A request fails
 after 30 seconds without progress (connecting, waiting for the response or for
 the next bytes); a slow download that keeps moving is not cut off.
 
@@ -192,7 +192,7 @@ The desktop app updates itself from the same published releases. **Help →
 Check for updates…** looks for a newer release; the app also checks on its own
 at start-up, at most once every 24 hours. Both run in the background; a check at
 start-up stays silent unless it finds an update (no network, no release: no
-message). A manual check without update says "ArchGuard is up to date
+message). A manual check without update says "Svelo is up to date
 (version X)", and its errors are shown.
 
 A newer release shows a notice below the header with **Install**, **Release
@@ -212,8 +212,8 @@ way the app was installed:
 
 Any failure, a checksum mismatch included, is shown in the notice and leaves the
 installed app untouched. To turn the start-up check off, set in `desktop.toml`
-(macOS `~/Library/Application Support/ArchGuard`, Windows `%APPDATA%\ArchGuard`,
-Linux `$XDG_CONFIG_HOME/archguard`, default `~/.config/archguard`):
+(macOS `~/Library/Application Support/Svelo`, Windows `%APPDATA%\Svelo`,
+Linux `$XDG_CONFIG_HOME/svelo`, default `~/.config/svelo`):
 
 ```toml
 [updates]
@@ -221,7 +221,7 @@ check = false
 ```
 
 The app records the last automatic check there as `last_check` (Unix seconds).
-`ARCHGUARD_UPDATE_API` replaces the API base here as well.
+`SVELO_UPDATE_API` replaces the API base here as well.
 
 Tested without network against a local API stub: the 24-hour throttle and the
 opt-out, the notice's states, the silent start-up, the AppImage replacement and

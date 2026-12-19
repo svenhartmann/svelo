@@ -5,23 +5,23 @@ const assetBase = new URL('assets/', document.currentScript.src);
 const heroViews = {
   world: {
     file: 'world.png',
-    label: 'ArchGuard / WORLD VIEW',
+    label: 'Svelo / WORLD VIEW',
     caption: german
       ? '<b>World View</b> · Apache Commons Collections — 3 Zyklusgruppen direkt bis zur Code-Zeile'
       : '<b>World View</b> · Apache Commons Collections — 3 cycle groups traced to source',
     alt: german
-      ? 'Apache Commons Collections in der ArchGuard World View: Pakete als Bezirke, Abhängigkeiten als Kanten, Paket-Zyklen in Rot'
-      : "Apache Commons Collections in ArchGuard's World View: packages as districts, dependencies as edges, package cycles highlighted in red"
+      ? 'Apache Commons Collections in der Svelo World View: Pakete als Bezirke, Abhängigkeiten als Kanten, Paket-Zyklen in Rot'
+      : "Apache Commons Collections in Svelo's World View: packages as districts, dependencies as edges, package cycles highlighted in red"
   },
   'eshop-world': {
     file: 'eshop-world.png',
-    label: 'ArchGuard / SERVICE MAP',
+    label: 'Svelo / SERVICE MAP',
     caption: german
       ? '<b>Service-Karte</b> · Microsoft eShop — Event-Zyklus über 3 Services in .NET Aspire &amp; RabbitMQ'
       : '<b>Service Map</b> · Microsoft eShop — 3-service event cycle traced across .NET Aspire &amp; RabbitMQ',
     alt: german
-      ? 'Microsoft eShop Services und Infrastruktur in der ArchGuard Service-Karte mit markiertem Event-Zyklus'
-      : 'Microsoft eShop services and infrastructure in the ArchGuard service map with an inferred event cycle'
+      ? 'Microsoft eShop Services und Infrastruktur in der Svelo Service-Karte mit markiertem Event-Zyklus'
+      : 'Microsoft eShop services and infrastructure in the Svelo service map with an inferred event cycle'
   }
 };
 
@@ -45,8 +45,8 @@ const views = {
       : 'Combines deployment manifests (.NET Aspire, Compose, K8s, Terraform) and handler code into one service map covering synchronous calls and asynchronous event cycles.',
     project: 'Microsoft eShop · .NET Aspire',
     alt: german
-      ? 'Microsoft eShop Services und Infrastruktur in der ArchGuard Service-Karte mit markiertem Event-Zyklus'
-      : 'Microsoft eShop services and infrastructure in the ArchGuard service map with an inferred event cycle'
+      ? 'Microsoft eShop Services und Infrastruktur in der Svelo Service-Karte mit markiertem Event-Zyklus'
+      : 'Microsoft eShop services and infrastructure in the Svelo service map with an inferred event cycle'
   },
   graph: {
     file: 'graph.png',
@@ -56,8 +56,8 @@ const views = {
       : 'Expand or collapse any level of the containment tree, isolate individual SCC cycle groups, and inspect the exact import lines behind every edge.',
     project: 'Apache Commons Collections · Java',
     alt: german
-      ? 'Abhängigkeitsgraph von Apache Commons Collections in der ArchGuard Desktop-App'
-      : "Apache Commons Collections shown in ArchGuard's dependency graph"
+      ? 'Abhängigkeitsgraph von Apache Commons Collections in der Svelo Desktop-App'
+      : "Apache Commons Collections shown in Svelo's dependency graph"
   },
   screens: {
     file: 'screens.png',
@@ -67,8 +67,8 @@ const views = {
       : 'Traces frontend screens, routes, and HTTP actions to backend handlers and simulates anonymous or role-based paths to flag access mismatches.',
     project: 'JHipster · Angular / Spring',
     alt: german
-      ? 'JHipster in der ArchGuard Screens-Ansicht mit Navigation und Zugriffsdeklarationen'
-      : 'JHipster in ArchGuard Screens view showing navigation paths and declared access rules'
+      ? 'JHipster in der Svelo Screens-Ansicht mit Navigation und Zugriffsdeklarationen'
+      : 'JHipster in Svelo Screens view showing navigation paths and declared access rules'
   },
   quality: {
     file: 'quality.png',
@@ -78,8 +78,8 @@ const views = {
       : 'Displays CBO, RFC, DIT, WMC, and LCOM4 per class ranked by review priority — keeping unmeasured values visibly distinct from zero.',
     project: 'Apache Commons Collections · Java',
     alt: german
-      ? 'ArchGuard Qualitäts-Heatmap mit CBO-, RFC-, DIT-, WMC- und LCOM4-Werten pro Klasse'
-      : 'ArchGuard quality heatmap with CBO, RFC, DIT, WMC and LCOM4 values per class'
+      ? 'Svelo Qualitäts-Heatmap mit CBO-, RFC-, DIT-, WMC- und LCOM4-Werten pro Klasse'
+      : 'Svelo quality heatmap with CBO, RFC, DIT, WMC and LCOM4 values per class'
   },
   matrix: {
     file: 'matrix.png',
@@ -89,8 +89,8 @@ const views = {
       : 'Makes dense bidirectional coupling, layer violations above the diagonal, and SCC cycle clusters legible where node-link graphs saturate.',
     project: 'Apache Commons Collections · Java',
     alt: german
-      ? 'ArchGuard Baum-Matrix mit Paketabhängigkeiten und Zyklusgruppen für Apache Commons Collections'
-      : 'ArchGuard tree matrix showing package dependency counts and cycle groups for Apache Commons Collections'
+      ? 'Svelo Baum-Matrix mit Paketabhängigkeiten und Zyklusgruppen für Apache Commons Collections'
+      : 'Svelo tree matrix showing package dependency counts and cycle groups for Apache Commons Collections'
   },
   'eshop-docs': {
     file: 'marketing/eshop-docs.png',
@@ -100,8 +100,8 @@ const views = {
       : 'Refreshes context and building-block views from source while preserving hand-written prose; exports Markdown, AsciiDoc, Word (.docx), and Structurizr DSL.',
     project: 'Microsoft eShop · arc42 Ch. 3',
     alt: german
-      ? 'Microsoft eShop Kontextabgrenzung in der ArchGuard arc42-Ansicht'
-      : 'Microsoft eShop system context diagram in the ArchGuard desktop app arc42 view'
+      ? 'Microsoft eShop Kontextabgrenzung in der Svelo arc42-Ansicht'
+      : 'Microsoft eShop system context diagram in the Svelo desktop app arc42 view'
   },
   'es-filter-stop': {
     file: 'marketing/es-filter-stop.png',
@@ -112,8 +112,8 @@ const views = {
       : 'Maps indices, fields, analyzer chains, tokenizers, filters, and reading/writing services statically from Terraform, JSON/YAML, Spring Data, Python DSL, and client code.',
     project: 'elastic/examples · Database view',
     alt: german
-      ? 'Elasticsearch Index-Diagramm in ArchGuard: Index als UML-Box neben zwei Analyzern und dem gemeinsamen Stoppwort-Filter english_stop_questions'
-      : 'Elasticsearch index diagram in ArchGuard showing an index box, two analyzers and the shared english_stop_questions stopword filter'
+      ? 'Elasticsearch Index-Diagramm in Svelo: Index als UML-Box neben zwei Analyzern und dem gemeinsamen Stoppwort-Filter english_stop_questions'
+      : 'Elasticsearch index diagram in Svelo showing an index box, two analyzers and the shared english_stop_questions stopword filter'
   }
 };
 
@@ -142,8 +142,8 @@ const esViews = {
       ? '<strong>Feld-Fokus:</strong> Ein Klick auf das Feld <code>expansions</code> blendet alles andere ab und zeigt rechts die komplette Index- und Such-Kette Schritt für Schritt.'
       : '<strong>Field focus:</strong> Clicking the <code>expansions</code> field dims unrelated nodes and lists the complete index-time and search-time analyzer chains step by step.',
     alt: german
-      ? 'Feld-Fokus auf expansions in ArchGuard: nur die zugehörige Analyse-Kette bleibt hervorgehoben, rechts stehen Index- und Such-Kette'
-      : 'Field focus on expansions in ArchGuard highlighting only its analyzer chain with index and search chains on the right'
+      ? 'Feld-Fokus auf expansions in Svelo: nur die zugehörige Analyse-Kette bleibt hervorgehoben, rechts stehen Index- und Such-Kette'
+      : 'Field focus on expansions in Svelo highlighting only its analyzer chain with index and search chains on the right'
   }
 };
 
