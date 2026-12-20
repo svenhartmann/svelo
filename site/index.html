@@ -36,9 +36,9 @@
 
 <section class="hero wrap">
   <div class="hero-copy">
-    <div class="eyebrow">OPEN-SOURCE ARCHITECTURE ANALYSIS · DESKTOP · CLI · MCP</div>
-    <h1>Architecture analysis for code, services, and agents. <em>Local, deterministic, open source.</em></h1>
-    <p class="hero-lead">Svelo extracts dependency graphs, SCC cycle groups, Lakos coupling metrics (ACD/NCCD), service topologies, database and Elasticsearch lineage, UI flows, and domain models straight from the repository — without building the project, across 12 languages. Ships as a native desktop app, a CI CLI, and a local MCP server with bounded context for coding agents.</p>
+    <div class="eyebrow">LOCAL · DETERMINISTIC · OPEN SOURCE</div>
+    <h1>Architecture analysis for code, services, <em>and agents.</em></h1>
+    <p class="hero-lead">Svelo reads dependency graphs, cycle groups, coupling metrics, service topologies, data lineage, and domain models straight from the repository. No project build, @@LANGUAGE_COUNT@@ languages, one engine for the desktop app, the CI CLI, and a local MCP server for coding agents.</p>
     <div class="hero-install terminal">
       <!--repo-->
       <div class="hero-install-bar">
@@ -194,7 +194,7 @@
       </div>
     </div>
     <div class="mcp-card" aria-label="Recorded MCP tool response">
-      <div class="mcp-card-bar"><span>RECORDED MCP RESPONSE</span><span>LOCAL STDIO · REAL JSON</span></div>
+      <div class="mcp-card-bar"><span>RECORDED MCP RESPONSE</span><span>LOCAL STDIO · --profile full</span></div>
       <div class="mcp-card-body">
         <div class="mcp-step"><span class="mcp-badge">TOOL</span><code>edge_evidence(from=".../comparators", to=".../ComparatorUtils.java")</code></div>
         <pre class="mcp-output"><code>{
@@ -454,7 +454,7 @@ svelo review . --base main --format pr-comment</code></pre>
     </a>
     <a class="doc-card" href="for/agents/index.html">
       <h2>Coding agents</h2>
-      <p>Bounded <code>change_context</code>, <code>edge_evidence</code>, and branch comparisons via local MCP.</p>
+      <p>Bounded <code>preflight</code>, <code>change_context</code>, and branch comparisons via local MCP.</p>
     </a>
     <a class="doc-card" href="for/teaching/index.html">
       <h2>Teaching &amp; learning</h2>

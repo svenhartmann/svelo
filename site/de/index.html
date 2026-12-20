@@ -36,9 +36,9 @@
 
 <section class="hero wrap">
   <div class="hero-copy">
-    <div class="eyebrow">OPEN-SOURCE-ARCHITEKTURANALYSE · DESKTOP · CLI · MCP</div>
-    <h1>Architekturanalyse für Code, Services und Agents. <em>Lokal, deterministisch, Open Source.</em></h1>
-    <p class="hero-lead">Svelo extrahiert Abhängigkeitsgraphen, SCC-Zyklusgruppen, Lakos-Metriken (ACD/NCCD), Service-Topologien, Datenbank- und Elasticsearch-Beziehungen sowie UI-Flows und Domänenmodelle direkt aus dem Repository — ohne Projekt-Build und über 12 Sprachen hinweg. Als native Desktop-App, CLI für deterministische CI-Gates und lokaler MCP-Server mit begrenztem Kontext für Coding-Agents.</p>
+    <div class="eyebrow">LOKAL · DETERMINISTISCH · OPEN SOURCE</div>
+    <h1>Architekturanalyse für Code, Services <em>und Agents.</em></h1>
+    <p class="hero-lead">Svelo liest Abhängigkeitsgraphen, Zyklusgruppen, Kopplungsmetriken, Service-Topologien, Datenflüsse und Domänenmodelle direkt aus dem Repository. Ohne Projekt-Build, @@LANGUAGE_COUNT@@ Sprachen, eine Engine für Desktop-App, CI-CLI und einen lokalen MCP-Server für Coding-Agents.</p>
     <div class="hero-install terminal">
       <!--repo-->
       <div class="hero-install-bar">
@@ -194,7 +194,7 @@
       </div>
     </div>
     <div class="mcp-card" aria-label="Aufgezeichnete MCP-Tool-Antwort">
-      <div class="mcp-card-bar"><span>AUFGEZEICHNETE MCP-ANTWORT</span><span>LOKAL STDIO · ECHTES JSON</span></div>
+      <div class="mcp-card-bar"><span>AUFGEZEICHNETE MCP-ANTWORT</span><span>LOKAL STDIO · --profile full</span></div>
       <div class="mcp-card-body">
         <div class="mcp-step"><span class="mcp-badge">TOOL</span><code>edge_evidence(from=".../comparators", to=".../ComparatorUtils.java")</code></div>
         <pre class="mcp-output"><code>{
@@ -454,7 +454,7 @@ svelo review . --base main --format pr-comment</code></pre>
     </a>
     <a class="doc-card" href="for/agents/index.html">
       <h2>Coding-Agents</h2>
-      <p>Begrenzter <code>change_context</code>, <code>edge_evidence</code> und Branch-Vergleiche über lokales MCP.</p>
+      <p>Begrenzter <code>preflight</code>, <code>change_context</code> und Branch-Vergleiche über lokales MCP.</p>
     </a>
     <a class="doc-card" href="for/teaching/index.html">
       <h2>Lehre &amp; Studium</h2>
