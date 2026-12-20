@@ -520,11 +520,12 @@ version = "1.0.219"
         let inventory = dependency_inventory(dir.path());
         assert_eq!(inventory.total, 2);
         assert_eq!(inventory.by_ecosystem["cargo"], 2);
-        assert_eq!(inventory.dependencies[1].name, "serde");
+        assert_eq!(inventory.dependencies[0].name, "serde");
         assert_eq!(
-            inventory.dependencies[1].version.as_deref(),
+            inventory.dependencies[0].version.as_deref(),
             Some("1.0.219")
         );
+        assert_eq!(inventory.dependencies[1].name, "svelo-core");
         assert_eq!(inventory.stale_count, None, "no metadata imported");
     }
 
