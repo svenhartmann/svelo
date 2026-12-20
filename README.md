@@ -50,6 +50,8 @@ Give Claude Code, Cursor, or Codex bounded architecture context over local stdio
 }
 ```
 
+The server starts with the `compact` profile: ten read-only tools that follow a change (`preflight`, `change_context`, `validate_plan`, `inspect`, `check`, `compare` and others). Add `"--profile", "full"` to `args` for all tools, including UI-flow, domain and runtime views. Details: [MCP guide](site/docs/mcp.html#profiles).
+
 ## Documentation & License
 
 - [Architecture & Configuration Reference](ARCHITECTURE.md) ([Deutsch](ARCHITECTURE_DE.md))

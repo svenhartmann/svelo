@@ -178,7 +178,7 @@
     <div class="spotlight-copy">
       <span class="tag">LOCAL STDIO MCP · 4 KIB BUDGET · PAGINATED</span>
       <h3>Bounded architecture context for coding agents.</h3>
-      <p>Instead of grepping entire repositories or dumping raw graphs into the context window, agents call <code>change_context</code>, <code>edge_evidence</code>, <code>cycles_list</code>, and <code>compare</code>. Responses are stably sorted, capped at 4 KiB, and paginated by ID.</p>
+      <p>Instead of grepping entire repositories or dumping raw graphs into the context window, agents call <code>preflight</code>, <code>change_context</code>, <code>inspect</code>, and <code>compare</code>. Responses are stably sorted, capped at 4 KiB, and paginated by ID.</p>
       <div class="code dark-code">
         <button class="copy" type="button" aria-label="Copy MCP server command">Copy</button>
         <pre><code>svelo mcp --root /path/to/project</code></pre>

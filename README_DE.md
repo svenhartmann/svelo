@@ -50,6 +50,8 @@ Versorgt Claude Code, Cursor oder Codex mit begrenztem Architekturkontext über 
 }
 ```
 
+Der Server startet mit dem Profil `compact`: zehn lesende Tools entlang einer Änderung (`preflight`, `change_context`, `validate_plan`, `inspect`, `check`, `compare` und weitere). Für alle Tools, auch UI-Flow-, Domänen- und Laufzeitsichten, ergänze `"--profile", "full"` in `args`. Details: [MCP-Anleitung](site/de/docs/mcp.html#profiles).
+
 ## Dokumentation & Lizenz
 
 - [Architektur- & Konfigurationsreferenz](ARCHITECTURE_DE.md) ([English](ARCHITECTURE.md))
