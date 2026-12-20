@@ -67,8 +67,8 @@
     "pages": [
       {
         "slug": "simulation",
-        "en": "Refactoring and load",
-        "de": "Refactoring und Last"
+        "en": "Refactoring simulation",
+        "de": "Refactoring simulieren"
       },
       {
         "slug": "architecture",
