@@ -7,8 +7,8 @@
 
 ArchGuard already provides a single-file shareable Markdown report via
 `archguard report` and the desktop menu `File → Export → Report…`
-([`crates/archguard-engine/src/share_report.rs`](../../crates/archguard-engine/src/share_report.rs),
-[`crates/archguard-report/src/share_report.rs`](../../crates/archguard-report/src/share_report.rs)).
+([`crates/archguard-engine/src/share_report.rs`](../../crates/svelo-engine/src/share_report.rs),
+[`crates/archguard-report/src/share_report.rs`](../../crates/svelo-report/src/share_report.rs)).
 That Markdown export works well inside GitHub/GitLab viewers that render Mermaid
 code blocks, with ASCII fallbacks from `archguard_report::ascii`.
 

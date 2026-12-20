@@ -123,7 +123,7 @@ are code, but no analyzer measures them.
     `.terraform/`) in `semantic_fingerprints`, so a changed script invalidates
     the memo. The counting rule `ast-decisions-v1` for Painless is listed only in the
     module documentation of the counter,
-    [`painless.rs`](../../crates/archguard-extract/src/painless.rs).
+    [`painless.rs`](../../crates/svelo-extract/src/painless.rs).
 11. **Answers to the open questions.**
     - Q1: constants with a literal value in the same service are resolved
       (decision 6).

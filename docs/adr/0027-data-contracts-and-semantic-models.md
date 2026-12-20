@@ -174,12 +174,12 @@ Computed deterministically from ODCS + `datastores` (following the pattern of
 
 #### 5.1 Desktop UI (`archguard-desktop` & `archguard-desktop-ui`)
 
-To avoid adding a 14th top-level tab to [app.slint](../../crates/archguard-desktop-ui/ui/app.slint):
+To avoid adding a 14th top-level tab to [app.slint](../../crates/svelo-desktop-ui/ui/app.slint):
 
 1. **Rename the `Database` top-level tab to `Data`** (internal view id remains
    `"database"` or aliases cleanly so saved pane layouts keep working; user
    label becomes `Data` / `Daten`).
-2. **Dynamic sub-tabs inside `Data` ([db_view.slint](../../crates/archguard-desktop-ui/ui/db_view.slint)):**
+2. **Dynamic sub-tabs inside `Data` ([db_view.slint](../../crates/svelo-desktop-ui/ui/db_view.slint)):**
    - Existing datastore engine sub-tabs (`elasticsearch`, `postgresql`, `mysql`,
      …, `tables without datastore`) remain unchanged, except relational table
      rows gain an inline ODCS badge (`Contract: <name> v<ver> · <status>`) and
@@ -189,18 +189,18 @@ To avoid adding a 14th top-level tab to [app.slint](../../crates/archguard-deskt
      rules, matched tables/consumers, drift findings, and click-to-open
      `file:line` in editor.
    - **`Semantic Models` sub-tab (Phase 2, shown only when Ossie files exist):**
-     reuses the 3-pane visual pattern of [es_class.slint](../../crates/archguard-desktop-ui/ui/es_class.slint)
+     reuses the 3-pane visual pattern of [es_class.slint](../../crates/svelo-desktop-ui/ui/es_class.slint)
      (left: model/dataset/metric list with filter; center: canvas with dataset
      boxes, join relationship arrows with cardinality, and links to backing
      tables/ODCS contracts; right: detail inspector with metric SQL,
      `ai_context` and click-to-source).
-3. **`Services` tab ([services_sections.slint](../../crates/archguard-desktop-ui/ui/services_sections.slint)):**
+3. **`Services` tab ([services_sections.slint](../../crates/svelo-desktop-ui/ui/services_sections.slint)):**
    - Broaden the existing `API contracts` disclosure to `Contracts` with
      grouped subsections **API (OpenAPI / GraphQL)** and **Data (ODCS)**,
      including baseline breaking-change summaries.
    - Render ODCS-backed cross-service table reads as labeled data-contract
      edges in the service topology.
-4. **`Domain` tab ([domain_view.slint](../../crates/archguard-desktop-ui/ui/domain_view.slint)):**
+4. **`Domain` tab ([domain_view.slint](../../crates/svelo-desktop-ui/ui/domain_view.slint)):**
    - Keep the DDD domain view strictly separate from OLAP semantic models.
    - Show only a lightweight **cross-reference** in an entity's detail panel
      when its mapped table is covered by an ODCS contract or an Ossie dataset.

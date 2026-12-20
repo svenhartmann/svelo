@@ -262,7 +262,7 @@ New subcommand `archguard impact [TARGET...]`:
 
 #### 7.3 Desktop UI (`archguard-desktop` & `archguard-desktop-ui`)
 
-- **No 14th top-level tab.** [app.slint](../../crates/archguard-desktop-ui/ui/app.slint)
+- **No 14th top-level tab.** [app.slint](../../crates/svelo-desktop-ui/ui/app.slint)
   and `panes::VIEWS` stay at 13 view-bar tabs.
 - **On-demand inspector view (`IMPACT = "impact"`):** follows the established
   non-view-bar view-tab pattern of `COMPARE` (`compare_view.slint`) and `FILE`

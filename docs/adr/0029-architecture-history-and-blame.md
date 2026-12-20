@@ -6,18 +6,18 @@
 ## Context
 
 ArchGuard already provides point-in-time snapshots (`archguard snapshot` /
-`archguard trend` in [snapshot.rs](../../crates/archguard-engine/src/snapshot.rs)),
+`archguard trend` in [snapshot.rs](../../crates/svelo-engine/src/snapshot.rs)),
 read-only two-point Git comparisons (`archguard check --base`, `archguard diff`,
-[comparison.rs](../../crates/archguard-engine/src/comparison.rs),
-[staged.rs](../../crates/archguard-engine/src/staged.rs)), and Git churn /
-co-change signals ([review_sources.rs](../../crates/archguard-engine/src/review_sources.rs),
-[co_change.rs](../../crates/archguard-engine/src/co_change.rs)).
+[comparison.rs](../../crates/svelo-engine/src/comparison.rs),
+[staged.rs](../../crates/svelo-engine/src/staged.rs)), and Git churn /
+co-change signals ([review_sources.rs](../../crates/svelo-engine/src/review_sources.rs),
+[co_change.rs](../../crates/svelo-engine/src/co_change.rs)).
 
 Two major temporal questions remain unanswered when adopting ArchGuard on an
 existing repository:
 
 1. **Cold-start blindness in trends.** The Start tab's health sparkline
-   ([start_ui/kpis.rs](../../crates/archguard-desktop/src/start_ui/kpis.rs)) and
+   ([start_ui/kpis.rs](../../crates/svelo-desktop/src/start_ui/kpis.rs)) and
    `archguard trend` only show points recorded *after* ArchGuard was introduced
    and `archguard snapshot` was run repeatedly. Teams onboarding a multi-year
    codebase immediately ask: *"Has our coupling been getting worse or better over
@@ -46,8 +46,8 @@ dependencies.
 
 ### 1. Read-only Git materialization without worktree mutation
 
-Reusing the hardened launcher in [git_cmd.rs](../../crates/archguard-engine/src/git_cmd.rs)
-and the blob-extraction pattern of [comparison.rs](../../crates/archguard-engine/src/comparison.rs):
+Reusing the hardened launcher in [git_cmd.rs](../../crates/svelo-engine/src/git_cmd.rs)
+and the blob-extraction pattern of [comparison.rs](../../crates/svelo-engine/src/comparison.rs):
 
 - **Never use `git checkout`, `git worktree add`, or shell invocation.**
   `git worktree add` mutates `.git/worktrees/`, leaves stale metadata on crash,
@@ -131,7 +131,7 @@ golden files:
 
 1. **Backward-compatible `Snapshot` extension (`schema_version` stays `1`):**
    Add optional `#[serde(default, skip_serializing_if = "Option::is_none")]`
-   fields to `Snapshot` in [snapshot.rs](../../crates/archguard-engine/src/snapshot.rs):
+   fields to `Snapshot` in [snapshot.rs](../../crates/svelo-engine/src/snapshot.rs):
    `origin` (`manual` | `git_history`), `commit_sha` (full hex), `config_hash`
    (SHA-256 of effective policy + extractor schema + `include_services`),
    `cyclic_nodes`, `layer_violations`, `semantic_status`, `commit_subject`, and
@@ -139,7 +139,7 @@ golden files:
    when omitted.
 2. **Deterministic cache file naming under `.archguard/history/`:**
    Retroactive points are written atomically (no-follow `O_NOFOLLOW` temp+rename,
-   mirroring [cache.rs](../../crates/archguard-engine/src/cache.rs)) as
+   mirroring [cache.rs](../../crates/svelo-engine/src/cache.rs)) as
    `hist-<commit_ts>-<short_sha>-<config_hash_8>.json`.
    - `snapshot::read_snapshots` already reads every parseable `*.json` in
      `.archguard/history/` and sorts ascending by `snapshot.timestamp` (which
@@ -223,15 +223,15 @@ golden files:
 
 #### 6.2 Desktop UI (`archguard-desktop` & `archguard-desktop-ui`)
 
-No new top-level tab is added to [app.slint](../../crates/archguard-desktop-ui/ui/app.slint):
+No new top-level tab is added to [app.slint](../../crates/svelo-desktop-ui/ui/app.slint):
 
-1. **Start tab — Health history & builder ([start_kpis.slint](../../crates/archguard-desktop-ui/ui/start_kpis.slint), [start_ui/kpis.rs](../../crates/archguard-desktop/src/start_ui/kpis.rs)):**
+1. **Start tab — Health history & builder ([start_kpis.slint](../../crates/svelo-desktop-ui/ui/start_kpis.slint), [start_ui/kpis.rs](../../crates/svelo-desktop/src/start_ui/kpis.rs)):**
    - `Glance::new` consumes retroactive `hist-*.json` snapshots automatically
      (filtered by active config scope), filling the health sparkline immediately
      after history is built.
    - Adds a **"Build history from Git"** button (with window/step preset and
      Cancel) that runs `sample_architecture_history_cancellable` on a worker
-     thread tracked by [busy.rs](../../crates/archguard-desktop/src/busy.rs) and
+     thread tracked by [busy.rs](../../crates/svelo-desktop/src/busy.rs) and
      `self_trace::progress`, updating the sparkline and time-lapse timeline on
      completion or partial cancellation.
 2. **Start tab (World View) & Graph view — Time-lapse slider:**

@@ -237,9 +237,9 @@ search_policy = "forbidden"        # optional: allowed | redacted | tokenized | 
 
 #### 7.1 Desktop UI (`archguard-desktop` & `archguard-desktop-ui`)
 
-No new top-level tab is added to [app.slint](../../crates/archguard-desktop-ui/ui/app.slint).
+No new top-level tab is added to [app.slint](../../crates/svelo-desktop-ui/ui/app.slint).
 
-1. **`Security` tab ([security_view.slint](../../crates/archguard-desktop-ui/ui/security_view.slint), `security_ui.rs`):**
+1. **`Security` tab ([security_view.slint](../../crates/svelo-desktop-ui/ui/security_view.slint), `security_ui.rs`):**
    - Adds a static **Trust boundaries & PII lineage** section next to
      `Credentials in configuration`, visible regardless of Trivy's `not_scanned`
      state and hidden when empty.
@@ -247,7 +247,7 @@ No new top-level tab is added to [app.slint](../../crates/archguard-desktop-ui/u
      candidate` classifications, and finding rows with rule, severity, evidence
      tier badge, lineage path, and static-observation caveat.
    - Included in the Security tab's JSON and Markdown exports (`export/security.rs`).
-2. **`Services` tab ([services_view.slint](../../crates/archguard-desktop-ui/ui/services_view.slint), [services_tree.slint](../../crates/archguard-desktop-ui/ui/services_tree.slint), `services_ui.rs`):**
+2. **`Services` tab ([services_view.slint](../../crates/svelo-desktop-ui/ui/services_view.slint), [services_tree.slint](../../crates/svelo-desktop-ui/ui/services_tree.slint), `services_ui.rs`):**
    - Adds a toolbar toggle **Trust & PII overlay** (shown when trust-boundary or
      classification data is present) that overlays zone badges (`Public`,
      `Edge/DMZ`, `Internal`, `Store`, `Unknown`) on service rows and marks
@@ -312,7 +312,7 @@ change are required:
 ## Alternatives
 
 - **Add a new top-level `Privacy` or `Trust` tab in the desktop UI.** Rejected:
-  [app.slint](../../crates/archguard-desktop-ui/ui/app.slint) already carries 13
+  [app.slint](../../crates/svelo-desktop-ui/ui/app.slint) already carries 13
   top-level tabs; repositories without deployment or PII declarations would see
   an empty tab. Placing findings in `Security` and the topology overlay in
   `Services` keeps security posture and service maps together.

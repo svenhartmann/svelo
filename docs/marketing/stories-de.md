@@ -32,7 +32,7 @@ svelo services examples/checkouts/eshop --format json
 
 Svelo liest Tabellenbelege aus unterstützten Quell- und Migrationsmustern; nicht jede Laufzeitabfrage wird daraus sichtbar. Eine gemeldete Nutzung führt im Artikel zunächst zur Konfiguration und dann zur Tabellendeklaration. Enthält der gepinnte eShop-Stand keine gemeinsam genutzte Tabelle, steht genau das im Ergebnis. Sock Shop erst nach Prüfung von aktuellem Inhalt und Lizenz verwenden. Keinen Befund für die gewünschte Überschrift erfinden.
 
-**Redaktionell offen:** Datastore-Identität, Datenbankname und Tabellenbeleg sichern; echte Detailansicht aufnehmen. Keine Zugangsdaten veröffentlichen. Fehlende Namen als unbekannt beschreiben. Grundlage: [README](../../README.md#start-with-a-project).
+**Redaktionell offen:** Datastore-Identität, Datenbankname und Tabellenbeleg sichern; echte Detailansicht aufnehmen. Keine Zugangsdaten veröffentlichen. Fehlende Namen als unbekannt beschreiben. Grundlage: [Leitfaden zu Services](../../site/de/docs/services.html#datastores).
 
 ## MCP
 
@@ -44,7 +44,7 @@ Ein Coding-Agent kann einen plausiblen Umbau vorschlagen, bevor er die zu entfer
 svelo mcp --root /absolute/path/to/commons-collections
 ```
 
-Die stdio-Konfiguration des Clients verwenden, siehe [MCP-Anleitung](../../site/docs/mcp.html). Der Befehl startet einen Server, der auf seinen Client wartet; er erzeugt keinen einmaligen Report.
+Die stdio-Konfiguration des Clients verwenden, siehe [MCP-Anleitung](../../site/de/docs/mcp.html). Der Befehl startet einen Server, der auf seinen Client wartet; er erzeugt keinen einmaligen Report.
 
 Aufnahmeablauf:
 

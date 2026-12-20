@@ -234,13 +234,13 @@ enforcement (`budget::enforce`) and revision-bound continuations
 #### 6.3 Desktop UI (`archguard-desktop` & `archguard-desktop-ui`)
 
 To avoid adding another top-level tab to
-[app.slint](../../crates/archguard-desktop-ui/ui/app.slint), integrate
+[app.slint](../../crates/svelo-desktop-ui/ui/app.slint), integrate
 clustering directly into the existing **Graph** view where virtual simulation
 already lives ([ADR 0011](0011-desktop-simulation.md)):
 
 - Add **`Clusters`** as the 4th Explorer sub-tab (`explorer-tab == 3`) beside
   `Modules | Cycles | Review` in
-  [graph_view.slint](../../crates/archguard-desktop-ui/ui/graph_view.slint),
+  [graph_view.slint](../../crates/svelo-desktop-ui/ui/graph_view.slint),
   backed by a dedicated `clusters.slint` component and `graph_ui/clusters.rs`.
 - Compute asynchronously on a worker thread on first visit to `Clusters` (or
   when tuning resolution / signal toggles), cached per document and invalidated

@@ -32,7 +32,7 @@ svelo services examples/checkouts/eshop --format json
 
 Svelo derives table evidence from supported source and migration patterns; it does not infer every runtime query. The case study should trace one reported usage to its configuration and then to its table declaration. If the pinned eShop checkout does not contain a shared table, report that honestly. Use Sock Shop only after confirming its current deployment files and licence; do not manufacture a shared-table finding merely to fit the title.
 
-**Editorial TODO:** save the exact datastore identity, database-name evidence and table evidence; capture a genuine detail view. Keep credentials out of the published artifact. Explain missing names as unknown. The distinction is documented in the [README](../../README.md#start-with-a-project).
+**Editorial TODO:** save the exact datastore identity, database-name evidence and table evidence; capture a genuine detail view. Keep credentials out of the published artifact. Explain missing names as unknown. The distinction is documented in the [services guide](../../site/docs/services.html#datastores).
 
 ## MCP
 
@@ -71,7 +71,7 @@ svelo graph . --format structurizr
 
 The first command previews Markdown. The second writes a Word file; the last writes the Structurizr workspace under `.svelo/reports/graph.dsl`. Word export preserves headings and tables; diagrams remain Mermaid/PlantUML source rather than rendered images. Confluence import is a separate user action, not automatic synchronisation.
 
-**Editorial TODO:** capture the actual export and import result, validate heading navigation, and show one manually authored decision beside generated evidence. Confirm installed CLI support before recording. Source: [export semantics](../../README.md#common-workflows) and [ADR 0013](../adr/0013-structurizr-and-asciidoc-export.md).
+**Editorial TODO:** capture the actual export and import result, validate heading navigation, and show one manually authored decision beside generated evidence. Confirm installed CLI support before recording. Source: [export semantics](../../site/docs/workflows.html#docs) and [ADR 0013](../adr/0013-structurizr-and-asciidoc-export.md).
 
 ## Deployment
 
