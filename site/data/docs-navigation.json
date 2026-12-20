@@ -117,11 +117,6 @@
         "de": "Workflow-Rezepte"
       },
       {
-        "slug": "development",
-        "en": "Feature coverage",
-        "de": "Funktionsübersicht"
-      },
-      {
         "slug": "troubleshooting",
         "en": "Troubleshooting",
         "de": "Probleme lösen"

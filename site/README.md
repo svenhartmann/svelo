@@ -75,7 +75,7 @@ simulation, architecture exports, runtime evidence, quality, CLI/MCP and CI.
 Add a page in both locales and register its slug there. The build rejects missing
 or unregistered chapters. `docs_build.py` renders a common responsive shell and
 derives each page's table of contents from its H2 headings. Existing explicit
-fragment IDs are preserved, including the former development overview's links.
+fragment IDs are preserved.
 
 After resolving locale and repository placeholders, the build indexes article
 sections in each locale's `docs/search-index.json`. `docs.js` searches headings,
@@ -93,8 +93,8 @@ The existing Pages workflow validates documentation links and fragments too.
 Before publishing, check the documentation at desktop and narrow mobile widths,
 search article text (including no results, reset and network failure), open an
 image overlay, and copy a command. Source verification is not a claim that all
-documented commands are present in a published release: `development.html#status`
-records the inspected source snapshots, including the separate load branch.
+documented commands are present in a published release; `svelo --version` and
+`svelo --help` show what an installed binary supports.
 
 ## Marketing content and localisation
 
