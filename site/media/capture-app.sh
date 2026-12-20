@@ -49,3 +49,9 @@ shot otel-grpc examples/checkouts/opentelemetry-demo SVELO_DESKTOP_TAB=services 
 shot otel-cycle examples/checkouts/opentelemetry-demo SVELO_DESKTOP_TAB=services \
   SVELO_DESKTOP_SVC_KIND=5 SVELO_DESKTOP_SVC_SERVICE=otel-collector
 shot kafka-world examples/checkouts/kafka SVELO_DESKTOP_TAB=start SVELO_DESKTOP_WORLD=org/apache/kafka
+shot grafana-matrix examples/checkouts/grafana SVELO_DESKTOP_TAB=dsm
+shot bitwarden-access examples/checkouts/bitwarden-server SVELO_DESKTOP_TAB=access
+# security needs a scan first (Trivy): svelo security -- examples/checkouts/jellyfin
+shot security examples/checkouts/jellyfin SVELO_DESKTOP_TAB=security
+shot screens examples/checkouts/jhipster-sample-app SVELO_DESKTOP_TAB=screens
+shot domain examples/checkouts/netbox-community-netbox SVELO_DESKTOP_TAB=domain

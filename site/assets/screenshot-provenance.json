@@ -1,8 +1,8 @@
 {
-  "captured_on": "2026-11-21",
-  "artifact_commit": "6ed619a14f453e5e5bc784dc44b13f395c02a0ca",
-  "desktop_binary_revision": null,
-  "source_revisions": "Not independently recorded for this refresh; current local checkout revisions are not treated as capture pins.",
+  "captured_on": "2026-12-20",
+  "artifact_commit": "f606426e04be491fd2960f8227626d8d6f75a211",
+  "desktop_binary_revision": "f606426e04be491fd2960f8227626d8d6f75a211 (svelo-desktop 0.5.0, --features snapshot)",
+  "source_revisions": "Not independently recorded for this refresh. grafana and bitwarden-server show the local refactored showcase checkouts described on their example pages; security.png uses a fresh `svelo security` scan of the Jellyfin checkout.",
   "unchanged": [
     "assets/marketing/"
   ],
@@ -12,130 +12,142 @@
   "images": [
     {
       "file": "arc42-context.png",
-      "sha256": "4c24099443950be905c84c52586569a52522a2b584c5fe87603b076eaf23462a",
+      "sha256": "181282a66ab34f29828e344625e29342698f0ff5d2795b4a292e32efe17bac16",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "arc42.png",
-      "sha256": "ed705ea223d6e1999bf9fd5b59a4fbd33f5388dc6931639afd75d51a6531f535",
+      "sha256": "effcab21af49e4c1f58aafacf0bb3580d09e6716392d9106845c31adeaf39de9",
+      "width": 2960,
+      "height": 1840
+    },
+    {
+      "file": "bitwarden-access.png",
+      "sha256": "922deed310ed9286bc8df4582bf8a44e9cca16cff0e7f19a7ec48a0d5512a762",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "calls.png",
-      "sha256": "43589f86446413c9dbf14c9130a492dcacb366dd7a6c7c24bf9d911c19c5c8c8",
+      "sha256": "1da26f6669086cc22b1c19b96dc6cf8614befc67654571cbaa91ccc3b666c28a",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "domain.png",
-      "sha256": "279c6b1624e85280e636de43567eb05bac0a5084845bcacb85124a7f8f2a78d0",
-      "width": 4400,
+      "sha256": "c1ddbf60812fc62d8c7700d8496e8632de911f6b588382a5355804187ca676fc",
+      "width": 2960,
       "height": 1840,
-      "caption_en": "NetBox: module overview with entities and relationships. Analysis is incomplete; this capture does not demonstrate events or state transitions."
+      "caption_en": "NetBox: the ASN entity with fields and relations. Analysis is incomplete; this capture does not demonstrate events or state transitions."
     },
     {
       "file": "eshop-services.png",
-      "sha256": "a7ba224b6e8b5914cf8823366013e21c83be9d99b9afab29deffa235eb21754d",
+      "sha256": "5381ba40a51132f46e93982655a4ee2d440dc35c4e41108cf241f95f7fbf6e94",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "eshop-world.png",
-      "sha256": "ee2514e785545fe481d38d2fb561026ee38dfb2c2a467f7e5e4982a8b25b8052",
+      "sha256": "95a40e9c35c73339cf168bf380d18f8457a24b9813367f84115f01c2fa63c180",
+      "width": 2960,
+      "height": 1840
+    },
+    {
+      "file": "grafana-matrix.png",
+      "sha256": "4a98ed29208b9c2fb10794b284401c282855126516995aeb9a073cab0d8cb20b",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "graph.png",
-      "sha256": "24652a53e61bb3026f709a41a4d92ccab9e5fc614737d38cf1c51be952a3ead8",
+      "sha256": "8b7f11fdb4d74ab1862f8346b52e7451bea79aadd40159ec55f61ddfbf155bf5",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "kafka-world.png",
-      "sha256": "7bca9a1430d43b7cede2762ae76957d0f0850c2f6d84b868d7e72e8cee294411",
+      "sha256": "b15ad9764993a82bb1b3face23deb5a8a3f9a8c6f9e463b4fb096c255f52dfef",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "matrix.png",
-      "sha256": "e7390ca0d6c808d20df851fabc9e0d8ead5fca1a30319ca78156ce9812348bd4",
+      "sha256": "6299ca5d1bd0ef90eaaea984beac0276d60055d1843ff044bc45c574b5fcb203",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "otel-cycle.png",
-      "sha256": "beacc884379a42563509453eea56cfd9f0e3000d0b510542da5739638258fc74",
+      "sha256": "b9f9bc5dc0bb6de0e1142ce3479bef0473987856583b90965dba74c96c392ceb",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "otel-grpc.png",
-      "sha256": "9bd62cb32ebccf31385767cb6387c62b94f805321b7ed5f5462f72fac610c063",
+      "sha256": "5bb91c44df88b9fea161eb9351a13bed564be008623247f098ee2352264f0078",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "quality.png",
-      "sha256": "277ca3ceae8f03137c8da00782cfce079a25dd92f71e79d8b2fce88a2ea9dcca",
+      "sha256": "37dddc290129e32f3f95fce1cbc0f7464a2d1e99e4de751b88ab6f3f3acd7657",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "screens.png",
-      "sha256": "8ece26ed05109d19d81fcc2882a05ff94664569fb645ea6d84c7a1e42ec7f50d",
+      "sha256": "4826669b86159ffb6156f32b122ab5802ebe5086236f9ae70e32f7e92aecc09d",
       "width": 2960,
       "height": 1840,
       "caption_en": "JHipster: the selected home screen has no declared access rule. Anonymous access stays unknown; readable navigation and gaps are shown separately."
     },
     {
       "file": "security.png",
-      "sha256": "05325396fbbfed34f373a1aaffdcac7ec42aaca4b23cc767932ced9b96eae440",
+      "sha256": "625ba78bec16e4b4660de06dc48366e2bb09a94a0a9f721935a4ca652adcf42f",
       "width": 2960,
       "height": 1840,
       "caption_en": "Jellyfin: partial dependency scan with 0 findings in the scanned scope. This does not establish that all dependencies are free of vulnerabilities."
     },
     {
       "file": "services.png",
-      "sha256": "661d1fea77dbd181d73fd2a34a92fa6e5a26b2e00e278824267ed17129242b85",
+      "sha256": "b62f64e7ec93a988d0c37ab9dd9148b89b145ae742b20c4afee89b20962df8bb",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "world-cbo.png",
-      "sha256": "6aef387a22edff9cc05217b65151d8d3cbd2dcd098181d41124d80b5d5cb9bf8",
+      "sha256": "f86ce8cfb6dba18ac97f6e471cfe466c47656dc8d00c4d6c26c4376eaf9b9e80",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "world-complexity.png",
-      "sha256": "e493741a85570e1c2c350259e5f5114e36f63c53018f0c148f82959ad10af54a",
+      "sha256": "69060672bc9037814f0e2df288ab9eebd822282cc2a4b0358d2d9689fe674c3c",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "world-lcom4.png",
-      "sha256": "1b8ab395ff9bae12c0a5a9dd485c0fef0985b12bc3fc7a2157e64d1f69e80cd2",
+      "sha256": "bc52c09a2f7fb97334700646a028e882fee8648b357c9ece3f04fc76ccb760c6",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "world-package.png",
-      "sha256": "5368e6e7e3ef5709fa438b3b0379940bef9fa6fc6e8db1a62ae4e1bd18a50bc7",
+      "sha256": "9470fe9ef8bb4de6a9233c16873a7579cdadcc3231dc9f966ed8a4163b86a57d",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "world-wmc.png",
-      "sha256": "c4864077b04a52308f06b52a85fd70d0b9a710987613f4667c848e414f3e79ab",
+      "sha256": "30a005fcd4185869c07b21be41c5c718a0afc62b6eb2fbefceb4ff87a61c6cd3",
       "width": 2960,
       "height": 1840
     },
     {
       "file": "world.png",
-      "sha256": "c33fe4da3371fddaa23e650e186bff8280796612e66cbee469e04e3c76c8272b",
+      "sha256": "fdd48032f0137581f4a71c934d837fde2a3ea8de69f7a978966af3fe360b4053",
       "width": 2960,
       "height": 1840
     }
