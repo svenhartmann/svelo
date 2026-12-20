@@ -1,0 +1,41 @@
+# Grafana TypeScript Frontend (public/app), pinned commit ab3d9b945a3380d880e7afa8ad83eb3e2855b70c
+derive_layers = false
+
+[project]
+languages = ["ts"]
+source_roots = ["public"]
+exclude = [
+  "pkg/**",
+  "packages/**",
+  "apps/**",
+  "e2e/**",
+  "e2e-playwright/**",
+  "devenv/**",
+  "docs/**",
+  "scripts/**",
+  "storybook/**",
+  "public/test/**",
+  "public/e2e-test/**",
+  "public/vendor/**",
+  "public/dist/**",
+  "public/swagger/**",
+  "**/__mocks__/**",
+  "**/__tests__/**",
+  "**/__smoke__/**",
+  "**/*.test.ts",
+  "**/*.test.tsx",
+  "**/*.spec.ts",
+  "**/*.spec.tsx",
+  "**/*.stories.ts",
+  "**/*.stories.tsx",
+  "**/*.smoke.ts",
+  "**/webpack.config.ts",
+  "**/rspack.config.ts"
+]
+
+[modules]
+depth = 3
+
+[rules]
+deny_cycles = "file"
+max_scc_size = 1

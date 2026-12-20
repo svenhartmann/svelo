@@ -1,0 +1,6 @@
+# Reproduzierbare Vollscan-Zeitmessung (3 Läufe je Werkzeug, Wall-Clock via time.perf_counter)
+# Target: examples/checkouts/grafana (branch showcase/break-cycles, 5.129 TS-Produktionsdateien, ohne pnpm install)
+svelo cycles --level file   : runs=[1.18, 1.645, 1.672] s | median=1.645 s
+svelo cycles --level module : runs=[1.253, 1.169, 1.167] s | median=1.169 s
+madge --circular (CI-Befehl): runs=[18.808, 18.214, 18.262] s | median=18.262 s
+ratio (madge / svelo file)  : 11.1x

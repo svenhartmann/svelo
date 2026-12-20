@@ -12,6 +12,10 @@
   unabhängig geprüften Dateizyklen und drehbarer Architekturlandschaft.
 - [OpenTelemetry Demo](opentelemetry-demo_DE.md): mehrsprachiger Shop mit 20 Compose-Containern,
   quellbelegten gRPC-/HTTP-Aufrufen aus Go und einem Konfigurationszyklus über den Telemetrie-Collector.
+- [Grafana](../site/examples/grafana.html) (EN): TypeScript-Monorepo; `validate-plan` lehnt einen Plan ab,
+  der einen Zyklus hinzufügt, und nimmt einen zweiten an (Modul-Zyklusgruppen 10 → 5). Konfiguration: [`grafana.toml`](grafana.toml).
+- [Bitwarden Server](../site/examples/bitwarden.html) (EN): .NET-Services mit 719 Endpoints und ihren Zugriffsschichten;
+  ein Refactoring-Plan wird gestoppt, bevor er einen Datei-Zyklus erzeugt. Konfiguration: [`bitwarden-server.toml`](bitwarden-server.toml).
 
 ## Apache Commons Collections
 

@@ -7,6 +7,8 @@
 - [Jellyfin](jellyfin.md): real C# media server with 1,767 analyzed source files, namespace hierarchy and three cyclic groups at the initial depth.
 - [Apache Kafka](kafka.md): larger example with 3,369 production Java files, independently checked file cycles and a rotatable architecture landscape.
 - [OpenTelemetry Demo](opentelemetry-demo.md): polyglot shop with 20 Compose containers, source-backed gRPC/HTTP calls from Go and a configuration cycle through the telemetry collector.
+- [Grafana](../site/examples/grafana.html): TypeScript monorepo; `validate-plan` rejects a cycle-breaking plan that adds a cycle and accepts a second one (module cycle groups 10 → 5). Config: [`grafana.toml`](grafana.toml).
+- [Bitwarden Server](../site/examples/bitwarden.html): .NET services with 719 endpoints and their access layers; a refactoring plan is stopped before it adds a file cycle. Config: [`bitwarden-server.toml`](bitwarden-server.toml).
 
 ## Apache Commons Collections
 

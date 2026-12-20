@@ -1,0 +1,30 @@
+@@ -1,9 +1,8 @@
+ - Finding files
+-Processed 10843 files (17.5s) (1801 warnings)
++Processed 10851 files (18.2s) (1801 warnings)
+ 
+-✖ Found 155 circular dependencies!
++✖ Found 143 circular dependencies!
+ 
+-public/app/features/alerting/unified/utils/rule-form.ts > public/app/features/alerting/unified/rule-editor/formDefaults.ts
+ public/app/features/dashboard-scene/addToDashboard/addPanelsOnLoadBehavior.ts > public/app/features/dashboard-scene/serialization/transformSaveModelToScene.ts
+ public/app/features/dashboard-scene/conditional-rendering/group/ConditionalRenderingGroup.tsx > public/app/features/dashboard-scene/conditional-rendering/conditions/ConditionalRenderingData.tsx > public/app/features/dashboard-scene/conditional-rendering/conditions/ConditionalRenderingConditionWrapper.tsx > public/app/features/dashboard-scene/conditional-rendering/conditions/utils.ts
+ public/app/features/dashboard-scene/conditional-rendering/group/ConditionalRenderingGroup.tsx > public/app/features/dashboard-scene/conditional-rendering/conditions/ConditionalRenderingData.tsx > public/app/features/dashboard-scene/conditional-rendering/conditions/ConditionalRenderingConditionWrapper.tsx > public/app/features/dashboard-scene/conditional-rendering/conditions/utils.ts > public/app/features/dashboard-scene/conditional-rendering/object.ts > public/app/features/dashboard-scene/scene/layout-auto-grid/AutoGridItem.tsx
+@@ -146,16 +145,5 @@
+ public/app/features/dashboard-scene/utils/dashboardSceneGraph.ts > public/app/features/dashboard-scene/scene/PanelLinks.tsx > public/app/features/dashboard-scene/scene/PanelMenuBehavior.tsx > public/app/features/dashboard-scene/actions/panel/pastePanelStyles.ts > public/app/features/dashboard-scene/scene/DashboardScene.tsx
+ public/app/features/dashboard-scene/scene/PanelLinks.tsx > public/app/features/dashboard-scene/scene/PanelMenuBehavior.tsx
+ public/app/features/dashboard-scene/pages/DashboardScenePageStateManager.ts > public/app/features/dashboard-scene/actions/dashboard/applyDashboardSpec.ts > public/app/features/dashboard-scene/serialization/transformSaveModelSchemaV2ToScene.ts > public/app/features/dashboard-scene/addToDashboard/addPanelsOnLoadBehavior.ts > public/app/features/dashboard-scene/serialization/transformSaveModelToScene.ts > public/app/features/dashboard-scene/scene/DashboardReloadBehavior.ts
+-public/app/features/expressions/ExpressionDatasource.ts > public/app/features/expressions/ExpressionQueryEditorLazy.tsx > public/app/features/expressions/ExpressionQueryEditor.tsx > public/app/features/expressions/components/SqlExpressions/SqlExpr.tsx > public/app/features/expressions/components/SqlExpressions/CompletionProvider/sqlCompletionProvider.ts > public/app/features/expressions/utils/metaSqlExpr.ts
+-public/app/features/query/state/PanelQueryRunner.ts > public/app/features/query/state/DashboardQueryRunner/DashboardQueryRunner.ts > public/app/features/query/state/DashboardQueryRunner/AnnotationsWorker.ts > public/app/features/query/state/DashboardQueryRunner/AnnotationsQueryRunner.ts > public/app/features/annotations/executeAnnotationQuery.ts > public/app/features/query/state/runRequest.ts > public/app/features/query/state/queryAnalytics.ts > public/app/features/dashboard/services/DashboardSrv.ts > public/app/features/dashboard/state/DashboardModel.ts > public/app/features/dashboard/state/DashboardMigrator.ts > public/app/features/dashboard/state/PanelModel.ts
+-public/app/features/query/state/DashboardQueryRunner/DashboardQueryRunner.ts > public/app/features/query/state/DashboardQueryRunner/AnnotationsWorker.ts
+-public/app/features/canvas/runtime/ables.tsx > public/app/features/canvas/runtime/sceneElementManagement.ts > public/app/features/canvas/runtime/frame.tsx > public/app/features/canvas/runtime/sceneAbleManagement.ts
+-public/app/features/canvas/runtime/frame.tsx > public/app/features/canvas/runtime/sceneAbleManagement.ts
+-public/app/features/canvas/runtime/sceneElementManagement.ts > public/app/features/canvas/runtime/frame.tsx > public/app/features/canvas/runtime/sceneAbleManagement.ts
+-public/app/features/explore/state/explorePane.ts > public/app/features/explore/state/datasource.ts
+-public/app/features/explore/state/correlations.ts > public/app/features/explore/state/explorePane.ts > public/app/features/explore/state/datasource.ts > public/app/features/explore/state/query.ts
+-public/app/features/explore/state/explorePane.ts > public/app/features/explore/state/datasource.ts > public/app/features/explore/state/query.ts
+-public/app/features/explore/state/explorePane.ts > public/app/features/explore/state/datasource.ts > public/app/features/explore/state/query.ts > public/app/features/explore/state/history.ts > public/app/features/explore/state/main.ts
+-public/app/features/explore/state/query.ts > public/app/features/explore/state/time.ts
+-public/app/features/live/dashboard/DashboardChangedModal.tsx > public/app/features/live/dashboard/dashboardWatcher.ts
++public/app/features/query/state/PanelQueryRunner.ts > public/app/features/query/state/runRequest.ts > public/app/features/query/state/queryAnalytics.ts > public/app/features/dashboard/services/DashboardSrv.ts > public/app/features/dashboard/state/DashboardModel.ts > public/app/features/dashboard/state/DashboardMigrator.ts > public/app/features/dashboard/state/PanelModel.ts
+ 

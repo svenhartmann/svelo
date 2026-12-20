@@ -419,6 +419,20 @@ svelo review . --base main --format pr-comment</code></pre>
 
   <div class="example-grid compact-examples">
     <article class="example">
+      <div class="example-top"><span class="tag">TYPESCRIPT-MONOREPO · REFACTORING-GATE</span></div>
+      <h3>Grafana</h3>
+      <div class="facts"><span>10 → 5 Zyklusgruppen</span><span>Plan abgelehnt, dann angenommen</span><span>1,6 s Vollscan</span></div>
+      <p>Ein Agent schlägt zwei Pläne zum Aufbrechen von Zyklen vor. <code>validate-plan</code> lehnt den ersten ab, weil er einen neuen Zyklus erzeugt, und nimmt den zweiten an.</p>
+      <a class="text-link" href="../examples/grafana.html" hreflang="en">Grafana-Lauf ansehen (EN) <span aria-hidden="true">→</span></a>
+    </article>
+    <article class="example">
+      <div class="example-top"><span class="tag">.NET-SERVICES · ENDPOINT-SICHERHEIT</span></div>
+      <h3>Bitwarden Server</h3>
+      <div class="facts"><span>34 Services</span><span>719 Endpoints</span><span>verify-brief 32/32</span></div>
+      <p>Services und Endpoint-Schutz ohne Build, dazu ein Refactoring-Plan, den <code>validate-plan</code> stoppte, weil er einen neuen Datei-Zyklus um <code>OrganizationLicense</code> erzeugt hätte.</p>
+      <a class="text-link" href="../examples/bitwarden.html" hreflang="en">Bitwarden-Lauf ansehen (EN) <span aria-hidden="true">→</span></a>
+    </article>
+    <article class="example">
       <div class="example-top"><span class="tag">IM REPO ENTHALTEN · DIREKT ÖFFNEN</span></div>
       <h3>Service Shop Demo</h3>
       <div class="facts"><span>14 Services</span><span>2 HTTP-Zyklusgruppen</span><span>Ohne Container</span></div>

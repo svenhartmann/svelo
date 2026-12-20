@@ -419,6 +419,20 @@ svelo review . --base main --format pr-comment</code></pre>
 
   <div class="example-grid compact-examples">
     <article class="example">
+      <div class="example-top"><span class="tag">TYPESCRIPT MONOREPO · REFACTORING GATE</span></div>
+      <h3>Grafana</h3>
+      <div class="facts"><span>10 → 5 cycle groups</span><span>Plan rejected, then accepted</span><span>1.6 s full scan</span></div>
+      <p>An agent proposes two cycle-breaking plans. <code>validate-plan</code> rejects the first because it creates a new cycle and accepts the second.</p>
+      <a class="text-link" href="examples/grafana.html">See the Grafana gate run <span aria-hidden="true">→</span></a>
+    </article>
+    <article class="example">
+      <div class="example-top"><span class="tag">.NET SERVICES · ENDPOINT SECURITY</span></div>
+      <h3>Bitwarden Server</h3>
+      <div class="facts"><span>34 services</span><span>719 endpoints</span><span>verify-brief 32/32</span></div>
+      <p>Services and endpoint protection without a build, plus a refactoring plan that <code>validate-plan</code> stopped because it would have created a new file cycle around <code>OrganizationLicense</code>.</p>
+      <a class="text-link" href="examples/bitwarden.html">See the Bitwarden run <span aria-hidden="true">→</span></a>
+    </article>
+    <article class="example">
       <div class="example-top"><span class="tag">INCLUDED IN REPO · READY TO OPEN</span></div>
       <h3>Service Shop Demo</h3>
       <div class="facts"><span>14 services</span><span>2 HTTP cycle groups</span><span>No containers needed</span></div>

@@ -1,0 +1,11 @@
+status: FAIL
+ACD: 42.744 -> 42.744
+SCCs: 4 -> 4
+introduced findings (1):
+  [error] file_cycle file-scc-1: File cycle file-scc-1: Core/AdminConsole/Entities/Organization.cs, Core/Bit/Core/Billing/Licenses/Extensions/LicenseExtensions.cs, Core/Bit/Core/Billing/Organizations/Models/OrganizationLicense.cs, Core/Bit/Core/Billing/Services/ILicenseSigner.cs
+resolved findings (1):
+  [error] file_cycle file-scc-1: File cycle file-scc-1: Core/AdminConsole/Entities/Organization.cs, Core/Bit/Core/Billing/Licenses/Extensions/LicenseExtensions.cs, Core/Bit/Core/Billing/Models/Business/UserLicense.cs, Core/Bit/Core/Billing/Organizations/Models/OrganizationLicense.cs, Core/Bit/Core/Billing/Services/ILicensingService.cs
+review gates: ok
+  sdp_violations: 47 -> 47 (limit: none)
+  tangledness: 0.269 -> 0.269 (limit: none)
+  max_propagation_cost: 0.562 -> 0.562 (limit: none)

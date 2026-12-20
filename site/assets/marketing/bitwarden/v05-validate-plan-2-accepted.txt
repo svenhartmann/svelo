@@ -1,0 +1,15 @@
+status: PASS
+ACD: 42.744 -> 42.509
+SCCs: 4 -> 3
+introduced findings: none
+resolved findings (6):
+  [error] module_cycle scc-3: Module cycle scc-3: HttpExtensions/Bit/HttpExtensions, HttpExtensions/Microsoft/AspNetCore
+  [error] file_cycle file-scc-1: File cycle file-scc-1: Core/AdminConsole/Entities/Organization.cs, Core/Bit/Core/Billing/Licenses/Extensions/LicenseExtensions.cs, Core/Bit/Core/Billing/Models/Business/UserLicense.cs, Core/Bit/Core/Billing/Organizations/Models/OrganizationLicense.cs, Core/Bit/Core/Billing/Services/ILicensingService.cs
+  [error] file_cycle file-scc-2: File cycle file-scc-2: Core/Bit/Core/AdminConsole/Context/CurrentContextProvider.cs, Core/Bit/Core/AdminConsole/Entities/Provider/ProviderUser.cs, Core/Bit/Core/Context/CurrentContextOrganization.cs, Core/Bit/Core/Entities/User.cs, Core/Bit/Core/Utilities/CoreHelpers.cs, Core/Bit/Core/Utilities/JsonHelpers.cs
+  [error] file_cycle file-scc-3: File cycle file-scc-3: Core/Bit/Core/AdminConsole/OrganizationFeatures/OrganizationUsers/InviteUsers/Models/InviteOrganizationUsersValidationRequest.cs, Core/Bit/Core/AdminConsole/OrganizationFeatures/OrganizationUsers/InviteUsers/Validation/PasswordManager/PasswordManagerSubscriptionUpdate.cs
+  [error] file_cycle file-scc-5: File cycle file-scc-5: Core/Bit/Core/SecretsManager/Models/Data/AccessPolicyUpdates/SecretAccessPoliciesUpdates.cs, Core/Bit/Core/SecretsManager/Models/Data/SecretAccessPolicies.cs
+  [error] file_cycle file-scc-6: File cycle file-scc-6: Core/Bit/Core/Settings/GlobalSettings.cs, Core/Bit/Core/Settings/IGlobalSettings.cs
+review gates: ok
+  sdp_violations: 47 -> 47 (limit: none)
+  tangledness: 0.269 -> 0.255 (limit: none)
+  max_propagation_cost: 0.562 -> 0.565 (limit: none)

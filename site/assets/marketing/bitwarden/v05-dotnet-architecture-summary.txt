@@ -1,0 +1,65 @@
+# Bitwarden Server (.NET/C#) — Svelo Enterprise-Analyse (src/)
+--- services (top 20 lines) ---
+Services: 34 · Compose files: 2
+Monorepo: true — 30 distinct manifest project roots (excluding workspace aggregators), 0 verified local Compose build contexts; at least two project roots or build contexts establish monorepo evidence.
+Projects: 31
+project [application] AppHost · AppHost · AppHost/AppHost.csproj · dotnet
+project [application] Admin · src/Admin · src/Admin/Admin.csproj · dotnet
+project [unknown] bitwarden-admin · src/Admin · src/Admin/package.json
+project [application] Api · src/Api · src/Api/Api.csproj · dotnet
+project [application] Billing · src/Billing · src/Billing/Billing.csproj · dotnet
+project [library] Core · src/Core · src/Core/Core.csproj
+project [unknown] @bitwarden/mjml-emails · src/Core/MailTemplates/Mjml · src/Core/MailTemplates/Mjml/package.json
+project [application] Events · src/Events · src/Events/Events.csproj · dotnet
+project [application] EventsProcessor · src/EventsProcessor · src/EventsProcessor/EventsProcessor.csproj · dotnet
+project [library] HttpExtensions · src/HttpExtensions · src/HttpExtensions/HttpExtensions.csproj
+project [application] Icons · src/Icons · src/Icons/Icons.csproj · dotnet
+project [application] Identity · src/Identity · src/Identity/Identity.csproj · dotnet
+project [library] Infrastructure.Dapper · src/Infrastructure.Dapper · src/Infrastructure.Dapper/Infrastructure.Dapper.csproj
+project [library] Infrastructure.EntityFramework · src/Infrastructure.EntityFramework · src/Infrastructure.EntityFramework/Infrastructure.EntityFramework.csproj
+project [library] Clients · src/Libraries/Clients · src/Libraries/Clients/Clients.csproj
+project [library] CurrentUser · src/Libraries/CurrentUser · src/Libraries/CurrentUser/CurrentUser.csproj
+project [library] Data · src/Libraries/Data · src/Libraries/Data/Data.csproj
+--- access-layers (count + top 15 endpoints) ---
+719
+ANY /
+  screens:   -
+  endpoint:  signed in (src/Admin/Controllers/HomeController.cs:33)
+  service:   -
+  data:      -
+  effective: signed in
+ANY /AccessPolicies/LogAccessPolicyServiceAccountChanges
+  screens:   -
+  endpoint:  policy secrets (src/Api/SecretsManager/Controllers/AccessPoliciesController.cs:345)
+  service:   -
+  data:      -
+  effective: policy secrets
+ANY /Home
+  screens:   -
+  endpoint:  signed in (src/Admin/Controllers/HomeController.cs:33)
+  service:   -
+  data:      -
+  effective: signed in
+ANY /Home/Error
+  screens:   -
+  endpoint:  undeclared (src/Admin/Controllers/HomeController.cs:42)
+  service:   -
+  data:      -
+  effective: undeclared
+ANY /Home/GetInstalledWebVersion
+  screens:   -
+  endpoint:  undeclared (src/Admin/Controllers/HomeController.cs:77)
+  service:   -
+  data:      -
+  effective: undeclared
+--- domain (summary) ---
+Entities 886 · state machines 16 · transitions 0 · use cases 0 · events 0 · complete: no
+Rules 168 · validations 0 · integration events 0
+entity AccessAuditEventResponseModel · bitwarden_license/src/Services/Pam/Api/Models/Response/AccessAuditEventResponseModel.cs:11
+entity AccessAuditItem · src/Pam.Domain/Models/AccessAuditItem.cs:7
+entity AccessAuditItemResponseModel · bitwarden_license/src/Services/Pam/Api/Models/Response/AccessAuditItemResponseModel.cs:10
+entity AccessAuditRangeRequestModel · bitwarden_license/src/Services/Pam/Api/Models/Request/AccessAuditRangeRequestModel.cs:6
+entity AccessAuditTrailFilter · src/Pam.Domain/Models/AccessAuditTrailFilter.cs:9
+  has_one AccessAuditEventCursor via Before
+entity AccessAuditTrailFilterRequestModel · bitwarden_license/src/Services/Pam/Api/Models/Request/AccessAuditTrailFilterRequestModel.cs:15
+entity AccessDecisionRequestModel · bitwarden_license/src/Services/Pam/Api/Models/Request/AccessDecisionRequestModel.cs:8

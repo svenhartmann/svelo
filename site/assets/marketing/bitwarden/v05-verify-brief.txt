@@ -1,0 +1,33 @@
+PASS: brief e67f152456c45b6b (SCCs: 3 [expected 3], ACD: 42.509 [expected 42.509])
+  [pass] resolved_cycle: Target cycle scc-3 (HttpExtensions/Bit/HttpExtensions, HttpExtensions/Microsoft/AspNetCore) broken
+  [pass] removed_edge: Edge Core/AdminConsole/Entities/Organization.cs -> Core/Bit/Core/Billing/Organizations/Models/OrganizationLicense.cs removed
+  [pass] removed_edge: Edge Core/Bit/Core/AdminConsole/OrganizationFeatures/OrganizationUsers/InviteUsers/Validation/PasswordManager/PasswordManagerSubscriptionUpdate.cs -> Core/Bit/Core/AdminConsole/OrganizationFeatures/OrganizationUsers/InviteUsers/Models/InviteOrganizationUsersValidationRequest.cs removed
+  [pass] removed_edge: Edge Core/Bit/Core/Billing/Models/Business/UserLicense.cs -> Core/Bit/Core/Billing/Services/ILicensingService.cs removed
+  [pass] removed_edge: Edge Core/Bit/Core/Billing/Organizations/Models/OrganizationLicense.cs -> Core/Bit/Core/Billing/Services/ILicensingService.cs removed
+  [pass] removed_edge: Edge Core/Bit/Core/SecretsManager/Models/Data/SecretAccessPolicies.cs -> Core/Bit/Core/SecretsManager/Models/Data/AccessPolicyUpdates/SecretAccessPoliciesUpdates.cs removed
+  [pass] removed_edge: Edge Core/Bit/Core/Settings/IGlobalSettings.cs -> Core/Bit/Core/Settings/GlobalSettings.cs removed
+  [pass] removed_edge: Edge Core/Bit/Core/Utilities/CoreHelpers.cs -> Core/Bit/Core/AdminConsole/Context/CurrentContextProvider.cs removed
+  [pass] removed_edge: Edge Core/Bit/Core/Utilities/CoreHelpers.cs -> Core/Bit/Core/Context/CurrentContextOrganization.cs removed
+  [pass] removed_edge: Edge Core/Bit/Core/Utilities/CoreHelpers.cs -> Core/Bit/Core/Entities/User.cs removed
+  [pass] removed_edge: Edge HttpExtensions/Bit/HttpExtensions/BitwardenValidationProblemResult.cs -> HttpExtensions/Microsoft/AspNetCore/Http/HttpResults/* removed
+  [pass] added_node: Added file Core/Bit/Core/AdminConsole/Entities/OrganizationLicenseExtensions.cs exists
+  [pass] added_node: Added file Core/Bit/Core/Billing/Services/ILicenseSigner.cs exists
+  [pass] added_node: Added file Core/Bit/Core/Context/IdentityClaimsBuilder.cs exists
+  [pass] added_node: Added file Core/Bit/Core/SecretsManager/Models/Data/SecretAccessPoliciesExtensions.cs exists
+  [pass] added_node: Added file Core/Settings/GlobalSettingsInterfaces.cs exists
+  [pass] added_edge: Planned edge Core/Bit/Core/AdminConsole/Entities/OrganizationLicenseExtensions.cs -> Core/AdminConsole/Entities/Organization.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/AdminConsole/Entities/OrganizationLicenseExtensions.cs -> Core/Bit/Core/Billing/Organizations/Models/OrganizationLicense.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/Billing/Models/Business/UserLicense.cs -> Core/Bit/Core/Billing/Services/ILicenseSigner.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/Billing/Organizations/Models/OrganizationLicense.cs -> Core/Bit/Core/Billing/Services/ILicenseSigner.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/Billing/Services/ILicensingService.cs -> Core/Bit/Core/Billing/Services/ILicenseSigner.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/Context/IdentityClaimsBuilder.cs -> Core/Bit/Core/AdminConsole/Context/CurrentContextProvider.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/Context/IdentityClaimsBuilder.cs -> Core/Bit/Core/Context/CurrentContextOrganization.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/Context/IdentityClaimsBuilder.cs -> Core/Bit/Core/Entities/User.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/SecretsManager/Models/Data/SecretAccessPoliciesExtensions.cs -> Core/Bit/Core/SecretsManager/Models/Data/AccessPolicyUpdates/SecretAccessPoliciesUpdates.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/SecretsManager/Models/Data/SecretAccessPoliciesExtensions.cs -> Core/Bit/Core/SecretsManager/Models/Data/SecretAccessPolicies.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/Settings/GlobalSettings.cs -> Core/Settings/GlobalSettingsInterfaces.cs present (1 edge(s))
+  [pass] added_edge: Planned edge Core/Bit/Core/Settings/IGlobalSettings.cs -> Core/Settings/GlobalSettingsInterfaces.cs present (1 edge(s))
+  [pass] no_new_cycles: No new cycles introduced
+  [pass] no_new_file_cycles: No new file cycles introduced
+  [pass] no_new_layer_violations: No new declared layer violations
+  [pass] no_new_dependency_violations: No new dependency-rule violations

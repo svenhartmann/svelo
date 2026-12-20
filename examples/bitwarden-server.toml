@@ -1,0 +1,55 @@
+derive_layers = false
+
+[project]
+languages = ["cs"]
+source_roots = ["src"]
+exclude = [
+  "**/bin/**",
+  "**/obj/**",
+  "**/Migrations/**",
+  "test/**",
+  "perf/**",
+  "util/**",
+  "bitwarden_license/**",
+]
+
+[modules]
+depth = 2
+
+[rules]
+deny_cycles = "file"
+
+[[layers]]
+name = "hosts"
+contains = [
+  "Admin/**",
+  "Api/**",
+  "AppHost/**",
+  "Billing/**",
+  "Events/**",
+  "EventsProcessor/**",
+  "Icons/**",
+  "Identity/**",
+  "Notifications/**",
+]
+may_depend_on = ["web", "infrastructure", "core", "foundation"]
+
+[[layers]]
+name = "web"
+contains = ["SharedWeb/**"]
+may_depend_on = ["infrastructure", "core", "foundation"]
+
+[[layers]]
+name = "infrastructure"
+contains = ["Infrastructure.EntityFramework/**", "Infrastructure.Dapper/**"]
+may_depend_on = ["core", "foundation"]
+
+[[layers]]
+name = "core"
+contains = ["Core/**", "Libraries/**", "Pam.Domain/**"]
+may_depend_on = ["foundation"]
+
+[[layers]]
+name = "foundation"
+contains = ["HttpExtensions/**"]
+may_depend_on = []

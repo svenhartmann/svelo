@@ -1,0 +1,5 @@
+# Reproduzierbare Vollscan-Zeitmessung (3 Läufe, Wall-Clock via time.perf_counter)
+# Binary: svelo (svelo 0.5.0 release)
+# Target: examples/checkouts/bitwarden-server (src/, 3.628 C#-Dateien, ohne dotnet restore)
+svelo cycles --level file   : runs=[0.98, 0.798, 0.79] s | median=0.798 s
+svelo cycles --level module : runs=[0.776, 0.783, 0.785] s | median=0.783 s
