@@ -1,0 +1,58 @@
+Runtime profile: 136 spans in 22 traces · sampling always_on · complete
+
+Findings (0):
+  none at the [runtime] thresholds (a sample cannot prove absence)
+
+Recent requests (10 of 19):
+  shop-service · GET /orders/{id}/simulation · 5.6 ms · 1 DB calls, 0.7 ms · trace 0d9d45b69490a2772e728eaef4bdeedf
+  shop-service · GET /orders/{id}/simulation · 5.8 ms · 1 DB calls, 0.5 ms · trace a37968955a6733effe63cf2804fe0843
+  shop-service · GET /orders/{id}/simulation · 345.1 ms · 1 DB calls, 0.3 ms · trace 7007afe43b692905bdea1b157e7648a4
+    10 samples, interval 10 ms, clock cpu (statistical; samples × interval is a lower bound)
+      self 10 · on stack 10 · com.example.shop.PriceCalculator.discounted
+      self 0 · on stack 10 · com.example.shop.OrderController.simulation
+      self 0 · on stack 10 · com.example.shop.OrderService.simulatedTotal
+  shop-service · GET /orders/{id}/n-plus-one · 3.2 ms · 2 DB calls, 0.4 ms · trace be2a0101c1581f4af87ce0f930f1a6b7
+  shop-service · GET /orders/{id}/n-plus-one · 7.1 ms · 2 DB calls, 1.0 ms · trace 2d7d7aa0d75f19a679295e45978ec358
+  shop-service · GET /orders/{id}/n-plus-one · 11.6 ms · 2 DB calls, 1.2 ms · trace 3a724d0f3c6ef63fbd6eb2138707a38c
+  shop-service · GET /orders/{id}/n-plus-one · 6.2 ms · 2 DB calls, 0.9 ms · trace f19121aa93659f4574ecc52be7ca94c1
+  shop-service · GET /orders/{id}/n-plus-one · 4.6 ms · 2 DB calls, 0.6 ms · trace dd79078a768f5b36a70bc92020dfcc9b
+  shop-service · GET /orders/{id} · 28.7 ms · 2 DB calls, 2.1 ms · error · trace fce2802744940011d5f0fcb5179037e1
+  shop-service · GET /carrier/quote · 3.3 ms · 0 DB calls, 0.0 ms · trace f60045c4173e63033fdae73b121c3f03
+
+Endpoints by DB time (5):
+  shop-service · GET /orders/{id} · 5 requests, 1 errors · p50 7.3 ms, p95 247.7 ms · DB calls/request mean 2.0, max 2 · DB 10.6 ms
+  shop-service · GET /orders/{id}/n-plus-one · 5 requests, 0 errors · p50 6.2 ms, p95 11.6 ms · DB calls/request mean 2.0, max 2 · DB 4.1 ms
+  shop-service · GET /orders/{id}/shipping · 3 requests, 0 errors · p50 15.8 ms, p95 165.6 ms · DB calls/request mean 2.0, max 2 · DB 2.3 ms
+  shop-service · GET /orders/{id}/simulation · 3 requests, 0 errors · p50 5.8 ms, p95 345.1 ms · DB calls/request mean 1.0, max 1 · DB 1.5 ms
+  shop-service · GET /carrier/quote · 3 requests, 0 errors · p50 3.3 ms, p95 13.6 ms · DB calls/request mean 0.0, max 0 · DB 0.0 ms
+
+Statements by DB time (8):
+  shop-service · h2 · 16 calls, 0 errors, max 1 per request · mean 0.9 ms, max 4.7 ms
+    SELECT l.product_id, p.name, p.price_cents, l.quantity FROM order_line l JOIN product p ON p.id = l.product_id WHERE l.order_id = ? ORDER BY l.id
+    at com.example.shop.OrderRepository.findLinesWithProducts (com/example/shop/OrderRepository.java:23) × 16
+  shop-service · h2 · 1 calls, 0 errors, max 1 per request · mean 7.6 ms, max 7.6 ms
+    CREATE TABLE product (id BIGINT PRIMARY KEY, name VARCHAR(?) NOT NULL, price_cents BIGINT NOT NULL)
+    at com.example.shop.ShopApplication.main (com/example/shop/ShopApplication.java:10) × 1
+  shop-service · h2 · 13 calls, 0 errors, max 1 per request · mean 0.4 ms, max 0.8 ms
+    SELECT customer FROM orders WHERE id = ?
+    at com.example.shop.OrderRepository.findCustomer (com/example/shop/OrderRepository.java:18) × 13
+  shop-service · h2 · 1 calls, 0 errors, max 1 per request · mean 3.1 ms, max 3.1 ms
+    CREATE TABLE order_line ( id BIGINT PRIMARY KEY, order_id BIGINT NOT NULL REFERENCES orders(id), product_id BIGINT NOT NULL REFERENCES product(id), quantity INT NOT NULL )
+    at com.example.shop.ShopApplication.main (com/example/shop/ShopApplication.java:10) × 1
+  shop-service · h2 · 1 calls, 0 errors, max 1 per request · mean 1.8 ms, max 1.8 ms
+    INSERT INTO product VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?), (?, ?, ?), (?, ?, ?), (?, ?, ?)
+    at com.example.shop.ShopApplication.main (com/example/shop/ShopApplication.java:10) × 1
+  shop-service · h2 · 1 calls, 0 errors, max 1 per request · mean 1.5 ms, max 1.5 ms
+    INSERT INTO order_line VALUES (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)
+    at com.example.shop.ShopApplication.main (com/example/shop/ShopApplication.java:10) × 1
+  shop-service · h2 · 1 calls, 0 errors, max 1 per request · mean 1.5 ms, max 1.5 ms
+    CREATE TABLE orders (id BIGINT PRIMARY KEY, customer VARCHAR(?) NOT NULL)
+    at com.example.shop.ShopApplication.main (com/example/shop/ShopApplication.java:10) × 1
+  shop-service · h2 · 1 calls, 0 errors, max 1 per request · mean 0.6 ms, max 0.6 ms
+    INSERT INTO orders VALUES (?, ?), (?, ?)
+    at com.example.shop.ShopApplication.main (com/example/shop/ShopApplication.java:10) × 1
+
+Diagnostics:
+  .svelo/runtime/after/traces-0001.jsonl line 1: 6 database calls ran outside a request (no SERVER or CONSUMER span of the same service above them, for example background jobs or lost context); they count for statements, not for endpoints.
+
+Note: Runtime numbers come from imported OTLP traces: a sample of the recorded runs, not complete traffic. Durations are client-side span durations (execution, network and pool wait). A pattern missing from the sample is not proven absent. Query texts keep placeholders; literal values are replaced by ?. Profiler samples are statistical: a method with n samples is uncertain by about √n, and samples × interval is a lower bound of the sampled time because samplers skip rounds.

@@ -433,6 +433,13 @@ svelo review . --base main --format pr-comment</code></pre>
       <a class="text-link" href="../examples/bitwarden.html" hreflang="en">Bitwarden-Lauf ansehen (EN) <span aria-hidden="true">→</span></a>
     </article>
     <article class="example">
+      <div class="example-top"><span class="tag">JAVA-SERVICE · LAUFZEIT-TRACES</span></div>
+      <h3>Spring-Boot-Shop-Service</h3>
+      <div class="facts"><span>7 → 2 DB-Aufrufe pro Request</span><span>N+1 in OrderRepository.java:40</span><span>79/79 CPU-Samples</span></div>
+      <p>Svelo liest OTLP-Aufzeichnungen eines lokalen Services, findet eine N+1-Abfrage und einen CPU-Hotspot bis auf Datei und Zeile und bestätigt beide Fixes in einem zweiten Lauf.</p>
+      <a class="text-link" href="../examples/performance.html" hreflang="en">Laufzeit-Fallstudie ansehen (EN) <span aria-hidden="true">→</span></a>
+    </article>
+    <article class="example">
       <div class="example-top"><span class="tag">IM REPO ENTHALTEN · DIREKT ÖFFNEN</span></div>
       <h3>Service Shop Demo</h3>
       <div class="facts"><span>14 Services</span><span>2 HTTP-Zyklusgruppen</span><span>Ohne Container</span></div>

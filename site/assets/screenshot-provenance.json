@@ -2,7 +2,7 @@
   "captured_on": "2026-12-20",
   "artifact_commit": "f606426e04be491fd2960f8227626d8d6f75a211",
   "desktop_binary_revision": "f606426e04be491fd2960f8227626d8d6f75a211 (svelo-desktop 0.5.0, --features snapshot)",
-  "source_revisions": "Not independently recorded for this refresh. grafana and bitwarden-server show the local refactored showcase checkouts described on their example pages; security.png uses a fresh `svelo security` scan of the Jellyfin checkout.",
+  "source_revisions": "Not independently recorded for this refresh. grafana and bitwarden-server show the local refactored showcase checkouts described on their example pages; security.png uses a fresh `svelo security` scan of the Jellyfin checkout. perf-*.png are rendered from the published OTLP recordings in assets/marketing/performance/ without application source.",
   "unchanged": [
     "assets/marketing/"
   ],
@@ -98,6 +98,24 @@
     {
       "file": "otel-grpc.png",
       "sha256": "5bb91c44df88b9fea161eb9351a13bed564be008623247f098ee2352264f0078",
+      "width": 2960,
+      "height": 1840
+    },
+    {
+      "file": "perf-cpu-before.png",
+      "sha256": "fc6fb242864371fe2a8fff3fe3293b4968a07c84ffe852e0e84dd681cec5562b",
+      "width": 2960,
+      "height": 1840
+    },
+    {
+      "file": "perf-nplusone-after.png",
+      "sha256": "834e09804a4513147d37da94eb483f23dad93f31aa661191ae12eb182309aa71",
+      "width": 2960,
+      "height": 1840
+    },
+    {
+      "file": "perf-nplusone-before.png",
+      "sha256": "2cd1b0c89c5417b70ef85a573b273674609b29bc1080630671f260d31dfd682c",
       "width": 2960,
       "height": 1840
     },

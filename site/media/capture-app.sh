@@ -59,3 +59,17 @@ shot bitwarden-access examples/checkouts/bitwarden-server SVELO_DESKTOP_TAB=acce
 shot security examples/checkouts/jellyfin SVELO_DESKTOP_TAB=security
 shot screens examples/checkouts/jhipster-sample-app SVELO_DESKTOP_TAB=screens
 shot domain examples/checkouts/netbox-community-netbox SVELO_DESKTOP_TAB=domain
+# Runtime case study: rebuild a project from the published OTLP recordings only
+# (no application source). Tab name = directory name, hence shop-service-*.
+for run in before after; do
+  p="$tmp/shop-service-$run"
+  mkdir -p "$p/.svelo/runtime/$run"
+  cp "site/assets/marketing/performance/traces-$run.jsonl" "$p/.svelo/runtime/$run/traces-0001.jsonl"
+  printf '[project]\nlanguages = ["java"]\n\n[runtime]\nn_plus_one_min_calls = 5\n' >"$p/.svelo/svelo.toml"
+done
+shot perf-nplusone-before "$tmp/shop-service-before" SVELO_DESKTOP_TAB=runtime \
+  SVELO_DESKTOP_RUNTIME_PAGE=requests SVELO_DESKTOP_RUNTIME_REQUEST=3
+shot perf-cpu-before "$tmp/shop-service-before" SVELO_DESKTOP_TAB=runtime \
+  SVELO_DESKTOP_RUNTIME_PAGE=time SVELO_DESKTOP_RUNTIME_REQUEST=0
+shot perf-nplusone-after "$tmp/shop-service-after" SVELO_DESKTOP_TAB=runtime \
+  SVELO_DESKTOP_RUNTIME_PAGE=requests SVELO_DESKTOP_RUNTIME_REQUEST=3

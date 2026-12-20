@@ -1,0 +1,20 @@
+--- /tmp/svelo-perf-shop-before/src/main/java/com/example/shop/OrderService.java	2026-12-20 19:43:16
++++ /tmp/svelo-perf-shop-after/src/main/java/com/example/shop/OrderService.java	2026-12-20 20:01:14
+@@ -20,14 +20,14 @@
+     return new OrderSummary(orderId, orders.findCustomer(orderId), lines, prices.total(lines));
+   }
+ 
+-  /** CPU-heavy: the order's total from a price simulation (own code only, no extra queries). */
++  /** Price simulation over the order lines (parallelized + bounded cache in PriceCalculator). */
+   public long simulatedTotal(long orderId, int rounds) {
+     return prices.simulatedTotal(orders.findLinesWithProducts(orderId), rounds);
+   }
+ 
+-  /** Same result through the repository's N+1 method: one product query per order line. */
++  /** Fixed: loads lines and products in a single JOIN query instead of 1 + N per-product queries. */
+   public OrderSummary summaryNPlusOne(long orderId) {
+-    List<OrderLine> lines = orders.findLinesOneByOne(orderId);
++    List<OrderLine> lines = orders.findLinesWithProducts(orderId);
+     return new OrderSummary(orderId, orders.findCustomer(orderId), lines, prices.total(lines));
+   }
+ }
