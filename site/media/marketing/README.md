@@ -1,7 +1,7 @@
 # Marketing captures
 
 These are real offscreen renders of Svelo's desktop widgets, recorded on
-2026-11-20 from fresh public upstream clones. No graph, terminal output or metric
+2026-12-20 from fresh public upstream clones. No graph, terminal output or metric
 was painted into an image. The projects are pinned in `sources.json`, including
 the exact requested source configuration and the hash of each upstream license file.
 The desktop repository overview can additionally aggregate discovered project scopes
@@ -60,6 +60,9 @@ evidence is partial where dependency metadata is missing.
   Claude Code dialogue. The originally suggested map → bag example has no edge
   in the pinned production-source scope; the transcript therefore uses the
   verified comparators → ComparatorUtils dependency.
+- `es-filter-stop.png` / `es-tokenizer-pattern.png` / `es-field-focus.png`: the
+  Data view on `elastic/examples`, read from static JSON index declarations. No
+  Elasticsearch cluster was contacted.
 - `eshop-docs.png`: the source/configuration-derived arc42 context view. It is not
   a complete declaration of the system's environment.
 - `*-world.png` / `*-matrix.png`: repository overviews with the requested source

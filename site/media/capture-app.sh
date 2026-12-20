@@ -20,6 +20,10 @@ shot() { # shot <name> <project> [VAR=value ...]
 }
 
 cc=examples/checkouts/commons-collections
+# Home hero: a smaller window so the UI stays readable at the hero's full width.
+shot hero-world "$cc" SVELO_DESKTOP_TAB=start SVELO_DESKTOP_START_MODE=architecture SVELO_DESKTOP_SIZE=1240x720
+shot hero-eshop examples/checkouts/eshop SVELO_DESKTOP_TAB=start SVELO_DESKTOP_SIZE=1240x720 \
+  SVELO_DESKTOP_START_MODE=services SVELO_DESKTOP_ISLAND_FILTER=1::3: SVELO_DESKTOP_ISLAND_FLAGS=cycles
 shot world "$cc" SVELO_DESKTOP_TAB=start SVELO_DESKTOP_START_MODE=architecture
 # KPI index: 0 complexity, 1 CBO, 5 WMC, 6 LCOM4 (selecting one switches to the Explore lens).
 shot world-complexity "$cc" SVELO_DESKTOP_TAB=start SVELO_DESKTOP_KPI=0

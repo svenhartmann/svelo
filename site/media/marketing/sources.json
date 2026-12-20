@@ -1,6 +1,6 @@
 {
-  "capture_date": "2026-11-20",
-  "svelo_source_commit": "18fc5437afad88d3738513c966375ce4c7f97645",
+  "capture_date": "2026-12-20",
+  "svelo_source_commit": "a4bc1f5a0616dc9cfa7dcc2d43fda0c5283451af",
   "projects": [
     {
       "id": "commons-collections",
@@ -239,6 +239,16 @@
       ],
       "configuration": "derive_layers = false\n\n[project]\nsource_roots = [\"src/main/java\"]\nlanguages = [\"java\"]\nexclude = [\"**/test/**\", \"**/tests/**\", \"**/Tests/**\", \"**/testdata/**\", \"**/node_modules/**\", \"**/target/**\", \"**/build/**\", \"**/*_test.*\", \"**/*Test.*\", \"**/*.spec.ts\"]\n\n[modules]\ndepth = 5\n\n# Deliberately restrictive teaching policy; not the upstream architecture policy.\n[[layers]]\nname = \"model\"\ncontains = [\"org/springframework/samples/petclinic/model/**\"]\nmay_depend_on = []\n\n[[layers]]\nname = \"owners-demo\"\ncontains = [\"org/springframework/samples/petclinic/owner/**\"]\nmay_depend_on = []\n",
       "scope_note": "Deliberately restrictive local layer policy demonstrates a failing gate; this is not an upstream defect report."
+    },
+    {
+      "id": "elastic-examples",
+      "name": "Elastic examples",
+      "repository": "https://github.com/elastic/examples",
+      "commit": "6d86454ebb7a850bcd7e80abe86fe683370018a6",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE",
+      "license_sha256": "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae",
+      "scope_note": "Static Elasticsearch index, analyzer and template declarations; no cluster is contacted."
     }
   ],
   "notes": [

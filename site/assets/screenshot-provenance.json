@@ -66,6 +66,18 @@
       "height": 1840
     },
     {
+      "file": "hero-eshop.png",
+      "sha256": "1391f789445c5bcd829f345a72bcabcf6f203cc757ae84d9b5fff17ac2dc6c5b",
+      "width": 2480,
+      "height": 1440
+    },
+    {
+      "file": "hero-world.png",
+      "sha256": "3e2c970e73017e4a27c9467032f8db942b51a68f44b40853f3039e1cc240093c",
+      "width": 2480,
+      "height": 1440
+    },
+    {
       "file": "kafka-world.png",
       "sha256": "b15ad9764993a82bb1b3face23deb5a8a3f9a8c6f9e463b4fb096c255f52dfef",
       "width": 2960,

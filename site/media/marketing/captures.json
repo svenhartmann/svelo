@@ -296,5 +296,36 @@
     },
     "caption_en": "Online Boutique: redis-cart configuration evidence. A configured Redis reference does not establish a shared-table finding or live traffic.",
     "caption_de": "Online Boutique: Konfigurationsbelege f\u00fcr redis-cart. Ein konfigurierter Redis-Verweis belegt weder eine gemeinsam genutzte Tabelle noch Live-Traffic."
+  },
+  {
+    "id": "es-filter-stop",
+    "project": "elastic-examples",
+    "view": "Elasticsearch stopword filter and its analyzers",
+    "environment": {
+      "SVELO_DESKTOP_TAB": "database",
+      "SVELO_DESKTOP_DB_ENGINE": "elasticsearch",
+      "SVELO_DESKTOP_ES_FOCUS": "english_stop_questions"
+    }
+  },
+  {
+    "id": "es-tokenizer-pattern",
+    "project": "elastic-examples",
+    "view": "Elasticsearch url analyzer and pattern tokenizer",
+    "environment": {
+      "SVELO_DESKTOP_TAB": "database",
+      "SVELO_DESKTOP_DB_ENGINE": "elasticsearch",
+      "SVELO_DESKTOP_ES_FOCUS": "url"
+    }
+  },
+  {
+    "id": "es-field-focus",
+    "project": "elastic-examples",
+    "view": "Elasticsearch field focus",
+    "environment": {
+      "SVELO_DESKTOP_TAB": "database",
+      "SVELO_DESKTOP_DB_ENGINE": "elasticsearch",
+      "SVELO_DESKTOP_ES_FOCUS": "msmarco-document-index.doc2query",
+      "SVELO_DESKTOP_ES_FIELD": "expansions"
+    }
   }
 ]

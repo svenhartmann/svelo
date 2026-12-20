@@ -4,7 +4,7 @@ const assetBase = new URL('assets/', document.currentScript.src);
 
 const heroViews = {
   world: {
-    file: 'world.png',
+    file: 'hero-world.png',
     label: 'Svelo / WORLD VIEW',
     caption: german
       ? '<b>World View</b> · Apache Commons Collections — 3 Zyklusgruppen direkt bis zur Code-Zeile'
@@ -14,7 +14,7 @@ const heroViews = {
       : "Apache Commons Collections in Svelo's World View: packages as districts, dependencies as edges, package cycles highlighted in red"
   },
   'eshop-world': {
-    file: 'eshop-world.png',
+    file: 'hero-eshop.png',
     label: 'Svelo / SERVICE MAP',
     caption: german
       ? '<b>Service-Karte</b> · Microsoft eShop — Event-Zyklus über 3 Services in .NET Aspire &amp; RabbitMQ'
