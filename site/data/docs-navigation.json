@@ -62,6 +62,32 @@
     ]
   },
   {
+    "en": "Plan changes",
+    "de": "Änderungen planen",
+    "pages": [
+      {
+        "slug": "change-impact",
+        "en": "Impact and preflight",
+        "de": "Auswirkungen und Preflight"
+      },
+      {
+        "slug": "adr-drift",
+        "en": "ADR drift",
+        "de": "ADR-Drift"
+      },
+      {
+        "slug": "history",
+        "en": "History and blame",
+        "de": "Historie und Blame"
+      },
+      {
+        "slug": "decompose",
+        "en": "Decompose into contexts",
+        "de": "In Kontexte zerlegen"
+      }
+    ]
+  },
+  {
     "en": "Evaluate and document",
     "de": "Bewerten und dokumentieren",
     "pages": [

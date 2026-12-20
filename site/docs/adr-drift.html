@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Check whether your architecture decision records are still enforced by the code."><title>ADR drift — Svelo</title><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../styles.css"><script src="../site.js" defer></script></head><body><main id="main"><div class="eyebrow">SVELO HANDBOOK</div><h1>ADR drift</h1><p class="docs-lead">Check whether your architecture decisions still hold in the code.</p>
+<section><h2 id="connect">Connect ADRs to rules</h2><p>An architecture decision record (ADR) is a short document that explains one design decision. Svelo can only check a decision if it names a rule that measures it. That link is called a <strong>guard</strong>.</p><p>Point Svelo at your ADR folder and declare the rules the guards refer to in <code>.svelo/svelo.toml</code>:</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>[architecture]
+adr_dir = "docs/adr"
+
+[[dependency_rules]]
+name = "runtime-independent"
+from = ["http.js"]
+to = ["orders/**"]
+severity = "error"</code></pre></div><p>Then add a heading, a status and the guards to each Markdown ADR:</p><div class="code"><button class="copy" type="button">Copy</button><pre><code># ADR 0001: Shared runtime stays independent of services
+
+- **Status:** accepted
+- **Guards:** `dep:runtime-independent`</code></pre></div><p>Svelo reads the first heading of the form <code># ADR &lt;number&gt;: &lt;title&gt;</code>, the first <code>Status</code> bullet and every <code>Guards</code> bullet. A YAML front matter key <code>guards</code> works too. Instead of Markdown files you can declare decisions as <code>[[architecture.decisions]]</code> with <code>id</code>, <code>title</code>, <code>status</code> and <code>guards</code>; both sources are merged.</p><div class="table-wrap"><table><thead><tr><th scope="col">Guard</th><th scope="col">Refers to</th></tr></thead><tbody><tr><td><code>layer:&lt;name&gt;</code></td><td>A declared <code>[[layers]]</code> entry.</td></tr><tr><td><code>dep:&lt;name&gt;</code></td><td>A <code>[[dependency_rules]]</code> entry.</td></tr><tr><td><code>rule:&lt;id&gt;</code></td><td>A custom or pack fitness rule.</td></tr><tr><td><code>cypher:&lt;id&gt;</code></td><td>An openCypher rule.</td></tr></tbody></table></div><p>Rule patterns match module names as Svelo reports them, not file paths. In the service-shop example, <code>runtime/http.js</code> appears as <code>http.js</code>. Check the names in <code>svelo check --format json</code> first.</p></section>
+<section><h2 id="run">Run the drift report</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>svelo adr .
+svelo adr . --format json
+svelo adr . --fail-on-drift</code></pre></div><p>Real output from the service-shop example with five ADRs:</p><div class="code"><pre><code>ADR drift: 5 total · 1 enforced · 2 drifted · 1 paper_adr · 0 unmeasured · 1 superseded
+
+ADR       STATUS      DECISION                TITLE
+ADR-0001  drifted     accepted                Shared runtime stays independent of services
+  - dep:runtime-independent [violated]: 1 violation finding(s) matched (…)
+ADR-0002  enforced    accepted                Catalog does not call orders
+  - dep:catalog-not-orders [enforced]
+ADR-0003  superseded  superseded by ADR 0004  One database per stack
+ADR-0004  paper_adr   accepted                Gateway is the only public entry point
+ADR-0005  drifted     accepted                Pricing has no direct database access
+  - dep:pricing-no-db [missing_rule]: Guard target 'pricing-no-db' is not configured</code></pre></div><div class="table-wrap"><table><thead><tr><th scope="col">Status</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>enforced</code></td><td>Every guard has its rule and no finding violates it.</td></tr><tr><td><code>drifted</code></td><td>At least one guard is violated, or its rule is missing.</td></tr><tr><td><code>unmeasured</code></td><td>No guard is violated, but at least one could not be measured.</td></tr><tr><td><code>paper_adr</code></td><td>The ADR has no guards, so nothing checks it.</td></tr><tr><td><code>superseded</code></td><td>The status starts with <code>superseded</code>, <code>deprecated</code> or <code>rejected</code>. Guards are skipped.</td></tr></tbody></table></div><p>Svelo never infers the status of a decision. It shows the status you wrote.</p></section>
+<section><h2 id="ci">Use it in CI</h2><p>Without a flag, <code>svelo adr</code> always exits 0. With <code>--fail-on-drift</code> it exits 1 as soon as one ADR is <code>drifted</code>. <code>paper_adr</code> and <code>unmeasured</code> do not fail it. Usage errors exit 2, analysis or configuration errors exit 3.</p><p>A <code>paper_adr</code> is a hint, not a fault: some decisions cannot be measured from code. Add a guard where a rule exists, and leave the rest as documentation.</p></section>
+</main></body></html>
