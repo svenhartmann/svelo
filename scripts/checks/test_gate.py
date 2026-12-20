@@ -146,7 +146,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r"(?m)^dogfood=0 ")
         calls = self.calls()
-        build_call = "cargo build -p svelo-cli --all-features --locked"
+        build_call = "cargo build --workspace --bin svelo --all-features --locked"
         check_call = "SVELO_TRUST_PROJECT_COMPILER=1 svelo check . --format text"
         self.assertIn(build_call, calls)
         self.assertIn(check_call, calls)

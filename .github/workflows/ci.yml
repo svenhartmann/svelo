@@ -28,8 +28,8 @@ jobs:
     # Three runners in parallel; the Slint UI crate builds with ui-live (no generated app.rs).
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # Cold cache (new crates) needs ~36 min clippy + tests; a timeout skips the cache save.
-    timeout-minutes: 90
+    # Cold cache (new crates / LadybugDB C++ build + full DB integration suite) needs headroom beyond 90 min.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -173,7 +173,9 @@ jobs:
       - name: CLI and MCP transport smoke test with DB
         if: matrix.part == 'test-db'
         run: |
-          cargo build -p svelo-cli --all-features --locked
+          # Keep the same workspace feature unification as `cargo test --workspace --all-features`
+          # so svelo-cli reuses the already-built artifacts instead of recompiling them.
+          cargo build --workspace --bin svelo --all-features --locked
           python3 scripts/integration/smoke_cli.py target/debug/svelo --db
           python3 scripts/integration/test_change_context.py target/debug/svelo --java
           python3 scripts/integration/test_architecture_findings.py target/debug/svelo

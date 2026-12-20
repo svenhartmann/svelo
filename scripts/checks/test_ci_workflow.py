@@ -39,6 +39,12 @@ class CiWorkflow(unittest.TestCase):
         self.assertIn("./target/debug/svelo check . --format text", dogfood)
         self.assertIn("./target/debug/svelo review . --format text", dogfood)
 
+    def test_db_smoke_reuses_workspace_feature_graph_and_has_cold_cache_headroom(self):
+        smoke = step("CLI and MCP transport smoke test with DB")
+        self.assertIn("cargo build --workspace --bin svelo --all-features --locked", smoke)
+        check = CI.split("\n  native-ui:\n", 1)[0]
+        self.assertIn("timeout-minutes: 120", check)
+
 
 if __name__ == "__main__":
     unittest.main()

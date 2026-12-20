@@ -85,7 +85,7 @@ run() {
 
 run_dogfood() {
     local target_dir=${CARGO_TARGET_DIR:-./target}
-    cargo build -p svelo-cli --all-features --locked || return $?
+    cargo build --workspace --bin svelo --all-features --locked || return $?
     SVELO_TRUST_PROJECT_COMPILER=1 "${target_dir%/}/debug/svelo" check . --format text
 }
 
@@ -93,7 +93,7 @@ run_mcp_smoke() {
     local target_dir=${CARGO_TARGET_DIR:-./target}
     local bin="${target_dir%/}/debug/svelo"
     if [ "${1:-}" = "--db" ]; then
-        cargo build -p svelo-cli --all-features --locked || return $?
+        cargo build --workspace --bin svelo --all-features --locked || return $?
         python3 scripts/integration/smoke_cli.py "$bin" --db || return $?
     else
         cargo build -p svelo-cli --locked || return $?
