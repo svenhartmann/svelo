@@ -167,7 +167,7 @@ dependency/ownership rules and `ArchitectureContext`. Pure review computation
 lives in `svelo-analysis/src/review.rs`. It receives the full graph, current
 aggregation view and separately collected source evidence. The versioned score
 and its limits are explained once in the
-[review guide](README.md#common-workflows).
+[review metrics](#review-metrics-and-their-limits).
 
 `svelo-engine` collects Git file touches, line counts, CODEOWNERS assignments,
 co-change and performance indicators. Git runs with fixed process arguments,
@@ -221,7 +221,7 @@ without overwriting. CLI `review` and MCP `review_context` use the same report;
 MCP reads the saved
 state with freshness checks and progressing 4-KiB pagination. Workflow, file
 formats, gate effects and evidence limits are in the
-[review guide](README.md#common-workflows).
+[review metrics](#review-metrics-and-their-limits).
 
 ## 4. Crate structure (Cargo workspace)
 
@@ -374,7 +374,7 @@ and their `refs` merged. Edges connect only `file` nodes. All lists are stably s
 
 ## 6. Analysis pipeline (in `svelo-engine`)
 
-1. **Load declarations:** read project config using the [file priority](README.md#configuration-and-project-data). Sections and values not written there take their documented default (Section 11); a section header without values declares nothing. Resolution: `declared ⇐ derived ⇐ default`.
+1. **Load declarations:** read project config using the [file priority](site/docs/configuration.html#precedence). Sections and values not written there take their documented default (Section 11); a section header without values declares nothing. Resolution: `declared ⇐ derived ⇐ default`.
 2. **Infer project setup:** if `[project]` is absent, infer source roots and languages from manifests (PSR-4, `Cargo.toml`, tsconfig, pyproject) and extension statistics (Section 7, "Project inference").
 3. **Walk:** use the `ignore` crate (respecting `.gitignore`), filtering known extensions and `exclude` globs (root-anchored; a matched directory is pruned with everything below it, a trailing `/` matches directories only; one rule in `svelo_core::Excludes`).
 4. **Extract:** the scanner for each file yields imports (`RawImport` with `TargetSpec::Path` for relative paths or `TargetSpec::Symbol` for package/namespace imports) **and** declarations (the file's `package`/`namespace`).
@@ -382,9 +382,9 @@ and their `refs` merged. Edges connect only `file` nodes. All lists are stably s
 6. **Build the graph:** `GraphBuilder` creates each file node **and its directory ancestor chain** (`ensure_path`); edges are file → file only (interning, deduplication, discard self-edges).
 7. **Complete config inference:** if `[modules].depth` is absent, choose depth for a target module count; infer `[[layers]]` rankings from the graph (Section 7, "Layer inference"), with declared entries overriding **by layer name**. This produces effective config; its provenance goes into `Report.config` (Section 11).
 8. **Aggregate the view:** use a default cut at inferred or declared `modules.depth`, or `--level file` / `--expand …`. The view is itself a `Graph` (Section 5.2).
-9. **Analyze:** SCC → bounded cycle sampling → layer check (declared ⇒ `Error`, derived ⇒ `Info`, Section 11) → metrics → cut suggestions → optional baseline diff / simulation. The display view does not change the configured gate level; file-cycle and metric gates are evaluated independently (contract in [README.md](README.md#configuration-and-project-data)).
+9. **Analyze:** SCC → bounded cycle sampling → layer check (declared ⇒ `Error`, derived ⇒ `Info`, Section 11) → metrics → cut suggestions → optional baseline diff / simulation. The display view does not change the configured gate level; file-cycle and metric gates are evaluated independently.
 10. **Produce the report** and return it to the interface (CLI formatter or MCP tool).
-11. **Cache (optional):** CLI and MCP use `analyze_run` with the same effective config/provenance. The cache atomically stores graph, warnings and complete extraction identity; invalidation and safe file access are described in [README.md](README.md#configuration-and-project-data).
+11. **Cache (optional):** CLI and MCP use `analyze_run` with the same effective config/provenance. The cache atomically stores graph, warnings and complete extraction identity.
 12. **DB sync (optional, `db` feature):** mirror graph and findings to `.svelo/graph.db` (Section 8) for Cypher queries and explorer visualization.
 
 ### 6.1 Import scanners and hierarchy
@@ -502,7 +502,7 @@ One binary: `svelo`. Global flags: `--config <path>`, `--format`
 inference, set `derive_layers = false` in the config.
 
 The command catalog is in [site/docs/cli.html](site/docs/cli.html); the
-everyday commands are in [README.md](README.md#common-workflows).
+everyday commands are in [README.md](README.md#quickstart).
 `svelo --help` and `svelo <command> --help` show the exact arguments.
 
 **Exit codes:** `0` success · `1` violations found (`check`, `cycles --fail-on-found`; `security --fail-on-found` also counts configuration findings)
@@ -523,6 +523,14 @@ Context Protocol Rust SDK. Each tool has a JSON schema (`schemars`) and a
 description with an example. Tool descriptions are loaded into the agent's
 context and are therefore short.
 
+**Profiles:** `svelo mcp` starts with `--profile compact` (default since 0.5): ten
+read-only tools (`preflight`, `change_context`, `validate_plan`,
+`architecture_atlas`, `inspect`, `simulate`, `check`, `compare`, `verify_brief`,
+`development_guide`) with compact schemas and the `compact` wire format.
+`--profile full` exposes all tools, including UI-flow, domain, runtime and
+review-decision tools. Decision: ADR 0031; the default changed from `full` to
+`compact` after it was written.
+
 ### 10.1 Response limits
 
 - Lists are truncated to a **4-KiB budget**; individual large texts may exceed it.
@@ -540,22 +548,23 @@ neither introduce a second error classification nor save reviews or decisions.
 ### 10.3 Typical agent workflow
 
 ```text
-Agent: architecture_findings { category: "architecture" }
-                                         → current findings, stable IDs and revision
-Agent: architecture_finding { finding_id: "<id>", expected_revision: "<revision>" }
-                                         → source locations, edges, rules and follow-up queries
-Agent: *follows next_offset with the same revision and reads change context*
+Agent: preflight { targets: ["<file>"] }      → risk signals: layers, impact, tests, hotspots
+Agent: change_context { targets: ["<file>"] } → callers, dependencies, policies and evidence
+Agent: validate_plan { ops: [...] }           → planned nodes/edges against layers, cycles and rules
 Agent: *edits code and runs appropriate tests*
-Agent: architecture_findings {}          → remaining and newly introduced findings
-Agent: check {}                          → current gate status
+Agent: check {}                               → current gate status
+Agent: compare { base: "main" }               → new and resolved findings against the base
 ```
+
+This is the `compact` profile. In the `full` profile, `architecture_findings` and
+`architecture_finding` list findings with stable IDs and drill into one finding.
 
 ---
 
 ## 11. Configuration (`svelo.toml`)
 
 Default paths, legacy compatibility and analysis data storage are described in
-[project conventions](README.md#configuration-and-project-data).
+[project conventions](site/docs/configuration.html#project-files).
 
 **Resolution: `declared ⇐ derived ⇐ default`.** Each value comes first from
 `svelo.toml`, otherwise from the analyzed project, otherwise from its default.
@@ -716,8 +725,8 @@ the CLI, MCP and desktop app. Analysis limits are in [README.md](README.md).
 | Trends / history | `snapshot`/`trend` and graph DB time series | Implemented |
 | Quality gates | `[rules]` thresholds (`max_scc_size`, `max_acd`, …) and exit code | Implemented |
 | Graph queries | openCypher through `graph_query`/`db query` | Implemented (`db` feature) |
-| Symbol-level analysis and quality metrics | Java/C#/TypeScript/JavaScript/Go compiler helpers; scope and measurement rules in [README: Extended quality metrics](README.md#languages-and-source-metrics) | Implemented; measurement coverage is reported |
-| Duplicate detection | [CPD XML import](README.md#languages-and-source-metrics) or the opt-in built-in token scanner (`svelo-extract::clones`: rolling hash over lexer tokens, Type 1 and optionally Type 2), both with locations, source freshness and review findings in the same snapshot, marked by `producer` | Implemented |
+| Symbol-level analysis and quality metrics | Java/C#/TypeScript/JavaScript/Go compiler helpers; scope and measurement rules in [Languages and metrics](site/docs/languages.html#source-metrics) | Implemented; measurement coverage is reported |
+| Duplicate detection | [CPD XML import](site/docs/languages.html#imported) or the opt-in built-in token scanner (`svelo-extract::clones`: rolling hash over lexer tokens, Type 1 and optionally Type 2), both with locations, source freshness and review findings in the same snapshot, marked by `producer` | Implemented |
 | Review metrics | Analysis payload `review_kpis` block: propagation cost, SDP, zones, tangledness, hub Gini, layer drift, debt density, API surface, leaks, risk gaps and health; definitions and limits below | Implemented; measurement limits below |
 | Decision register | `svelo review-decision` / MCP `review_decisions`; `.svelo/reviews.json`, atomic upsert by ID (format below) | Implemented |
 | PR comment | `svelo review --format pr-comment --base <ref>` / MCP `pr_comment`; format below | Implemented |

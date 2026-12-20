@@ -37,7 +37,7 @@ Setup copies the [configuration template](jellyfin.toml) into the analyzed
 checkout; `cp -n` preserves an existing config. `.svelo/svelo.toml` is then
 loaded automatically. The graph, effective config and reports
 also live under the checkout's `.svelo`, following the
-[project convention](../README.md#configuration-and-project-data).
+[project convention](../site/docs/configuration.html#project-files).
 `--config examples/jellyfin.toml` remains an explicit alternative.
 
 The configuration analyzes production C# sources across all project folders.

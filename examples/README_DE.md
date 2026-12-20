@@ -49,7 +49,7 @@ Die [Konfigurationsvorlage](commons-collections.toml) wird beim Setup in den
 analysierten Checkout kopiert; `cp -n` erhält eine dort bereits vorhandene Config.
 Danach wird `.svelo/svelo.toml` automatisch geladen. Graph, effektive
 Config und Berichte liegen ebenfalls im Checkout unter
-`.svelo`, wie im [Projektstandard](../README_DE.md#konfiguration-und-projektdaten)
+`.svelo`, wie im [Projektstandard](../site/de/docs/configuration.html#project-files)
 beschrieben. `--config examples/commons-collections.toml` bleibt als explizite
 Alternative verfügbar.
 
@@ -144,7 +144,7 @@ git -C examples/checkouts/commons-collections fetch --unshallow
 Die neue Auswertung benennt ihre tatsächliche Historien-/Quellabdeckung in JSON
 und in der Desktop-App. Es werden keine neuen Messwerte für dieses Beispiel behauptet;
 der obige Umfang ist der separat dokumentierte Lauf. Score, Konfigurationsregeln
-und Grenzen sind in der [Review-Anleitung](../README_DE.md#häufige-arbeitsabläufe)
+und Grenzen sind in der [Review-Anleitung](../ARCHITECTURE_DE.md#review-kennzahlen-und-ihre-grenzen)
 beschrieben.
 
 ## Grenzen der Aussage

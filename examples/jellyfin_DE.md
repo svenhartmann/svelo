@@ -38,7 +38,7 @@ Die [Konfigurationsvorlage](jellyfin.toml) wird beim Setup in den analysierten
 Checkout kopiert; `cp -n` erhält eine dort bereits vorhandene Config. Danach wird
 `.svelo/svelo.toml` automatisch geladen. Graph, effektive Config und
 Berichte liegen ebenfalls im Checkout unter `.svelo`, wie
-im [Projektstandard](../README_DE.md#konfiguration-und-projektdaten) beschrieben.
+im [Projektstandard](../site/de/docs/configuration.html#project-files) beschrieben.
 `--config examples/jellyfin.toml` bleibt als explizite Alternative verfügbar.
 
 Die Konfiguration analysiert C#-Produktionsquellen aus allen

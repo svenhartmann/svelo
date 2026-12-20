@@ -42,7 +42,7 @@ Setup copies the [configuration template](commons-collections.toml) into the
 analyzed checkout; `cp -n` preserves existing config. Then
 `.svelo/svelo.toml` loads automatically. Graph, effective config and
 reports also live under the checkout's `.svelo`, following
-the [project convention](../README.md#configuration-and-project-data).
+the [project convention](../site/docs/configuration.html#project-files).
 `--config examples/commons-collections.toml` remains an explicit alternative.
 
 The configuration excludes `src/test/**`. Depth 4 shows the children of
@@ -127,7 +127,7 @@ git -C examples/checkouts/commons-collections fetch --unshallow
 The new run reports its actual history/source coverage in JSON and the desktop app.
 No new measurements are claimed here; the figures above belong to the separately
 documented run. Score, configuration rules and limits are in the
-[review guide](../README.md#common-workflows).
+[review guide](../ARCHITECTURE.md#review-metrics-and-their-limits).
 
 ## Interpretation limits
 
