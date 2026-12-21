@@ -34,6 +34,7 @@ pub fn build_project_brief(
         git_head: current_git_head(root),
         view_depth,
         base_graph_fingerprint: None,
+        deny_cycles: loaded.config.rules.deny_cycles,
     };
     build_refactoring_brief(
         file_graph,
@@ -78,6 +79,7 @@ pub fn build_repair_plan_brief(
         git_head: current_git_head(root),
         view_depth,
         base_graph_fingerprint: None,
+        deny_cycles: loaded.config.rules.deny_cycles,
     };
     build_refactoring_brief(
         file_graph,

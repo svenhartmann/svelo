@@ -10,7 +10,8 @@ use globset::GlobSet;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use svelo_core::{
-    Cut, DependencyRule, Graph, LayerConfig, LayerOrigin, NodeId, Ref, SveloError, aggregate,
+    Cut, DenyCycles, DependencyRule, Graph, LayerConfig, LayerOrigin, NodeId, Ref, SveloError,
+    aggregate,
 };
 
 use crate::baseline::cycle_hash;
@@ -58,6 +59,7 @@ pub struct BriefMeta {
     pub git_head: Option<String>,
     pub view_depth: u32,
     pub base_graph_fingerprint: Option<String>,
+    pub deny_cycles: DenyCycles,
 }
 
 impl Default for BriefMeta {
@@ -69,6 +71,7 @@ impl Default for BriefMeta {
             git_head: None,
             view_depth: 1,
             base_graph_fingerprint: None,
+            deny_cycles: DenyCycles::Module,
         }
     }
 }
@@ -123,6 +126,10 @@ pub struct TargetInvariants {
     pub forbid_new_dependency_violations: bool,
     #[serde(default)]
     pub baseline_cycle_hashes: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub check_file_cycles: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub baseline_file_cycles: Vec<ResolvedCycleInvariant>,
     #[serde(default)]
     pub baseline_layer_pairs: Vec<LayerPairInvariant>,
     #[serde(default)]
@@ -194,7 +201,7 @@ pub fn build_refactoring_brief(
         after_graph: &after_graph,
         after_view: &after_view,
     };
-    let invariants = collect_invariants(&views, ops, layers, dependency_rules)?;
+    let invariants = collect_invariants(&views, ops, layers, dependency_rules, meta.deny_cycles)?;
     let boundaries = collect_boundaries(&views, ops, layers, dependency_rules)?;
     let fingerprint = meta
         .base_graph_fingerprint
@@ -386,11 +393,31 @@ struct SimViews<'a> {
     after_view: &'a Graph,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn collect_baseline_file_cycles(graph: &Graph) -> Vec<ResolvedCycleInvariant> {
+    find_sccs(graph)
+        .iter()
+        .map(|scc| {
+            let members = scc_member_names(graph, scc);
+            let hash = cycle_hash(&members);
+            ResolvedCycleInvariant {
+                before_id: format!("file-{}", scc.id),
+                cycle_hash: hash,
+                members,
+            }
+        })
+        .collect()
+}
+
 fn collect_invariants(
     v: &SimViews<'_>,
     ops: &[SimOp],
     layers: &[LayerConfig],
     dependency_rules: &[DependencyRule],
+    deny_cycles: DenyCycles,
 ) -> Result<TargetInvariants, SveloError> {
     let before_sccs = find_sccs(v.before_view);
     let after_sccs = find_sccs(v.after_view);
@@ -428,6 +455,12 @@ fn collect_invariants(
             .collect();
     let (_, acd_before, _) = lakos_metrics_with_sccs(v.before_view, &before_sccs);
     let (_, acd_after, _) = lakos_metrics_with_sccs(v.after_view, &after_sccs);
+    let check_file_cycles = deny_cycles == DenyCycles::File;
+    let baseline_file_cycles = if check_file_cycles {
+        collect_baseline_file_cycles(v.before_graph)
+    } else {
+        Vec::new()
+    };
     Ok(TargetInvariants {
         resolved_cycles,
         removed_edges: op_inv.removed_edges,
@@ -439,6 +472,8 @@ fn collect_invariants(
         forbid_new_layer_violations: true,
         forbid_new_dependency_violations: true,
         baseline_cycle_hashes: baseline_cycle_hashes.into_iter().collect(),
+        check_file_cycles,
+        baseline_file_cycles,
         baseline_layer_pairs,
         baseline_dependency_violations,
         expected_scc_count_before: before_sccs.len() as u32,

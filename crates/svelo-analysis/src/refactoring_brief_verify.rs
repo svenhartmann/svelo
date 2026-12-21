@@ -103,6 +103,9 @@ pub fn verify_invariants(
     check_added_nodes(inv, file_graph, &mut checks);
     check_added_edges(inv, file_graph, &mut checks);
     check_no_new_cycles(inv, &current_sccs, &mut checks);
+    if inv.forbid_new_cycles && inv.check_file_cycles {
+        check_no_new_file_cycles(inv, file_graph, &current_sccs, &mut checks);
+    }
     check_no_new_layers(inv, &view, layers, &mut checks)?;
     check_no_new_dep_rules(inv, file_graph, dependency_rules, &mut checks)?;
     let (_, acd_actual, _) = lakos_metrics_with_sccs(&view, &raw_sccs);
@@ -455,6 +458,58 @@ fn check_no_new_cycles(
             check: "no_new_cycles".into(),
             status: BriefCheckStatus::Pass,
             message: "No new cycles introduced".into(),
+            evidence: Vec::new(),
+        });
+    }
+}
+
+fn check_no_new_file_cycles(
+    inv: &TargetInvariants,
+    file_graph: &Graph,
+    current_mod_sccs: &[CurrentScc],
+    checks: &mut Vec<BriefCheckItem>,
+) {
+    let raw_file_sccs = find_sccs(file_graph);
+    let current_file_sccs = index_current_sccs(file_graph, &raw_file_sccs);
+    let mod_hashes: BTreeSet<&str> = current_mod_sccs.iter().map(|s| s.hash.as_str()).collect();
+    let baseline_hashes: BTreeSet<&str> = inv
+        .baseline_file_cycles
+        .iter()
+        .map(|c| c.cycle_hash.as_str())
+        .collect();
+    let baseline_sets: Vec<HashSet<&str>> = inv
+        .baseline_file_cycles
+        .iter()
+        .map(|c| c.members.iter().map(String::as_str).collect())
+        .collect();
+    let mut new_found = false;
+    for scc in &current_file_sccs {
+        if mod_hashes.contains(scc.hash.as_str()) {
+            continue;
+        }
+        let is_known = baseline_hashes.contains(scc.hash.as_str())
+            || baseline_sets
+                .iter()
+                .any(|base| scc.members.iter().all(|m| base.contains(m.as_str())));
+        if !is_known {
+            new_found = true;
+            checks.push(BriefCheckItem {
+                check: "no_new_file_cycles".into(),
+                status: BriefCheckStatus::Fail,
+                message: format!(
+                    "New file cycle detected: file-{} ({})",
+                    scc.id,
+                    scc.members.iter().cloned().collect::<Vec<_>>().join(", ")
+                ),
+                evidence: scc.evidence.clone(),
+            });
+        }
+    }
+    if !new_found {
+        checks.push(BriefCheckItem {
+            check: "no_new_file_cycles".into(),
+            status: BriefCheckStatus::Pass,
+            message: "No new file cycles introduced".into(),
             evidence: Vec::new(),
         });
     }

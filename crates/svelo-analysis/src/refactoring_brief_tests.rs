@@ -868,3 +868,164 @@ fn shrinking_cycle_brief_fails_when_new_node_joins_shrunk_cycle() {
         "{res:?}"
     );
 }
+
+#[test]
+fn deny_cycles_file_brief_fails_when_new_file_joins_intra_module_file_cycle() {
+    use svelo_core::DenyCycles;
+    let g = build(
+        &[
+            ("app", NodeKind::Module, None),
+            ("app/m", NodeKind::Module, Some("app")),
+            ("app/m/a.ts", NodeKind::File, Some("app/m")),
+            ("app/m/b.ts", NodeKind::File, Some("app/m")),
+            ("app/m/c.ts", NodeKind::File, Some("app/m")),
+        ],
+        &[
+            ("app/m/a.ts", "app/m/b.ts"),
+            ("app/m/b.ts", "app/m/a.ts"),
+            ("app/m/b.ts", "app/m/c.ts"),
+            ("app/m/c.ts", "app/m/a.ts"),
+        ],
+    );
+    let cut = Cut::at_depth(&g, 1);
+    let ops = vec![
+        SimOp::AddNode {
+            node: "app/m/d.ts".into(),
+            kind: None,
+        },
+        SimOp::AddEdge {
+            from: "app/m/b.ts".into(),
+            to: "app/m/d.ts".into(),
+        },
+        SimOp::AddEdge {
+            from: "app/m/d.ts".into(),
+            to: "app/m/a.ts".into(),
+        },
+        SimOp::CutEdge {
+            from: "app/m/c.ts".into(),
+            to: "app/m/a.ts".into(),
+        },
+    ];
+    let brief = build_refactoring_brief(
+        &g,
+        &cut,
+        &ops,
+        &[],
+        &[],
+        BriefMeta {
+            view_depth: 1,
+            deny_cycles: DenyCycles::File,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let after = apply_ops(&g, &ops).unwrap();
+    let res =
+        verify_refactoring_brief(&brief, &after, &Cut::at_depth(&after, 1), &[], &[]).unwrap();
+    assert_eq!(res.status, BriefCheckStatus::Fail, "{res:?}");
+    assert!(
+        res.checks
+            .iter()
+            .any(|c| c.check == "no_new_file_cycles" && c.status == BriefCheckStatus::Fail),
+        "new file joining intra-module file cycle must fail verify-brief under deny_cycles=file: {res:?}"
+    );
+}
+
+#[test]
+fn deny_cycles_file_brief_passes_when_intra_module_file_cycle_shrinks_strictly() {
+    use svelo_core::DenyCycles;
+    let g = build(
+        &[
+            ("app", NodeKind::Module, None),
+            ("app/m", NodeKind::Module, Some("app")),
+            ("app/m/a.ts", NodeKind::File, Some("app/m")),
+            ("app/m/b.ts", NodeKind::File, Some("app/m")),
+            ("app/m/c.ts", NodeKind::File, Some("app/m")),
+        ],
+        &[
+            ("app/m/a.ts", "app/m/b.ts"),
+            ("app/m/b.ts", "app/m/a.ts"),
+            ("app/m/b.ts", "app/m/c.ts"),
+            ("app/m/c.ts", "app/m/a.ts"),
+        ],
+    );
+    let cut = Cut::at_depth(&g, 1);
+    let ops = vec![SimOp::CutEdge {
+        from: "app/m/c.ts".into(),
+        to: "app/m/a.ts".into(),
+    }];
+    let brief = build_refactoring_brief(
+        &g,
+        &cut,
+        &ops,
+        &[],
+        &[],
+        BriefMeta {
+            view_depth: 1,
+            deny_cycles: DenyCycles::File,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let after = apply_ops(&g, &ops).unwrap();
+    let res =
+        verify_refactoring_brief(&brief, &after, &Cut::at_depth(&after, 1), &[], &[]).unwrap();
+    assert_eq!(res.status, BriefCheckStatus::Pass, "{res:?}");
+    assert!(
+        res.checks
+            .iter()
+            .any(|c| c.check == "no_new_file_cycles" && c.status == BriefCheckStatus::Pass),
+        "{res:?}"
+    );
+}
+
+#[test]
+fn deny_cycles_file_brief_catches_new_intra_module_file_cycle_from_clean_baseline() {
+    use svelo_core::DenyCycles;
+    let g = build(
+        &[
+            ("app", NodeKind::Module, None),
+            ("app/m", NodeKind::Module, Some("app")),
+            ("app/m/a.ts", NodeKind::File, Some("app/m")),
+            ("app/m/b.ts", NodeKind::File, Some("app/m")),
+        ],
+        &[("app/m/a.ts", "app/m/b.ts")],
+    );
+    let cut = Cut::at_depth(&g, 1);
+    let ops = vec![SimOp::AddNode {
+        node: "app/m/c.ts".into(),
+        kind: None,
+    }];
+    let brief = build_refactoring_brief(
+        &g,
+        &cut,
+        &ops,
+        &[],
+        &[],
+        BriefMeta {
+            view_depth: 1,
+            deny_cycles: DenyCycles::File,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let regressed = build(
+        &[
+            ("app", NodeKind::Module, None),
+            ("app/m", NodeKind::Module, Some("app")),
+            ("app/m/a.ts", NodeKind::File, Some("app/m")),
+            ("app/m/b.ts", NodeKind::File, Some("app/m")),
+            ("app/m/c.ts", NodeKind::File, Some("app/m")),
+        ],
+        &[("app/m/a.ts", "app/m/b.ts"), ("app/m/b.ts", "app/m/a.ts")],
+    );
+    let res = verify_refactoring_brief(&brief, &regressed, &Cut::at_depth(&regressed, 1), &[], &[])
+        .unwrap();
+    assert_eq!(res.status, BriefCheckStatus::Fail, "{res:?}");
+    assert!(
+        res.checks
+            .iter()
+            .any(|c| c.check == "no_new_file_cycles" && c.status == BriefCheckStatus::Fail),
+        "{res:?}"
+    );
+}
