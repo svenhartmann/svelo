@@ -55,25 +55,47 @@
   }
 
   function renderBrandLogo() {
-    var grad = core.svgEl("linearGradient", { id: "ag-logo-bg", x1: "0", y1: "0", x2: "0", y2: "1" }, [
-      core.svgEl("stop", { offset: "0", "stop-color": "#1B2638" }),
-      core.svgEl("stop", { offset: "1", "stop-color": "#101722" })
+    var gradBg = core.svgEl("linearGradient", { id: "svelo-logo-bg", x1: "0", y1: "0", x2: "0.8", y2: "1" }, [
+      core.svgEl("stop", { offset: "0", "stop-color": "#1D2A3F" }),
+      core.svgEl("stop", { offset: "1", "stop-color": "#0D1522" })
     ]);
-    var mark = core.svgEl("g", { transform: "translate(256 256) scale(0.8) translate(-284 -256)" }, [
+    var gradTop = core.svgEl("linearGradient", { id: "svelo-logo-top", x1: "0", y1: "0", x2: "1", y2: "0.6" }, [
+      core.svgEl("stop", { offset: "0", "stop-color": "#76B7FF" }),
+      core.svgEl("stop", { offset: "1", "stop-color": "#3B82F6" })
+    ]);
+    var gradBot = core.svgEl("linearGradient", { id: "svelo-logo-bot", x1: "1", y1: "1", x2: "0", y2: "0.4" }, [
+      core.svgEl("stop", { offset: "0", "stop-color": "#5BA0FF" }),
+      core.svgEl("stop", { offset: "1", "stop-color": "#2563EB" })
+    ]);
+    var gradSpine = core.svgEl("linearGradient", { id: "svelo-logo-spine", x1: "0", y1: "0", x2: "1", y2: "1" }, [
+      core.svgEl("stop", { offset: "0", "stop-color": "#F6FAFF" }),
+      core.svgEl("stop", { offset: "1", "stop-color": "#D2E4FB" })
+    ]);
+    var mark = core.svgEl("g", { transform: "translate(256 256) scale(0.86) translate(-256 -256)" }, [
       core.svgEl("path", {
-        fill: "#5B9CF6",
-        "fill-rule": "evenodd",
-        d: "M 70 392 L 156 120 L 214 120 L 300 392 L 242 392 L 226 340 L 144 340 L 128 392 Z M 158 294 L 212 294 L 185 206 Z"
+        fill: "none",
+        stroke: "#273A54",
+        "stroke-width": "2.5",
+        opacity: "0.65",
+        d: "M 126 256 L 256 181 L 386 256 L 256 331 Z"
       }),
-      core.svgEl("g", { fill: "none", stroke: "#E6EDF7", "stroke-width": "46" }, [
-        core.svgEl("path", { d: "M 451.6 199.4 A 80 80 0 1 0 473 273.9" }),
-        core.svgEl("path", { d: "M 495.4 256 L 410 256" })
-      ])
+      core.svgEl("path", {
+        fill: "url(#svelo-logo-top)",
+        d: "M 126 155 L 256 80 L 386 155 L 386 211 L 256 136 L 126 211 Z"
+      }),
+      core.svgEl("path", {
+        fill: "url(#svelo-logo-bot)",
+        d: "M 386 357 L 256 432 L 126 357 L 126 301 L 256 376 L 386 301 Z"
+      }),
+      core.svgEl("path", {
+        fill: "url(#svelo-logo-spine)",
+        d: "M 126 155 L 386 301 L 386 357 L 126 211 Z"
+      })
     ]);
     return core.svgEl(
       "svg",
       {
-        className: "ag-brand-logo",
+        className: "svelo-brand-logo",
         viewBox: "0 0 512 512",
         width: "38",
         height: "38",
@@ -81,8 +103,8 @@
         "aria-label": "Svelo"
       },
       [
-        core.svgEl("defs", null, [grad]),
-        core.svgEl("rect", { x: "16", y: "16", width: "480", height: "480", rx: "108", fill: "url(#ag-logo-bg)" }),
+        core.svgEl("defs", null, [gradBg, gradTop, gradBot, gradSpine]),
+        core.svgEl("rect", { x: "16", y: "16", width: "480", height: "480", rx: "108", fill: "url(#svelo-logo-bg)" }),
         core.svgEl("rect", {
           x: "17.5",
           y: "17.5",
@@ -90,7 +112,7 @@
           height: "477",
           rx: "106.5",
           fill: "none",
-          stroke: "#2B3A4E",
+          stroke: "#2D405C",
           "stroke-width": "3"
         }),
         mark
@@ -137,10 +159,10 @@
 
     return core.el("header", { className: "ag-header" }, [
       core.el("div", { className: "header-top" }, [
-        core.el("div", { className: "ag-brand" }, [
+        core.el("div", { className: "svelo-brand" }, [
           renderBrandLogo(),
-          core.el("div", { className: "ag-brand-text" }, [
-            core.el("div", { className: "ag-brand-kicker", text: "Svelo" }),
+          core.el("div", { className: "svelo-brand-text" }, [
+            core.el("div", { className: "svelo-brand-kicker", text: "Svelo" }),
             core.el("div", { className: "header-title-row" }, [
               core.el("h1", { text: meta.project || core.t(lang, "appTitle") }),
               core.pill(gateText, gateTone)

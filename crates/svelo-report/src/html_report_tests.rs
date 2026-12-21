@@ -1392,14 +1392,20 @@ fn svelo_brand_theme_and_embedded_logo_are_present() {
             "missing Svelo theme color token `{token}` in report.css"
         );
     }
-    // Inline Svelo AG brand mark in the rendered report header.
+    // Inline Svelo isometric S brand mark in the rendered report header.
     let bundle = script_bundle();
     assert!(
-        bundle.contains("renderBrandLogo") && bundle.contains("ag-brand-logo"),
+        bundle.contains("renderBrandLogo") && bundle.contains("svelo-brand-logo"),
         "missing embedded Svelo SVG brand logo in header script"
     );
     assert!(
-        bundle.contains("M 70 392 L 156 120 L 214 120 L 300 392"),
-        "missing official Svelo AG logo vector path"
+        bundle.contains("M 126 155 L 256 80 L 386 155 L 386 211 L 256 136 L 126 211 Z")
+            && bundle.contains("M 386 357 L 256 432 L 126 357 L 126 301 L 256 376 L 386 301 Z")
+            && bundle.contains("M 126 155 L 386 301 L 386 357 L 126 211 Z"),
+        "missing official Svelo isometric S logo vector paths"
+    );
+    assert!(
+        !bundle.contains("M 70 392 L 156 120") && !bundle.contains("ag-brand-logo"),
+        "legacy AG brand logo still present in header script"
     );
 }
