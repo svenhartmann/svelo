@@ -60,6 +60,12 @@ fn stamp(root: &Path) -> Stamp {
     if let Ok(meta) = std::fs::symlink_metadata(root.join(".svelo/otel-traces.json")) {
         add(&meta, &mut s);
     }
+    if s.files == 0 {
+        walk(&root.join(".archguard/runtime"), 1, &mut s);
+        if let Ok(meta) = std::fs::symlink_metadata(root.join(".archguard/otel-traces.json")) {
+            add(&meta, &mut s);
+        }
+    }
     s
 }
 

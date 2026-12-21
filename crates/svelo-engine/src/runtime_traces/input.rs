@@ -13,7 +13,9 @@ use std::{
 use svelo_core::RuntimeDiagnostic;
 
 const LEGACY: &str = ".svelo/otel-traces.json";
+const LEGACY_ARCHGUARD: &str = ".archguard/otel-traces.json";
 const RUNTIME: &str = ".svelo/runtime";
+const RUNTIME_ARCHGUARD: &str = ".archguard/runtime";
 const MAX_DEPTH: usize = 4;
 const MAX_LINE: u64 = 16 * 1024 * 1024;
 const MAX_FILE: u64 = 1024 * 1024 * 1024;
@@ -37,24 +39,34 @@ pub(super) struct Reader {
 }
 
 /// Input files in path order; `None` when the project has no runtime input at all.
+/// Prefers `.svelo/` and falls back to legacy `.archguard/` when `.svelo/` has none.
 pub(super) fn discover(root: &Path) -> Option<Vec<Input>> {
+    let primary = discover_in(root, ".svelo", LEGACY, RUNTIME);
+    if !primary.is_empty() {
+        return Some(primary);
+    }
+    let legacy = discover_in(root, ".archguard", LEGACY_ARCHGUARD, RUNTIME_ARCHGUARD);
+    (!legacy.is_empty()).then_some(legacy)
+}
+
+fn discover_in(root: &Path, state_dir: &str, legacy_rel: &str, runtime_rel: &str) -> Vec<Input> {
     let mut inputs = Vec::new();
-    let legacy = root.join(LEGACY);
+    let legacy = root.join(legacy_rel);
     if fs::symlink_metadata(&legacy).is_ok() {
         inputs.push(entry(root, legacy));
     }
-    let dir = root.join(RUNTIME);
+    let dir = root.join(runtime_rel);
     if let Ok(meta) = fs::symlink_metadata(&dir) {
-        if meta.is_dir() && no_symlink(root, &dir) {
+        if meta.is_dir() && no_symlink(root, state_dir, &dir) {
             walk(root, &dir, 0, &mut inputs);
         } else {
             inputs.push(refused(
-                RUNTIME.into(),
+                runtime_rel.into(),
                 "runtime input directory must be a real directory, not a symlink",
             ));
         }
     }
-    (!inputs.is_empty()).then_some(inputs)
+    inputs
 }
 
 /// Indexes into `inputs` in read order: refused ones (no spans, only a
@@ -70,8 +82,8 @@ pub(super) fn read_order(inputs: &[Input]) -> Vec<usize> {
     order
 }
 
-fn no_symlink(root: &Path, dir: &Path) -> bool {
-    fs::symlink_metadata(root.join(".svelo")).is_ok_and(|m| m.is_dir())
+fn no_symlink(root: &Path, state_dir: &str, dir: &Path) -> bool {
+    fs::symlink_metadata(root.join(state_dir)).is_ok_and(|m| m.is_dir())
         && fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir())
 }
 
@@ -145,7 +157,7 @@ impl Reader {
         let Some(file) = input.path.as_ref().and_then(|p| open(p).ok()) else {
             return self.diagnose(&input.rel, None, "input not readable");
         };
-        if input.rel == LEGACY {
+        if input.rel == LEGACY || input.rel == LEGACY_ARCHGUARD {
             self.read_document(index, input, file);
         } else {
             self.read_lines(index, input, file);
@@ -218,6 +230,7 @@ impl Reader {
         let service = super::span::text(attrs, "service.name", 128)
             .unwrap_or_else(|| "unknown_service".into());
         if let Some(s) = super::span::text(attrs, "svelo.sampling", 64)
+            .or_else(|| super::span::text(attrs, "archguard.sampling", 64))
             && !self.sampling.contains(&s)
         {
             self.sampling.push(s);

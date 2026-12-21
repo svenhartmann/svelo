@@ -363,3 +363,69 @@ fn sampled_methods_of_a_request_come_from_the_probes_profilers() {
         );
     }
 }
+
+#[test]
+fn reads_legacy_archguard_runtime_directory_and_attributes() {
+    let fixture = format!(
+        "{}/../../fixtures/runtime/shop-java-profile.jsonl",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let legacy_jsonl = fs::read_to_string(&fixture)
+        .unwrap()
+        .replace("\"svelo.", "\"archguard.");
+    assert!(legacy_jsonl.contains("\"archguard.sampling\""));
+    assert!(legacy_jsonl.contains("\"archguard.db.statement_hash\""));
+    assert!(legacy_jsonl.contains("\"archguard.profile.samples\""));
+
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_run = dir.path().join(".archguard/runtime/run");
+    fs::create_dir_all(&legacy_run).unwrap();
+    fs::write(legacy_run.join("traces-0001.jsonl"), &legacy_jsonl).unwrap();
+    fs::write(
+        dir.path().join("svelo.toml"),
+        "[runtime]\nn_plus_one_min_calls = 3\n",
+    )
+    .unwrap();
+
+    let p = runtime_profile(dir.path(), None).expect("legacy .archguard/runtime should load");
+    assert!(p.complete, "{:#?}", p.diagnostics);
+    assert_eq!(p.sampling, vec!["always_on"]);
+    let (function, file, line) = n_plus_one(&p);
+    assert_eq!(
+        function,
+        "com.example.shop.OrderRepository.findLinesOneByOne"
+    );
+    assert!(file.ends_with("com/example/shop/OrderRepository.java"));
+    assert_eq!(line, 40);
+    assert!(
+        p.requests
+            .iter()
+            .any(|r| r.samples.as_ref().is_some_and(|s| s.samples >= 30)),
+        "legacy archguard.profile.* attributes must populate samples"
+    );
+    assert!(
+        p.requests
+            .iter()
+            .flat_map(|r| &r.spans)
+            .any(|s| s.category == "service" && s.caller.is_some()),
+        "legacy archguard.section.kind and archguard.caller.function must be parsed"
+    );
+}
+
+#[test]
+fn prefers_svelo_runtime_directory_over_legacy_archguard_when_both_exist() {
+    let fixture = format!(
+        "{}/../../fixtures/runtime/shop-java.jsonl",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_run = dir.path().join(".archguard/runtime/old");
+    let svelo_run = dir.path().join(".svelo/runtime/new");
+    fs::create_dir_all(&legacy_run).unwrap();
+    fs::create_dir_all(&svelo_run).unwrap();
+    fs::copy(&fixture, legacy_run.join("traces-0001.jsonl")).unwrap();
+    fs::copy(&fixture, svelo_run.join("traces-0001.jsonl")).unwrap();
+
+    let p = runtime_profile(dir.path(), None).expect("svelo runtime should load");
+    assert_eq!(p.inputs, vec![".svelo/runtime/new/traces-0001.jsonl"]);
+}

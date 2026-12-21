@@ -75,6 +75,10 @@ pub(super) fn text(value: &Value, key: &str, max: usize) -> Option<String> {
     (!s.is_empty()).then(|| bounded(s, max))
 }
 
+fn text_or(value: &Value, primary: &str, legacy: &str, max: usize) -> Option<String> {
+    text(value, primary, max).or_else(|| text(value, legacy, max))
+}
+
 fn integer(value: &Value, key: &str) -> Option<u64> {
     let v = attribute(value, key)?.get("intValue")?;
     v.as_u64().or_else(|| v.as_str()?.parse().ok())
@@ -146,8 +150,13 @@ impl Span {
                 .is_some_and(|c| c.as_u64() == Some(2) || c.as_str() == Some("STATUS_CODE_ERROR")),
             db: db(value),
             site: site(value),
-            caller: text(value, "svelo.caller.function", MAX_NAME),
-            section: text(value, "svelo.section.kind", 32),
+            caller: text_or(
+                value,
+                "svelo.caller.function",
+                "archguard.caller.function",
+                MAX_NAME,
+            ),
+            section: text_or(value, "svelo.section.kind", "archguard.section.kind", 32),
             profile: profile(value),
             input,
             line,
@@ -200,6 +209,7 @@ fn marked_root(value: &Value) -> bool {
         .and_then(Value::as_str)
         .is_none_or(str::is_empty);
     let marked = attribute(value, "svelo.entry")
+        .or_else(|| attribute(value, "archguard.entry"))
         .and_then(|v| v.get("boolValue"))
         .and_then(Value::as_bool)
         == Some(true);
@@ -228,24 +238,35 @@ fn db(value: &Value) -> Option<Db> {
         return None;
     }
     let normalized = raw.map(|q| bounded(&normalize_sql(&q), MAX_TEXT));
-    let key = text(value, "svelo.db.statement_hash", MAX_NAME)
-        .or_else(|| text(value, "db.query.summary", MAX_NAME))
-        .or_else(|| normalized.clone())
-        .or_else(|| value.get("name")?.as_str().map(|n| bounded(n, MAX_NAME)))
-        .unwrap_or_default();
+    let key = text_or(
+        value,
+        "svelo.db.statement_hash",
+        "archguard.db.statement_hash",
+        MAX_NAME,
+    )
+    .or_else(|| text(value, "db.query.summary", MAX_NAME))
+    .or_else(|| normalized.clone())
+    .or_else(|| value.get("name")?.as_str().map(|n| bounded(n, MAX_NAME)))
+    .unwrap_or_default();
     Some(Db {
         system,
         key,
         text: normalized,
-        read_ms: double(value, "svelo.db.read_ms"),
+        read_ms: double(value, "svelo.db.read_ms")
+            .or_else(|| double(value, "archguard.db.read_ms")),
     })
 }
 
-/// The span's samples; `None` without `svelo.profile.samples` and interval.
+/// The span's samples; `None` without `svelo.profile.samples` (or legacy `archguard.profile.samples`) and interval.
 fn profile(value: &Value) -> Option<Profile> {
-    let samples = integer(value, "svelo.profile.samples").filter(|n| *n > 0)?;
-    let interval_ms = double(value, "svelo.profile.interval_ms").filter(|i| *i > 0.0)?;
+    let samples = integer(value, "svelo.profile.samples")
+        .or_else(|| integer(value, "archguard.profile.samples"))
+        .filter(|n| *n > 0)?;
+    let interval_ms = double(value, "svelo.profile.interval_ms")
+        .or_else(|| double(value, "archguard.profile.interval_ms"))
+        .filter(|i| *i > 0.0)?;
     let stacks = attribute(value, "svelo.profile.stacks")
+        .or_else(|| attribute(value, "archguard.profile.stacks"))
         .and_then(|v| v.get("arrayValue")?.get("values")?.as_array())
         .into_iter()
         .flatten()
@@ -265,7 +286,8 @@ fn profile(value: &Value) -> Option<Profile> {
         .collect();
     Some(Profile {
         interval_ms,
-        clock: text(value, "svelo.profile.clock", 16).unwrap_or_else(|| "unknown".into()),
+        clock: text_or(value, "svelo.profile.clock", "archguard.profile.clock", 16)
+            .unwrap_or_else(|| "unknown".into()),
         samples,
         stacks,
     })
@@ -284,7 +306,12 @@ fn site(value: &Value) -> Option<Site> {
     let line = integer(value, "code.line.number")
         .or_else(|| integer(value, "code.lineno"))
         .and_then(|l| u32::try_from(l).ok());
-    let source = text(value, "svelo.callsite.source", 32);
+    let source = text_or(
+        value,
+        "svelo.callsite.source",
+        "archguard.callsite.source",
+        32,
+    );
     (function.is_some() || file.is_some()).then_some(Site {
         function,
         file,
