@@ -1,6 +1,6 @@
 //! Read-only Git snapshot comparisons: two refs or a ref versus the index.
 use crate::comparison::{
-    MAX_TREE_BYTES, bounded_git, comparison_findings, extract_snapshot, extract_tree, git, identity,
+    MAX_TREE_BYTES, bounded_git, comparison_findings, extract_snapshot, extract_tree, git,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -291,8 +291,8 @@ fn compare_snapshots(
     checkpoint(cancel)?;
     let old_findings = comparison_findings(&base_graph, &base_report, &run.config)?;
     let new_findings = comparison_findings(&run.graph, &run.report, &run.config)?;
-    let old_ids: BTreeSet<_> = old_findings.iter().map(identity).collect();
-    let new_ids: BTreeSet<_> = new_findings.iter().map(identity).collect();
+    let (new_findings, resolved_findings, _) =
+        crate::comparison::diff_comparison_findings(&old_findings, &new_findings);
     let before = graph_edges(&base_graph);
     let after = graph_edges(&run.graph);
     let (added_edges, removed_edges, changed_edges) = edge_changes(&before, &after);
@@ -312,14 +312,8 @@ fn compare_snapshots(
         added_edges,
         removed_edges,
         changed_edges,
-        new_findings: new_findings
-            .into_iter()
-            .filter(|f| !old_ids.contains(&identity(f)))
-            .collect(),
-        resolved_findings: old_findings
-            .into_iter()
-            .filter(|f| !new_ids.contains(&identity(f)))
-            .collect(),
+        new_findings,
+        resolved_findings,
     })
 }
 /// Compare the exact tips of two refs, pinned to commit IDs before extraction.
@@ -445,4 +439,76 @@ pub fn compare_staged_cancellable(
             "Both sides use the staged effective policy (or the explicit configuration) and the same module depth. Unstaged and untracked files are excluded.",
         ),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, process::Command};
+
+    fn run_git(root: &Path, args: &[&str]) {
+        let out = Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{:?}", out);
+    }
+
+    #[test]
+    fn compare_staged_ignores_strictly_shrunk_cycle_and_flags_new_member() {
+        let root = tempfile::tempdir().unwrap();
+        run_git(root.path(), &["init", "-q"]);
+        for dir in ["a", "b", "c", "d"] {
+            fs::create_dir_all(root.path().join(dir)).unwrap();
+        }
+        fs::write(root.path().join("a/index.ts"), "import '../b/index';\n").unwrap();
+        fs::write(
+            root.path().join("b/index.ts"),
+            "import '../a/index';\nimport '../c/index';\n",
+        )
+        .unwrap();
+        fs::write(root.path().join("c/index.ts"), "import '../a/index';\n").unwrap();
+        fs::write(root.path().join("d/index.ts"), "export const d = 1;\n").unwrap();
+        fs::write(
+            root.path().join("svelo.toml"),
+            "derive_layers=false\n[project]\nsource_roots=[]\nlanguages=['ts']\n[modules]\ndepth=1\n[rules]\ndeny_cycles='file'\nmax_scc_size=1\n",
+        )
+        .unwrap();
+        run_git(root.path(), &["add", "."]);
+        run_git(root.path(), &["commit", "-qm", "base"]);
+
+        // 1. Strict subset shrink: {a,b,c} -> {a,b} => 0 new findings
+        fs::write(root.path().join("c/index.ts"), "export const c = 1;\n").unwrap();
+        run_git(root.path(), &["add", "c/index.ts"]);
+        let shrunk = compare_staged(root.path(), "HEAD", None).unwrap();
+        assert!(
+            shrunk.new_findings.is_empty(),
+            "shrunk cycle must not be new: {:?}",
+            shrunk.new_findings
+        );
+        assert!(!shrunk.resolved_findings.is_empty());
+
+        // 2. New member d joins cycle: {a,b,d} is NOT subset of {a,b,c} => new finding
+        fs::write(
+            root.path().join("b/index.ts"),
+            "import '../a/index';\nimport '../d/index';\n",
+        )
+        .unwrap();
+        fs::write(root.path().join("d/index.ts"), "import '../a/index';\n").unwrap();
+        run_git(root.path(), &["add", "b/index.ts", "d/index.ts"]);
+        let regressed = compare_staged(root.path(), "HEAD", None).unwrap();
+        assert!(
+            regressed.new_findings.iter().any(|f| {
+                f.kind == svelo_core::FindingKind::Cycle
+                    && f.nodes.iter().any(|n| n == "d/index.ts")
+            }),
+            "new member d must be flagged: {:?}",
+            regressed.new_findings
+        );
+    }
 }

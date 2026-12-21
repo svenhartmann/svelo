@@ -92,14 +92,14 @@ pub fn compare_to_ref(
     let (base_review, base_fitness, base_view) =
         base_pr_snapshot(&base_root, config, &base_graph, &previous)?;
     let edge_delta = compute_edge_delta(&base_view, current_graph, config, &current_findings);
-    let old: BTreeSet<_> = previous_findings.iter().map(identity).collect();
-    let new: BTreeSet<_> = current_findings.iter().map(identity).collect();
+    let (new_findings, resolved_findings, unchanged_findings) =
+        diff_comparison_findings(&previous_findings, &current_findings);
     Ok(Comparison {
         base_ref:base.into(),base_commit:commit,
         base_summary:previous.summary.clone(),current_summary:current.summary.clone(),
-        new_findings:current_findings.iter().filter(|finding|!old.contains(&identity(finding))).cloned().collect(),
-        resolved_findings:previous_findings.iter().filter(|finding|!new.contains(&identity(finding))).cloned().collect(),
-        unchanged_findings:current_findings.iter().filter(|finding|old.contains(&identity(finding))).count(),
+        new_findings,
+        resolved_findings,
+        unchanged_findings,
         acd_delta:current.summary.acd-previous.summary.acd,
         acd_percent:(previous.summary.acd>0.0).then(||100.0*(current.summary.acd/previous.summary.acd-1.0)),
         edge_delta,
@@ -434,6 +434,57 @@ pub(crate) fn bounded_git(
     result
 }
 
+pub(crate) fn diff_comparison_findings(
+    previous: &[Finding],
+    current: &[Finding],
+) -> (Vec<Finding>, Vec<Finding>, usize) {
+    let bucket = |f: &Finding| match f.kind {
+        FindingKind::Cycle if f.id.starts_with("file-") => Some("file-cycle"),
+        FindingKind::Cycle => Some("cycle"),
+        FindingKind::MetricThreshold if f.id.starts_with("metric-max-scc-size-") => {
+            Some("metric-max-scc-size")
+        }
+        _ => None,
+    };
+    let old_ids: BTreeSet<String> = previous.iter().map(identity).collect();
+    let new_ids: BTreeSet<String> = current.iter().map(identity).collect();
+    let mut base_sets: std::collections::BTreeMap<&'static str, Vec<BTreeSet<&str>>> =
+        std::collections::BTreeMap::new();
+    for f in previous {
+        if let Some(b) = bucket(f)
+            && !f.nodes.is_empty()
+        {
+            base_sets
+                .entry(b)
+                .or_default()
+                .push(f.nodes.iter().map(String::as_str).collect());
+        }
+    }
+    let is_subset =
+        |nodes: &[String], set: &BTreeSet<&str>| nodes.iter().all(|n| set.contains(n.as_str()));
+    let mut new_findings = Vec::new();
+    let mut unchanged = 0usize;
+    for f in current {
+        if old_ids.contains(&identity(f)) {
+            unchanged += 1;
+            continue;
+        }
+        let sets = bucket(f)
+            .filter(|_| !f.nodes.is_empty())
+            .and_then(|b| base_sets.get(b));
+        let is_shrunk = sets.is_some_and(|sets| sets.iter().any(|s| is_subset(&f.nodes, s)));
+        if !is_shrunk {
+            new_findings.push(f.clone());
+        }
+    }
+    let resolved_findings = previous
+        .iter()
+        .filter(|f| !new_ids.contains(&identity(f)))
+        .cloned()
+        .collect();
+    (new_findings, resolved_findings, unchanged)
+}
+
 pub(crate) fn identity(finding: &Finding) -> String {
     if finding.kind == svelo_core::FindingKind::LayerViolation {
         let mut pairs: Vec<_> = finding.nodes.chunks(2).map(|pair| pair.to_vec()).collect();
@@ -760,5 +811,117 @@ mod tests {
         );
         assert!(new[0].nodes.contains(&"source/s10.ts".to_string()));
         assert!(new[0].nodes.contains(&"target/db.ts".to_string()));
+    }
+
+    #[test]
+    fn shrinking_cycle_is_not_reported_as_new_in_compare() {
+        let root = fixture();
+        fs::create_dir_all(root.path().join("a")).unwrap();
+        fs::create_dir_all(root.path().join("b")).unwrap();
+        fs::create_dir_all(root.path().join("c")).unwrap();
+        fs::write(root.path().join("a/index.ts"), "import '../b/index';\n").unwrap();
+        fs::write(
+            root.path().join("b/index.ts"),
+            "import '../a/index';\nimport '../c/index';\n",
+        )
+        .unwrap();
+        fs::write(root.path().join("c/index.ts"), "import '../a/index';\n").unwrap();
+        fs::write(
+            root.path().join("svelo.toml"),
+            "derive_layers=false\n[project]\nsource_roots=[]\nlanguages=['ts']\n[modules]\ndepth=1\n[rules]\ndeny_cycles='file'\nmax_scc_size=1\n",
+        )
+        .unwrap();
+        git(root.path(), &["add", "."]);
+        git(root.path(), &["commit", "-qm", "three-node cycle"]);
+
+        // Shrink cycle from {a, b, c} to strict subset {a, b}
+        fs::write(root.path().join("c/index.ts"), "export const c = 1;\n").unwrap();
+        git(root.path(), &["add", "c/index.ts"]);
+
+        let loaded = crate::config::load_config(None, root.path()).unwrap();
+        let run = crate::effective::analyze_run_quiet(
+            root.path(),
+            &loaded,
+            crate::pipeline::Level::Module,
+        )
+        .unwrap();
+        let compared = compare_to_ref(
+            root.path(),
+            &run.effective_config(),
+            &run.graph,
+            &run.report,
+            "HEAD",
+        )
+        .unwrap();
+        assert!(
+            compared.new_findings.is_empty(),
+            "strictly shrunk cycle/threshold should not be a new finding: {:?}",
+            compared.new_findings
+        );
+        assert!(
+            !compared.resolved_findings.is_empty(),
+            "old 3-node cycle should be recorded as resolved"
+        );
+    }
+
+    #[test]
+    fn shrunk_cycle_with_new_member_is_still_reported_as_new() {
+        let root = fixture();
+        fs::create_dir_all(root.path().join("a")).unwrap();
+        fs::create_dir_all(root.path().join("b")).unwrap();
+        fs::create_dir_all(root.path().join("c")).unwrap();
+        fs::create_dir_all(root.path().join("d")).unwrap();
+        fs::write(root.path().join("a/index.ts"), "import '../b/index';\n").unwrap();
+        fs::write(
+            root.path().join("b/index.ts"),
+            "import '../a/index';\nimport '../c/index';\n",
+        )
+        .unwrap();
+        fs::write(root.path().join("c/index.ts"), "import '../a/index';\n").unwrap();
+        fs::write(root.path().join("d/index.ts"), "export const d = 1;\n").unwrap();
+        fs::write(
+            root.path().join("svelo.toml"),
+            "derive_layers=false\n[project]\nsource_roots=[]\nlanguages=['ts']\n[modules]\ndepth=1\n[rules]\ndeny_cycles='module'\n",
+        )
+        .unwrap();
+        git(root.path(), &["add", "."]);
+        git(root.path(), &["commit", "-qm", "three-node cycle"]);
+
+        // Remove c from cycle, but pull d into {a, b, d} (NOT a subset of {a, b, c})
+        fs::write(root.path().join("c/index.ts"), "export const c = 1;\n").unwrap();
+        fs::write(
+            root.path().join("b/index.ts"),
+            "import '../a/index';\nimport '../d/index';\n",
+        )
+        .unwrap();
+        fs::write(root.path().join("d/index.ts"), "import '../a/index';\n").unwrap();
+        git(
+            root.path(),
+            &["add", "b/index.ts", "c/index.ts", "d/index.ts"],
+        );
+
+        let loaded = crate::config::load_config(None, root.path()).unwrap();
+        let run = crate::effective::analyze_run_quiet(
+            root.path(),
+            &loaded,
+            crate::pipeline::Level::Module,
+        )
+        .unwrap();
+        let compared = compare_to_ref(
+            root.path(),
+            &run.effective_config(),
+            &run.graph,
+            &run.report,
+            "HEAD",
+        )
+        .unwrap();
+        assert!(
+            compared
+                .new_findings
+                .iter()
+                .any(|f| f.kind == FindingKind::Cycle && f.nodes.iter().any(|n| n == "d/index.ts")),
+            "cycle with newly added member d must still be reported as new: {:?}",
+            compared.new_findings
+        );
     }
 }
