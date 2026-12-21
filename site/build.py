@@ -136,6 +136,9 @@ for page in out.rglob('*.html'):
         text = text.replace('@@REPOSITORY@@', args.repository)
     else:
         text = re.sub(r'<a class="[^"]*repo-link[^"]*" href="@@REPOSITORY_URL@@" hidden>.*?</a>', '', text)
+    maker = '<a class="maker-link" href="https://hartmann-software-engineering.de/" rel="noopener">Hartmann Software Engineering ↗</a>'
+    if 'class="maker-link"' not in text:
+        text = re.sub(r'((?:<a href="#main">[^<]*</a>\s*)?</footer>)', lambda m: maker + m.group(1), text, count=1)
     evidence = 'Fehlende Evidenz ist keine Null.' if locale == 'de' else 'Missing evidence is not a zero.'
     if evidence not in text:
         text = text.replace('</footer>', f'<p class="evidence-motto">{evidence}</p></footer>')
