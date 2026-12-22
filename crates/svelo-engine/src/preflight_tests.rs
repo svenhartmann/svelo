@@ -759,4 +759,23 @@ mod layer_pairs {
         );
         assert!(report.risk_level >= PreflightRiskLevel::High);
     }
+
+    #[test]
+    fn printed_violations_are_capped_and_the_total_stays_exact() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 5, UI, "");
+        for i in 0..120 {
+            write(
+                dir.path(),
+                &format!("src/ui/x{i:03}.ts"),
+                &format!("import {{ t01 }} from '../db/t01';\nexport const x{i} = () => t01();\n"),
+            );
+        }
+        let report = run(dir.path(), &loaded, "src/db/t01.ts");
+        // 120 new importers plus `ui/s01.ts`.
+        assert_eq!(report.layers_and_rules.count, Some(121));
+        assert_eq!(layer_hits(&report).len(), 100);
+        let notice = "21 more layer violation(s) not listed".to_string();
+        assert!(report.layers_and_rules.items.contains(&notice));
+    }
 }
