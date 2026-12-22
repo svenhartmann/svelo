@@ -1,0 +1,154 @@
+//! `check --changed`: deep input, and module trees the directory rule misses.
+
+use std::path::Path;
+
+use crate::effective::analyze_run_quiet;
+use crate::incremental_rust_tests::{Edges, Repo, edges_of, has_edge, incomplete, repo, write};
+use crate::pipeline::Level;
+
+const A: &str = "crates/app/src/a.rs";
+const B: &str = "crates/app/src/b.rs";
+
+impl Repo {
+    /// Write `files`, then cache them as the base state.
+    fn rewarm(&mut self, files: &[(&str, &str)]) {
+        for (rel, content) in files {
+            write(&self.root, rel, content);
+        }
+        let warm = analyze_run_quiet(&self.root, &self.loaded, Level::Module).expect("warm");
+        self.base = edges_of(&warm.report.findings);
+    }
+}
+
+/// A comment-only edit of `changed` must keep the edge `from` -> `to`.
+fn comment_edit_keeps(files: &[(&str, &str)], changed: &str, from: &str, to: &str) {
+    let mut repo = repo("pub fn a() {}\n");
+    repo.rewarm(files);
+    assert!(has_edge(&repo.base, from, to), "base: {:?}", repo.base);
+    let source = std::fs::read_to_string(repo.root.join(changed)).expect("read");
+    write(&repo.root, changed, &format!("// comment\n{source}"));
+    repo.assert_matches_full(&[changed]);
+}
+
+#[test]
+fn crate_root_above_the_changed_directory() {
+    comment_edit_keeps(
+        &[
+            ("tool/main.rs", "mod d;\npub struct K;\nfn main() {}\n"),
+            ("tool/d/mod.rs", "pub mod e;\n"),
+            ("tool/d/e.rs", "use crate::K;\n"),
+        ],
+        "tool/d/e.rs",
+        "e.rs",
+        "main.rs",
+    );
+}
+
+#[test]
+fn nested_src_directory_inside_a_crate() {
+    comment_edit_keeps(
+        &[
+            (
+                "crates/app/src/lib.rs",
+                "pub mod a;\npub mod b;\npub mod g;\n",
+            ),
+            ("crates/app/src/g/mod.rs", "pub mod src;\n"),
+            ("crates/app/src/g/src/mod.rs", "pub mod z;\n"),
+            ("crates/app/src/g/src/z.rs", "use crate::b::X;\n"),
+        ],
+        "crates/app/src/g/src/z.rs",
+        "z.rs",
+        "b.rs",
+    );
+}
+
+const MAIN: &str = "#[path = \"../shared/x.rs\"]\nmod o;\npub struct K;\nfn main() {}\n";
+
+#[test]
+fn path_attribute_outside_src() {
+    comment_edit_keeps(
+        &[("shared/x.rs", "pub fn x() {}\n"), ("tool/main.rs", MAIN)],
+        "tool/main.rs",
+        "main.rs",
+        "x.rs",
+    );
+}
+
+#[test]
+fn path_attribute_from_tests_into_src() {
+    comment_edit_keeps(
+        &[(
+            "crates/app/tests/t.rs",
+            "#[path = \"../src/b.rs\"]\nmod b;\n",
+        )],
+        "crates/app/tests/t.rs",
+        "t.rs",
+        "b.rs",
+    );
+}
+
+#[test]
+fn changed_file_included_by_a_path_attribute() {
+    comment_edit_keeps(
+        &[("shared/x.rs", "use crate::K;\n"), ("tool/main.rs", MAIN)],
+        "shared/x.rs",
+        "x.rs",
+        "main.rs",
+    );
+}
+
+#[test]
+fn newly_added_path_attribute() {
+    let mut repo = repo("pub fn a() {}\n");
+    repo.rewarm(&[
+        ("shared/x.rs", "pub fn x() {}\n"),
+        ("tool/main.rs", "fn main() {}\n"),
+    ]);
+    write(&repo.root, "tool/main.rs", MAIN);
+    let edges = repo.assert_matches_full(&["tool/main.rs"]);
+    assert!(has_edge(&edges, "main.rs", "x.rs"));
+}
+
+fn parens(depth: usize) -> String {
+    format!(
+        "pub fn deep() {{ let _ = {}1{}; }}\n",
+        "(".repeat(depth),
+        ")".repeat(depth)
+    )
+}
+
+/// `broken` is written after the cache is warm; `changed` gets a comment.
+fn deep_input_keeps_edges(broken: &str, content: &str) {
+    let repo = repo("use crate::b::X;\n");
+    write(&repo.root, broken, content);
+    if broken != A {
+        write(&repo.root, A, "// comment\nuse crate::b::X;\n");
+    }
+    let result = repo.check(&[A]);
+    assert_eq!(edges_of(&result.resolved_findings), Edges::new());
+    assert_eq!(edges_of(&result.new_findings), Edges::new());
+    let name = Path::new(broken).file_name().expect("name");
+    let name = name.to_str().expect("utf-8");
+    assert!(
+        result.diagnostics.iter().any(|d| d.file.ends_with(name)),
+        "{:?}",
+        incomplete(&result)
+    );
+    assert!(incomplete(&result).iter().any(|m| m.contains("nesting")));
+}
+
+#[test]
+fn deep_parentheses_in_the_changed_file() {
+    deep_input_keeps_edges(A, &format!("use crate::b::X;\n{}", parens(3000)));
+}
+
+#[test]
+fn deep_modules_in_the_changed_file() {
+    let nested = format!("{}{}", "mod m {".repeat(3000), "}".repeat(3000));
+    deep_input_keeps_edges(A, &format!("use crate::b::X;\n{nested}\n"));
+}
+
+#[test]
+fn deep_parentheses_in_an_unchanged_file() {
+    deep_input_keeps_edges(B, &parens(5000));
+}

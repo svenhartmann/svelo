@@ -29,6 +29,8 @@ mod php_calls;
 mod python_calls;
 mod rust_calls;
 pub mod rust_imports;
+#[cfg(test)]
+mod rust_parse_tests;
 pub mod rust_scip;
 mod rust_types;
 #[cfg(test)]

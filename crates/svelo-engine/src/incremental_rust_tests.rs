@@ -17,24 +17,24 @@ use crate::incremental_check::{
 };
 use crate::pipeline::Level;
 
-type Edges = BTreeSet<(String, String)>;
+pub(super) type Edges = BTreeSet<(String, String)>;
 
 const A: &str = "crates/app/src/a.rs";
 
-struct Repo {
-    _tmp: tempfile::TempDir,
-    root: PathBuf,
-    loaded: LoadedConfig,
-    base: Edges,
+pub(super) struct Repo {
+    pub(super) _tmp: tempfile::TempDir,
+    pub(super) root: PathBuf,
+    pub(super) loaded: LoadedConfig,
+    pub(super) base: Edges,
 }
 
-fn write(root: &Path, rel: &str, content: &str) {
+pub(super) fn write(root: &Path, rel: &str, content: &str) {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
     fs::write(path, content).expect("write");
 }
 
-fn package(root: &Path, dir: &str, name: &str, deps: &str, files: &[(&str, &str)]) {
+pub(super) fn package(root: &Path, dir: &str, name: &str, deps: &str, files: &[(&str, &str)]) {
     let manifest = format!(
         "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n{deps}"
     );
@@ -44,7 +44,7 @@ fn package(root: &Path, dir: &str, name: &str, deps: &str, files: &[(&str, &str)
     }
 }
 
-fn edges_of(findings: &[Finding]) -> Edges {
+pub(super) fn edges_of(findings: &[Finding]) -> Edges {
     findings
         .iter()
         .filter(|f| f.kind == FindingKind::DependencyRule)
@@ -61,14 +61,14 @@ fn edges_of(findings: &[Finding]) -> Edges {
         .collect()
 }
 
-fn has_edge(edges: &Edges, from: &str, to: &str) -> bool {
+pub(super) fn has_edge(edges: &Edges, from: &str, to: &str) -> bool {
     edges
         .iter()
         .any(|(f, t)| f.ends_with(from) && t.ends_with(to))
 }
 
 /// Workspace with `a.rs` holding `a_rs`; the cache is warm on return.
-fn repo(a_rs: &str) -> Repo {
+pub(super) fn repo(a_rs: &str) -> Repo {
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path().join("repo");
     write(
@@ -132,7 +132,7 @@ fn repo(a_rs: &str) -> Repo {
 }
 
 impl Repo {
-    fn check(&self, changed: &[&str]) -> IncrementalCheckResult {
+    pub(super) fn check(&self, changed: &[&str]) -> IncrementalCheckResult {
         let changed: Vec<PathBuf> = changed.iter().map(PathBuf::from).collect();
         let options = IncrementalCheckOptions {
             budget_ms: None,
@@ -145,7 +145,7 @@ impl Repo {
     }
 
     /// Run both checks and require the same edge set; returns that set.
-    fn assert_matches_full(&self, changed: &[&str]) -> Edges {
+    pub(super) fn assert_matches_full(&self, changed: &[&str]) -> Edges {
         let result = self.check(changed);
         let full = effective_run(&self.root, &self.loaded, Level::Module).expect("full check");
         let expected = edges_of(&full.report.findings);
@@ -159,7 +159,7 @@ impl Repo {
     }
 }
 
-fn incomplete(result: &IncrementalCheckResult) -> Vec<&str> {
+pub(super) fn incomplete(result: &IncrementalCheckResult) -> Vec<&str> {
     result
         .diagnostics
         .iter()
