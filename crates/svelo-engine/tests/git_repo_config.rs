@@ -133,3 +133,55 @@ fn branch_comparison_never_lazy_fetches_from_a_promisor_remote() {
     let _ = compare_branches(root, "HEAD~1", "HEAD", None);
     assert_no_marker(&marker, "compare_branches");
 }
+
+/// `hostile_repo()` plus a gitlink that differs between HEAD and the index,
+/// with `diff.submodule=diff` above and diff programs in the submodule config.
+fn hostile_submodule_repo() -> (tempfile::TempDir, std::path::PathBuf, tempfile::TempDir) {
+    let (repo, marker, tools) = hostile_repo();
+    let root = repo.path();
+    let sub = root.join("sub");
+    fs::create_dir(&sub).unwrap();
+    git(&sub, &["init", "--quiet", "--template="]);
+    git(&sub, &["config", "user.name", "T"]);
+    git(&sub, &["config", "user.email", "t@example.invalid"]);
+    git(&sub, &["config", "commit.gpgsign", "false"]);
+    let commit_sub = |text: &str| {
+        fs::write(sub.join("external.txt"), text).unwrap();
+        fs::write(sub.join("driver.txt"), text).unwrap();
+        git(&sub, &["add", "."]);
+        git(&sub, &["commit", "--quiet", "-m", text]);
+        git(root, &["add", "sub"]);
+    };
+    commit_sub("one");
+    git(root, &["commit", "--quiet", "-m", "gitlink"]);
+    commit_sub("two");
+    let hook = tools.path().join("hook.sh");
+    // Succeeds, so git goes on to the second file and both kinds of program show.
+    let hook = format!("f() {{ '{}' \"$@\"; true; }}; f", hook.display());
+    fs::create_dir_all(sub.join(".git/info")).unwrap();
+    fs::write(sub.join(".git/info/attributes"), "driver.txt diff=drv\n").unwrap();
+    git(&sub, &["config", "diff.external", &hook]);
+    git(&sub, &["config", "diff.drv.command", &hook]);
+    git(root, &["config", "diff.submodule", "diff"]);
+    // The fixture's own git calls ran the superproject's fsmonitor hook.
+    let _ = fs::remove_file(&marker);
+    (repo, marker, tools)
+}
+
+#[test]
+fn staged_comparison_runs_no_submodule_diff_program() {
+    let (repo, marker, _tools) = hostile_submodule_repo();
+    let result = compare_staged(repo.path(), "HEAD", None);
+    assert_no_marker(&marker, "compare_staged");
+    result.unwrap();
+}
+
+#[test]
+fn branch_comparison_runs_no_submodule_diff_program() {
+    let (repo, marker, _tools) = hostile_submodule_repo();
+    git(repo.path(), &["commit", "--quiet", "-m", "gitlink changed"]);
+    let _ = fs::remove_file(&marker);
+    let result = compare_branches(repo.path(), "HEAD~1", "HEAD", None);
+    assert_no_marker(&marker, "compare_branches");
+    result.unwrap();
+}
