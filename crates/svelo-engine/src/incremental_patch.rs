@@ -2,8 +2,9 @@
 //!
 //! Re-extracts only the changed source files, resolves their outgoing imports
 //! against the cached graph's node table and `decl_index`, and patches an
-//! in-memory copy of the cached [`Graph`] without re-walking or re-reading
-//! unchanged repository files.
+//! in-memory copy of the cached [`Graph`] without re-walking the repository.
+//! Rust is the exception to re-reading: [`crate::incremental_rust`] runs the full
+//! check's resolver over the affected crates.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -17,14 +18,7 @@ use svelo_extract::{
 use svelo_flow_common::text_decode::{Decoded, decode_text};
 
 use crate::cache::CacheEntry;
-
-/// One unresolved import encountered during incremental resolution.
-#[derive(Debug, Clone)]
-pub(crate) struct PatchDiagnostic {
-    pub(crate) file: String,
-    pub(crate) line: Option<u32>,
-    pub(crate) message: String,
-}
+use crate::incremental_rust::{ChangedRust, PatchDiagnostic, RustPatch, is_walked, patch_rust};
 
 /// Output of patching a cached graph for one set of changed files.
 pub(crate) struct PatchOutcome {
@@ -39,6 +33,8 @@ struct ChangedFile {
     stripped: String,
     lang: Lang,
     imports: Vec<RawImport>,
+    /// Source of a Rust file, empty otherwise.
+    text: String,
 }
 
 struct ResolveTables {
@@ -77,16 +73,19 @@ pub(crate) fn patch_cached_graph(
     }
 
     let decl_map = DeclMap::new(&tables.declarations, &tables.all_stripped);
+    let rust = patch_rust_files(root, entry, &tables, &extracted)?;
     let replaced: HashSet<NodeId> = extracted
         .iter()
         .map(|f| f.node_id)
+        .filter(|id| !rust.unparsed.contains(id))
         .chain(deleted_ids.iter().copied())
         .collect();
     graph
         .edges
         .retain(|e| !replaced.contains(&e.from) && !deleted_ids.contains(&e.to));
 
-    let mut diagnostics = Vec::new();
+    graph.edges.extend(rust.edges);
+    let mut diagnostics = rust.diagnostics;
     for file in &extracted {
         patch_file_edges(file, &decl_map, &mut tables, &mut graph, &mut diagnostics);
     }
@@ -97,6 +96,32 @@ pub(crate) fn patch_cached_graph(
         touched_nodes,
         diagnostics,
     })
+}
+
+fn patch_rust_files(
+    root: &Path,
+    entry: &CacheEntry,
+    tables: &ResolveTables,
+    extracted: &[ChangedFile],
+) -> Result<RustPatch, SveloError> {
+    let cached: Vec<&str> = entry.source_names.keys().map(String::as_str).collect();
+    let changed: Vec<ChangedRust> = extracted
+        .iter()
+        .filter(|f| f.lang == Lang::Rust)
+        .map(|f| ChangedRust {
+            node_id: f.node_id,
+            rel_path: &f.rel_path,
+            stripped: &f.stripped,
+            text: &f.text,
+        })
+        .collect();
+    patch_rust(
+        root,
+        &cached,
+        &changed,
+        &tables.source_roots,
+        &tables.stripped_to_node,
+    )
 }
 
 impl ResolveTables {
@@ -250,7 +275,7 @@ fn extract_changed(
         .or_else(|| tables.stripped_to_node.get(&stripped))
         .copied();
 
-    if !abs.exists() {
+    if !is_walked(root, rel_path) {
         if let Some(id) = existing {
             deleted_ids.insert(id);
             if let Some(name) = graph.node_name(id) {
@@ -297,13 +322,18 @@ fn extract_changed(
         stripped,
         lang,
         imports,
+        text: if lang == Lang::Rust {
+            content
+        } else {
+            String::new()
+        },
     });
     Ok(())
 }
 
 fn extract_one(lang: Lang, stripped: &str, content: &str) -> (Vec<RawImport>, Vec<Declaration>) {
     if lang == Lang::Rust {
-        return (extract_rust_local_imports(stripped, content), Vec::new());
+        return (Vec::new(), Vec::new());
     }
     match extractor_for(lang) {
         Some(ex) => {
@@ -312,60 +342,6 @@ fn extract_one(lang: Lang, stripped: &str, content: &str) -> (Vec<RawImport>, Ve
         }
         None => (Vec::new(), Vec::new()),
     }
-}
-
-/// Lightweight single-file Rust `use`/`mod` scanner for fast incremental checks.
-fn extract_rust_local_imports(stripped: &str, content: &str) -> Vec<RawImport> {
-    let mut out = Vec::new();
-    for (idx, raw_line) in content.lines().enumerate() {
-        let trimmed = raw_line.trim();
-        let line = (idx + 1) as u32;
-        if let Some(rest) = strip_rust_prefix(trimmed, "use ") {
-            let path_part = rest.split(';').next().unwrap_or(rest).trim();
-            if path_part.starts_with("crate::")
-                || path_part.starts_with("super::")
-                || path_part.starts_with("self::")
-            {
-                let norm = path_part
-                    .split('{')
-                    .next()
-                    .unwrap_or(path_part)
-                    .trim_end_matches("::")
-                    .replace("::", "/");
-                out.push(RawImport {
-                    source: stripped.to_string(),
-                    target: TargetSpec::Symbol {
-                        path: norm,
-                        stem: None,
-                    },
-                    line,
-                    raw: raw_line.to_string(),
-                });
-            }
-        } else if let Some(rest) = strip_rust_prefix(trimmed, "mod ")
-            && let Some(name) = rest.strip_suffix(';')
-        {
-            let name = name.trim();
-            if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                out.push(RawImport {
-                    source: stripped.to_string(),
-                    target: TargetSpec::Path(format!("./{name}")),
-                    line,
-                    raw: raw_line.to_string(),
-                });
-            }
-        }
-    }
-    out
-}
-
-fn strip_rust_prefix<'a>(line: &'a str, kw: &str) -> Option<&'a str> {
-    let line = line
-        .strip_prefix("pub(crate) ")
-        .or_else(|| line.strip_prefix("pub(super) "))
-        .or_else(|| line.strip_prefix("pub "))
-        .unwrap_or(line);
-    line.strip_prefix(kw)
 }
 
 fn patch_file_edges(
@@ -430,9 +406,6 @@ fn resolve_import(
 ) -> Option<NodeId> {
     if file.lang == Lang::Py {
         return resolve_python(raw, tables, graph);
-    }
-    if file.lang == Lang::Rust {
-        return resolve_rust(raw, file, tables);
     }
     match &raw.target {
         TargetSpec::Path(spec) => resolve_path_spec(spec, file, tables, graph),
@@ -560,48 +533,6 @@ fn resolve_python(
                 .contains(&target)
                 .then(|| tables.ensure_pseudo_node(graph, &target))
         })
-}
-
-fn resolve_rust(raw: &RawImport, file: &ChangedFile, tables: &ResolveTables) -> Option<NodeId> {
-    let crate_src = rust_crate_src_dir(&file.stripped);
-    let candidate = match &raw.target {
-        TargetSpec::Path(spec) => resolve_relative(&file.stripped, spec)?,
-        TargetSpec::Symbol { path, .. } => {
-            if let Some(rest) = path.strip_prefix("crate/") {
-                join_non_empty(crate_src, rest)
-            } else if let Some(rest) = path.strip_prefix("self/") {
-                join_non_empty(parent_dir(&file.stripped), rest)
-            } else {
-                let rest = path.strip_prefix("super/")?;
-                join_non_empty(parent_dir(parent_dir(&file.stripped)), rest)
-            }
-        }
-        TargetSpec::Qualified(_) => return None,
-    };
-    let mut cur = candidate.as_str();
-    loop {
-        if let Some(id) = tables
-            .stripped_to_node
-            .get(&format!("{cur}.rs"))
-            .or_else(|| tables.stripped_to_node.get(&format!("{cur}/mod.rs")))
-        {
-            return Some(*id);
-        }
-        match cur.rsplit_once('/') {
-            Some((parent, _)) if !parent.is_empty() => cur = parent,
-            _ => return None,
-        }
-    }
-}
-
-fn rust_crate_src_dir(stripped: &str) -> &str {
-    if let Some(idx) = stripped.find("/src/") {
-        &stripped[..idx + 4]
-    } else if stripped.starts_with("src/") {
-        "src"
-    } else {
-        ""
-    }
 }
 
 fn join_non_empty(base: &str, rest: &str) -> String {

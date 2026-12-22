@@ -200,6 +200,24 @@ warm repositories without losing soundness on the edited file:
   `status: "cold_cache_skipped"` / `"budget_exceeded"` with a one-line hint to
   run `archguard scan` — never stalling the editor and never pretending to pass.
 
+**2026-12-22:** Rust files no longer use a single-file `use`/`mod` scanner,
+which missed cross-crate, grouped and inline-path edges and let `--changed`
+pass where the full check failed. The full check's resolver
+(`rust_imports::edges`) now runs on a subset: the crates of the changed files
+plus those their text names as dependencies. Only the changed files' edges are
+replaced; a file that does not parse keeps its cached edges and is reported.
+
+Measured on this repository (release build, median of 3, warm cache, 16-core
+machine under load from other builds, load average about 24):
+
+| One-file change in | Time | 300 ms budget |
+|---|---|---|
+| `crates/svelo-engine` (large crate, many dependencies) | 378 ms | missed |
+| `crates/svelo-core` | 72 ms | met |
+
+With `--budget-ms 300`, a change like the first one therefore ends as
+`budget_exceeded` (non-blocking) instead of returning findings.
+
 #### 3.2 Native Rust hook runner (`archguard agent hook`)
 
 Instead of generating fragile shell scripts with `jq` and `$FILE` interpolation,
