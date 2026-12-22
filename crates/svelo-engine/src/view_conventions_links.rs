@@ -322,7 +322,7 @@ mod tests {
     use std::os::unix::fs::symlink;
     use std::path::Path;
 
-    use super::{base_href, generated_client_config};
+    use super::{base_href, generated_client_config, literal};
 
     fn write(root: &Path, path: &str, text: &str) {
         let path = root.join(path);
@@ -363,5 +363,40 @@ mod tests {
             let found = generated_client_config(root.path());
             assert_eq!(found, None, "{link} -> {target} was entered");
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod file_symlink_tests {
+    use std::os::unix::fs::symlink;
+
+    use super::{base_href, generated_client_config, literal};
+
+    /// A root whose file `name` is a symlink to one with `content` outside it.
+    fn linked(name: &str, content: &str) -> (tempfile::TempDir, tempfile::TempDir) {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join(name), content).unwrap();
+        symlink(outside.path().join(name), root.path().join(name)).unwrap();
+        (root, outside)
+    }
+
+    #[test]
+    fn base_href_ignores_a_file_symlink_out_of_the_root() {
+        let (root, _outside) = linked("index.html", "<base href=\"/evil/\" />");
+        assert_eq!(base_href(root.path()), "/");
+    }
+
+    #[test]
+    fn client_config_search_ignores_a_file_symlink() {
+        let (root, _outside) = linked("nswag.json", "{}");
+        assert_eq!(generated_client_config(root.path()), None);
+    }
+
+    #[test]
+    fn literal_does_not_read_a_source_symlinked_out_of_the_root() {
+        let (root, _outside) = linked("Page.razor", "<a href=\"orders\">");
+        let found = literal(root.path(), "Page.razor", 1, "orders", "/");
+        assert_eq!(found, None);
     }
 }
