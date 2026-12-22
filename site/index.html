@@ -93,10 +93,10 @@
 
 <div class="trust-strip">
   <div class="wrap trust-items">
-    <span><strong>@@LANGUAGE_COUNT@@ languages</strong> in one graph</span>
-    <span><strong>No project build</strong> · Works without config</span>
-    <span><strong>Deterministic</strong> · Native Rust · Runs locally</span>
-    <span><strong>MIT / Apache-2.0</strong> · Commercial use permitted</span>
+    <span><strong>@@LANGUAGE_COUNT@@ languages</strong> supported, including polyglot repos</span>
+    <span><strong>No project build</strong> or config needed</span>
+    <span><strong>Local Rust engine</strong> with deterministic results</span>
+    <span><strong>MIT / Apache-2.0</strong> permits commercial use</span>
   </div>
 </div>
 
@@ -105,7 +105,7 @@
     <article>
       <span class="pillar-kicker">01 · ZERO BUILD SETUP</span>
       <h2>Analyze any repository immediately, without building it first.</h2>
-      <p>Svelo derives dependencies, package structure, layer proposals, and cycle groups (strongly connected components, SCCs) from source files. Add <code>svelo.toml</code> only when enforcing CI rules.</p>
+      <p>Svelo derives dependencies, package structure, layer proposals, and cycle groups (strongly connected components, SCCs) from source files. Add <code>.svelo/svelo.toml</code> only when enforcing CI rules.</p>
     </article>
     <article>
       <span class="pillar-kicker">02 · ONE ENGINE FOR CI &amp; AGENTS</span>
@@ -134,7 +134,7 @@
         <div class="eyebrow">NATIVE DESKTOP APP (SLINT / RUST)</div>
         <h2>See structure, data flows, and hotspots at a glance.</h2>
       </div>
-      <p>The desktop app turns one in-memory analysis into 13 coordinated views with no background daemon: from World View and service maps to a dependency structure matrix (DSM, a coupling grid), database diagrams, and arc42 chapters.</p>
+      <p>The desktop app turns one in-memory analysis into 13 coordinated views with no background daemon: from World View and service maps to a dependency structure matrix (DSM, a coupling grid), database diagrams, and arc42 architecture chapters.</p>
     </div>
     <div class="gallery-block" data-gallery>
       <div class="gallery-controls" role="group" aria-label="Choose a desktop view">
@@ -149,7 +149,7 @@
       </div>
       <figure class="gallery">
         <a data-gallery-link href="assets/world-complexity.png" aria-label="Open the selected screenshot at full resolution">
-          <img data-gallery-image src="assets/world-complexity.png" width="1480" height="920" loading="lazy" alt="Apache Commons Collections in World View, class surfaces coloured by cyclomatic complexity">
+          <img data-gallery-image src="assets/world-complexity.png" width="1480" height="920" loading="lazy" alt="Apache Commons Collections in World View, class surfaces colored by cyclomatic complexity">
         </a>
         <figcaption>
           <div>
@@ -224,7 +224,7 @@
       <span class="tag">CI &amp; PULL REQUESTS</span>
       <h3>Stop new architecture violations without fixing old debt first.</h3>
       <p class="question">Set a baseline once. Block only new regressions in CI.</p>
-      <p>Save current debt with <code>svelo baseline write</code>. On pull requests, <code>svelo check --baseline</code> blocks only new violations and exports SARIF reports for GitHub Code Scanning, while <code>svelo review</code> posts coupling changes (ACD, NCCD, cyclic nodes) with file and line.</p>
+      <p>Save current debt with <code>svelo baseline write</code>. On pull requests, <code>svelo check --baseline</code> blocks only new violations and exports SARIF (standard code-scanning results) for GitHub, while <code>svelo review</code> posts coupling changes (average and normalized coupling, ACD/NCCD, and cyclic nodes) with source lines.</p>
       <div class="code">
         <button class="copy" type="button" aria-label="Copy CI gate commands">Copy</button>
         <pre><code>svelo check . --baseline
@@ -362,7 +362,7 @@ svelo review . --base main --format pr-comment</code></pre>
     <a class="doc-card" href="docs/security.html">
       <span class="tag">CONTRACTS, RUNTIME &amp; SBOM</span>
       <h2>Check API changes, runtime traces, and licenses</h2>
-      <p>Flags breaking OpenAPI and GraphQL changes, overlays OpenTelemetry traces and test coverage, and builds offline CycloneDX 1.6 SBOMs with SPDX license checks.</p>
+      <p>Flags breaking OpenAPI and GraphQL changes, overlays OpenTelemetry traces and coverage, and exports offline software inventories (CycloneDX 1.6 SBOMs) with SPDX license checks.</p>
     </a>
   </div>
   <p class="dark-section-footer"><a class="text-link" href="docs/index.html">Explore all guides <span aria-hidden="true">→</span></a></p>
@@ -471,7 +471,7 @@ svelo review . --base main --format pr-comment</code></pre>
     </a>
     <a class="doc-card" href="for/platform/index.html">
       <h2>Platform &amp; DevOps</h2>
-      <p>Map K8s, Compose, and Terraform services, shared DBs, and CI gates.</p>
+      <p>Map Kubernetes, Compose, and Terraform services, shared databases, and CI gates.</p>
     </a>
     <a class="doc-card" href="for/agents/index.html">
       <h2>Coding agents</h2>
@@ -488,7 +488,7 @@ svelo review . --base main --format pr-comment</code></pre>
   <div class="section-heading">
     <div>
       <div class="eyebrow">POLYGLOT CODEBASES</div>
-      <h2>@@LANGUAGE_COUNT@@ languages in one dependency model.</h2>
+      <h2>Analyze @@LANGUAGE_COUNT@@ languages, including polyglot repositories.</h2>
     </div>
     <p>Dependency graphs work out of the box across all 12 language groups. Optional compilers (JDK, Roslyn, TypeScript, Go, rust-analyzer, Python AST) add call graphs and class metrics in a sandbox without project builds.</p>
   </div>

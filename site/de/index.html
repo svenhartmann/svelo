@@ -93,10 +93,10 @@
 
 <div class="trust-strip">
   <div class="wrap trust-items">
-    <span><strong>@@LANGUAGE_COUNT@@ Sprachen</strong> in einem Graphen</span>
-    <span><strong>Ohne Projekt-Build</strong> · Sofort ohne Konfiguration</span>
-    <span><strong>Deterministisch</strong> · Natives Rust · Läuft lokal</span>
-    <span><strong>MIT / Apache-2.0</strong> · Kommerziell frei nutzbar</span>
+    <span><strong>@@LANGUAGE_COUNT@@ Sprachen</strong> unterstützt, auch mehrsprachige Repos</span>
+    <span><strong>Kein Projekt-Build</strong> und keine Vorab-Konfiguration nötig</span>
+    <span><strong>Lokale Rust-Engine</strong> mit deterministischen Ergebnissen</span>
+    <span><strong>MIT / Apache-2.0</strong> erlaubt kommerzielle Nutzung</span>
   </div>
 </div>
 
@@ -105,7 +105,7 @@
     <article>
       <span class="pillar-kicker">01 · OHNE BUILD-SETUP</span>
       <h2>Jedes Repository sofort analysieren, ohne es zuerst zu bauen.</h2>
-      <p>Svelo leitet Abhängigkeiten, Paketstruktur, Schichtvorschläge und Zyklusgruppen (gegenseitig abhängige Module, SCC) aus dem Quellcode ab. Eine <code>svelo.toml</code> ist erst für feste CI-Gates nötig.</p>
+      <p>Svelo leitet Abhängigkeiten, Paketstruktur, Schichtvorschläge und Zyklusgruppen (gegenseitig abhängige Module, SCC) aus dem Quellcode ab. Eine <code>.svelo/svelo.toml</code> ist erst für feste CI-Gates nötig.</p>
     </article>
     <article>
       <span class="pillar-kicker">02 · EINE ANALYSE FÜR CI &amp; AGENTEN</span>
@@ -134,7 +134,7 @@
         <div class="eyebrow">NATIVE DESKTOP-APP (SLINT / RUST)</div>
         <h2>Struktur, Datenflüsse und Brennpunkte auf einen Blick erkennen.</h2>
       </div>
-      <p>Die Desktop-App zeigt eine lokale Analyse ohne Hintergrunddienst in 13 abgestimmten Ansichten: von World View und Service-Karten über eine Dependency Structure Matrix (DSM, kompakte Kopplungstabelle) bis zu Datenbankdiagrammen und arc42-Kapiteln.</p>
+      <p>Die Desktop-App zeigt eine lokale Analyse ohne Hintergrunddienst in 13 abgestimmten Ansichten: von World View und Service-Karten über eine Dependency Structure Matrix (DSM, kompakte Kopplungstabelle) bis zu Datenbankdiagrammen und arc42-Architekturkapiteln.</p>
     </div>
     <div class="gallery-block" data-gallery>
       <div class="gallery-controls" role="group" aria-label="Desktop-Ansicht wählen">
@@ -173,7 +173,7 @@
     <p>Desktop-App, CLI und MCP-Server nutzen dieselbe lokale Analyse, damit Entwicklung, CI und Coding-Agenten identische Befunde bis auf Datei und Zeile erhalten.</p>
   </div>
 
-  <!-- Workflow 1: MCP für Coding-Agents -->
+  <!-- Workflow 1: MCP für Coding-Agenten -->
   <article class="workflow-spotlight" id="agents">
     <div class="spotlight-copy">
       <span class="tag">MCP FÜR CODING-AGENTEN</span>
@@ -224,7 +224,7 @@
       <span class="tag">CI &amp; PULL REQUESTS</span>
       <h3>Neue Architekturverstöße stoppen, ohne Altlasten zuerst abzubauen.</h3>
       <p class="question">Bestehende Befunde als Baseline sichern. CI stoppt nur neue Verstöße.</p>
-      <p>Vorhandene Altlasten speichert <code>svelo baseline write</code>. Im Pull Request blockiert <code>svelo check --baseline</code> nur neue Verstöße und liefert SARIF-Berichte für GitHub Code Scanning; <code>svelo review</code> kommentiert Kopplungsdeltas (ACD, NCCD, zyklische Knoten) mit Datei und Zeile.</p>
+      <p>Vorhandene Altlasten speichert <code>svelo baseline write</code>. Im Pull Request blockiert <code>svelo check --baseline</code> nur neue Verstöße und liefert SARIF-Berichte (Code-Scanning-Format, etwa für GitHub); <code>svelo review</code> kommentiert Änderungen der Systemkopplung (ACD, NCCD) und zyklischer Knoten samt Codezeile.</p>
       <div class="code">
         <button class="copy" type="button" aria-label="CI-Gate-Befehle kopieren">Kopieren</button>
         <pre><code>svelo check . --baseline
@@ -318,7 +318,7 @@ svelo review . --base main --format pr-comment</code></pre>
           <img data-es-image src="../assets/marketing/es-filter-stop.png" width="2960" height="1840" loading="lazy" alt="Elasticsearch Index-Diagramm in Svelo: Index als UML-Box neben zwei Analyzern und dem gemeinsamen Stoppwort-Filter english_stop_questions">
         </a>
         <figcaption>
-          <p data-es-caption><strong>Stoppwort-Filter &amp; „Used by“:</strong> Ein Klick auf <code>english_stop_questions</code> zeigt sofort beide abhängigen Analyzer (<code>english_bigrams</code>, <code>english_questions</code>) und die betroffenen Felder.</p>
+          <p data-es-caption><strong>Stoppwort-Filter &amp; Used by</strong>: Ein Klick auf <code>english_stop_questions</code> zeigt sofort beide abhängigen Analyzer (<code>english_bigrams</code>, <code>english_questions</code>) und die betroffenen Felder.</p>
         </figcaption>
       </figure>
     </div>
@@ -362,7 +362,7 @@ svelo review . --base main --format pr-comment</code></pre>
     <a class="doc-card" href="docs/security.html">
       <span class="tag">VERTRÄGE, LAUFZEIT &amp; SBOM</span>
       <h2>API-Änderungen, Laufzeitspuren und Lizenzen prüfen</h2>
-      <p>Meldet inkompatible OpenAPI- und GraphQL-Änderungen, bindet OpenTelemetry-Traces und Testabdeckung ein und erzeugt offline CycloneDX-1.6-SBOMs mit SPDX-Lizenzprüfung.</p>
+      <p>Meldet inkompatible OpenAPI- und GraphQL-Änderungen, ergänzt OpenTelemetry-Traces sowie Testabdeckung und erstellt offline Komponentenlisten (CycloneDX-1.6-SBOM) samt SPDX-Lizenzprüfung.</p>
     </a>
   </div>
   <p class="dark-section-footer"><a class="text-link" href="docs/index.html">Funktionen und Handbuch <span aria-hidden="true">→</span></a></p>
@@ -471,7 +471,7 @@ svelo review . --base main --format pr-comment</code></pre>
     </a>
     <a class="doc-card" href="for/platform/index.html">
       <h2>Platform &amp; DevOps</h2>
-      <p>Services aus K8s, Compose und Terraform, geteilte DBs und CI-Gates.</p>
+      <p>Services aus Kubernetes, Compose und Terraform, geteilte Datenbanken und CI-Gates prüfen.</p>
     </a>
     <a class="doc-card" href="for/agents/index.html">
       <h2>Coding-Agenten</h2>
@@ -488,7 +488,7 @@ svelo review . --base main --format pr-comment</code></pre>
   <div class="section-heading">
     <div>
       <div class="eyebrow">POLYGLOTTE CODEBASEN</div>
-      <h2>@@LANGUAGE_COUNT@@ Sprachen in einem Abhängigkeitsmodell.</h2>
+      <h2>@@LANGUAGE_COUNT@@ Sprachen direkt analysieren, auch in mehrsprachigen Repositories.</h2>
     </div>
     <p>Abhängigkeitsgraphen stehen für alle 12 Sprachgruppen sofort bereit. Optionale Compiler (JDK, Roslyn, TypeScript, Go, rust-analyzer, Python AST) ergänzen Aufrufgraphen und Klassenmetriken isoliert und ohne Projekt-Build.</p>
   </div>
@@ -563,7 +563,7 @@ svelo diagram .</code></pre>
         <!--norepo-->
         <pre><code>svelo check .
 cargo run --release -p svelo-desktop -- .</code></pre>
-        <p>Über <strong>Datei → Projekt öffnen…</strong> lässt sich in der Desktop-App jederzeit ein anderes Repository laden.</p>
+        <p>Über File → Open project… (<strong>Datei → Projekt öffnen…</strong>) lässt sich jederzeit ein anderes Repository laden.</p>
         <!--/norepo-->
       </div>
     </div>
@@ -593,7 +593,7 @@ cargo run --release -p svelo-desktop -- .</code></pre>
     <a class="doc-card" href="stories/index.html">
       <span class="tag">HINTERGRUND</span>
       <h2>Artikel &amp; Praxisbeispiele</h2>
-      <p>Warum fehlende Daten eine Evidenzlücke statt fehlerfrei sind, plus Laufzeit- und Codeanalyse.</p>
+      <p>Warum fehlende Daten eine Evidenzlücke und kein fehlerfreies Ergebnis sind, plus Code- und Laufzeitanalyse.</p>
     </a>
   </div>
 </section>

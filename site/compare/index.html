@@ -9,7 +9,7 @@
   <meta property="og:title" content="How Svelo compares: Structure101, Sonargraph, jQAssistant &amp; dependency-cruiser">
   <meta property="og:description" content="Factual comparison of architecture tools across open-source licensing, 12-language support, desktop app, CI gates, MCP, and K8s/Terraform topology.">
   <meta property="og:image" content="../assets/world.png">
-  <title>Which architecture tool fits?: Svelo</title>
+  <title>Architecture tool comparison: Svelo</title>
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../styles.css">
   <link rel="stylesheet" href="../compare/editorial.css">
@@ -58,7 +58,7 @@
         </tr>
         <tr>
           <th scope="row">Languages</th>
-          <td class="col-svelo"><strong>@@LANGUAGE_COUNT@@ languages</strong> in one model (Java, C#, TS/JS, Go, Rust, Python, PHP, Kotlin, C/C++, Swift, Ruby, Scala)</td>
+          <td class="col-svelo"><strong>@@LANGUAGE_COUNT@@ languages</strong>, including polyglot repos (Java, C#, TS/JS, Go, Rust, Python, PHP, Kotlin, C/C++, Swift, Ruby, Scala)</td>
           <td>Java, C/C++, .NET, Python (edition-dependent)</td>
           <td>Java, Kotlin, C#, C/C++, Python, TypeScript (edition-dependent)</td>
           <td>Primarily JVM + plugin ecosystem (Maven, Git, YAML, etc.)</td>
@@ -90,7 +90,7 @@
         </tr>
         <tr>
           <th scope="row">MCP server for coding agents</th>
-          <td class="col-svelo"><strong>Built-in local stdio MCP</strong> (<code>preflight</code>, <code>change_context</code>, <code>compare</code>)</td>
+          <td class="col-svelo"><strong>Built-in local stdio MCP</strong> (<code>validate_plan</code>, <code>preflight</code>, <code>change_context</code>, <code>compare</code>)</td>
           <td>Not documented as built-in MCP</td>
           <td>Not documented as built-in MCP</td>
           <td>Graph queryable externally via Neo4j</td>
@@ -130,22 +130,22 @@
       <tbody>
         <tr>
           <th scope="row">Structure101</th>
-          <td>Interactive dependency models, cycle analysis, structural simulations and dependency constraints; its Build component brings these checks into a build.<a class="source" href="https://www.sonarsource.com/structure101/docs/java/studio/Content/Welcome%20to%20Structure101.htm">Official documentation</a></td>
+          <td>Interactive dependency models, cycle analysis, structural simulations and dependency constraints; its Build component brings these checks into a build. <a class="source" href="https://www.sonarsource.com/structure101/docs/java/studio/Content/Welcome%20to%20Structure101.htm">Official documentation</a></td>
           <td>Strong fit if your organization already standardizes on SonarSource tooling and wants a dedicated commercial visual structure workflow for Java/.NET.</td>
         </tr>
         <tr>
           <th scope="row">Sonargraph</th>
-          <td>Architecture rules expressed in a DSL, dependency views, metrics, baselines and cycle-breaking support.<a class="source" href="https://sonar.hello2morrow.com/products/sonargraph/architect">Official documentation</a></td>
+          <td>Architecture rules expressed in a DSL, dependency views, metrics, baselines and cycle-breaking support. <a class="source" href="https://sonar.hello2morrow.com/products/sonargraph/architect">Official documentation</a></td>
           <td>Strong fit when deep custom DSL architecture modeling and commercial long-term support are top priorities for your language stack.</td>
         </tr>
         <tr>
           <th scope="row">jQAssistant</th>
-          <td>Scanners populate a Neo4j graph; Cypher concepts and constraints validate project-specific structure with build integration.<a class="source" href="https://jqassistant.github.io/jqassistant/current/">Official documentation</a></td>
+          <td>Scanners populate a Neo4j graph; Cypher concepts and constraints validate project-specific structure with build integration. <a class="source" href="https://jqassistant.github.io/jqassistant/current/">Official documentation</a></td>
           <td>Strong fit for JVM teams that want to author arbitrary graph queries in Cypher and build on a Neo4j plugin ecosystem.</td>
         </tr>
         <tr>
           <th scope="row">dependency-cruiser</th>
-          <td>Validates JavaScript and TypeScript dependencies against configurable rules and exports graph views.<a class="source" href="https://github.com/sverweij/dependency-cruiser">Official documentation</a></td>
+          <td>Validates JavaScript and TypeScript dependencies against configurable rules and exports graph views. <a class="source" href="https://github.com/sverweij/dependency-cruiser">Official documentation</a></td>
           <td>Strong fit if you only need lightweight, enforceable module import rules inside a JavaScript/TypeScript repository.</td>
         </tr>
       </tbody>
@@ -153,7 +153,7 @@
   </div>
 
   <h2>When Svelo is the best fit</h2>
-  <p>Choose Svelo when <strong>one local open-source tool</strong> should start without configuration, connect polyglot code with infrastructure (Compose, Kubernetes, Terraform, datastores), pair a native desktop app with CI gates and synced arc42 docs, and guide coding agents via MCP.</p>
+  <p>Choose Svelo for <strong>a local open-source tool</strong> that starts without config and links code with Compose, Kubernetes, Terraform, and datastores. It unites a desktop app, CI gates, arc42 sync, and MCP checks for coding agents.</p>
   <p><a href="../index.html#start">Try Svelo now →</a> · <a href="../docs/overview.html">Full capability overview</a> · <a href="../docs/mcp.html">MCP guide</a></p>
 
   <div class="callout">

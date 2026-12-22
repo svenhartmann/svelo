@@ -3,7 +3,7 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
- <meta name="description" content="Definiere den Quellumfang und die beabsichtigte Architektur, ohne Belege auszublenden.">
+ <meta name="description" content="Quellumfang und beabsichtigte Architektur definieren, ohne Belege auszublenden.">
  <title>Konfiguration und Regeln — Svelo-Dokumentation</title>
  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
  <link rel="stylesheet" href="../../styles.css">
@@ -17,10 +17,10 @@
  <nav aria-label="Hauptnavigation"><a href="../index.html#examples">Beispiele</a><a class="nav-docs" href="index.html">Doku</a><a class="repo-link" href="@@REPOSITORY_URL@@" hidden>GitHub</a><a class="language-switch" href="../../docs/configuration.html" lang="en" hreflang="en">EN</a><a class="nav-cta" href="getting-started.html">Loslegen</a></nav>
 </header>
 <div class="docs-layout wrap">
- <aside class="docs-sidebar"><a class="docs-home" href="index.html">Dokumentation</a><nav aria-label="Dokumentation"><a href="overview.html">Was ist Svelo?</a><a href="getting-started.html">Erste Schritte</a><a href="viewer.html">Desktop-Anleitung</a><a href="cli.html">CLI-Referenz</a><a href="configuration.html" aria-current="page">Konfiguration und Regeln</a><a href="prerequisites.html">Werkzeuge und Voraussetzungen</a><a href="languages.html">Sprachen und Messgrenzen</a><a href="services.html">Services und Ereigniszyklen</a><a href="mcp.html">MCP und Coding-Agents</a><a href="ci.html">CI und Qualitäts-Gates</a><a href="workflows.html">Workflows und Evidenz</a><a href="troubleshooting.html">Fehlerdiagnose</a></nav><a class="docs-demo" href="../index.html#explore">Desktop-Screenshots ansehen</a></aside>
+ <aside class="docs-sidebar"><a class="docs-home" href="index.html">Dokumentation</a><nav aria-label="Dokumentation"><a href="overview.html">Was ist Svelo?</a><a href="getting-started.html">Erste Schritte</a><a href="viewer.html">Desktop-Anleitung</a><a href="cli.html">CLI-Referenz</a><a href="configuration.html" aria-current="page">Konfiguration und Regeln</a><a href="prerequisites.html">Werkzeuge und Voraussetzungen</a><a href="languages.html">Sprachen und Messgrenzen</a><a href="services.html">Services und Ereigniszyklen</a><a href="mcp.html">MCP und Coding-Agenten</a><a href="ci.html">CI und Qualitäts-Gates</a><a href="workflows.html">Workflows und Evidenz</a><a href="troubleshooting.html">Fehlerdiagnose</a></nav><a class="docs-demo" href="../index.html#explore">Desktop-Screenshots ansehen</a></aside>
  <main id="main" class="docs-article">
   <div class="eyebrow">SVELO-DOKUMENTATION</div>
-  <h1>Konfiguration und Regeln</h1><p class="docs-lead">Definiere den Quellumfang und die beabsichtigte Architektur, ohne Belege auszublenden.</p>
+  <h1>Konfiguration und Regeln</h1><p class="docs-lead">Quellumfang und beabsichtigte Architektur definieren, ohne Belege auszublenden.</p>
   <nav class="docs-toc" aria-label="Auf dieser Seite"><strong>Auf dieser Seite</strong><a href="#precedence">Rangfolge der Konfiguration</a><a href="#scope">Ein kleines Beispiel für den Quellumfang</a><a href="#boundaries">Eine Abhängigkeitsgrenze deklarieren</a><a href="#layers">Deklarierte und abgeleitete Schichten</a><a href="#verify">Die tatsächlich angewendete Konfiguration prüfen</a><a href="#baseline">Eine Baseline bewusst übernehmen</a><a href="#project-files">Bewusst gepflegte Projektdaten erhalten</a></nav>
 
 <h2 id="precedence">Rangfolge der Konfiguration</h2>
@@ -38,7 +38,7 @@ depth = 2
 [rules]
 deny_cycles = &quot;module&quot;
 max_scc_size = 1</code></pre></div>
-<p>Passe Sprachen und Quellverzeichnisse an das tatsächliche Projekt an. <code>languages = ["auto"]</code> aktiviert die automatische Sprachauswahl. Eine ausdrückliche Ausschlussliste ersetzt die Standardwerte dieses Feldes; behalte die weiterhin benötigten Muster. Die Modultiefe verändert die Aggregationsgrenze der Paketanalyse.</p>
+<p>Sprachen und Quellverzeichnisse richten sich nach dem jeweiligen Projekt. <code>languages = ["auto"]</code> aktiviert die automatische Sprachauswahl. Eine ausdrückliche Ausschlussliste ersetzt die Standardwerte dieses Feldes, sodass weiterhin benötigte Muster darin erhalten bleiben müssen. Die Modultiefe verändert die Aggregationsgrenze der Paketanalyse.</p>
 <h2 id="boundaries">Eine Abhängigkeitsgrenze deklarieren</h2>
 <div class="code"><button class="copy" type="button" aria-label="Codebeispiel kopieren">Kopieren</button><pre><code>[[dependency_rules]]
 name = &quot;ui-no-persistence&quot;
@@ -46,7 +46,7 @@ from = [&quot;ui/**&quot;]
 to = [&quot;persistence/**&quot;]
 severity = &quot;error&quot;
 message = &quot;UI must call the application API.&quot;</code></pre></div>
-<p>Verwende die Modulpfade, die Svelo tatsächlich meldet. Ein Verzeichnis <code>src/ui</code> kann als <code>ui</code> erscheinen, wenn <code>src</code> das Quellverzeichnis ist. Prüfe Graph oder wirksame Konfiguration, bevor du Muster formulierst.</p>
+<p>Maßgeblich sind die Modulpfade, die Svelo tatsächlich meldet. Ein Verzeichnis <code>src/ui</code> kann als <code>ui</code> erscheinen, wenn <code>src</code> das Quellverzeichnis ist. Vor dem Formulieren von Mustern empfiehlt sich ein Blick in den Graphen oder die wirksame Konfiguration.</p>
 <h2 id="layers">Deklarierte und abgeleitete Schichten</h2>
 <div class="code"><button class="copy" type="button" aria-label="Codebeispiel kopieren">Kopieren</button><pre><code>[[layers]]
 name = &quot;domain&quot;
@@ -61,14 +61,14 @@ may_depend_on = [&quot;domain&quot;]</code></pre></div>
 <h2 id="verify">Die tatsächlich angewendete Konfiguration prüfen</h2>
 <div class="code"><button class="copy" type="button" aria-label="Codebeispiel kopieren">Kopieren</button><pre><code>svelo --config /path/to/svelo.toml config /path/to/project --format json
 svelo --config /path/to/svelo.toml check /path/to/project</code></pre></div>
-<p>Die wirksame Konfiguration meldet die Herkunft pro Abschnitt. Nutze sie, um unerwartete Ausschlüsse, Quellverzeichnisse oder abgeleitete Einstellungen zu klären, statt wiederholt die angezeigte Ansicht zu ändern.</p>
+<p>Die wirksame Konfiguration meldet die Herkunft pro Abschnitt. Damit lassen sich unerwartete Ausschlüsse, Quellverzeichnisse oder abgeleitete Einstellungen klären, statt wiederholt die angezeigte Ansicht zu ändern.</p>
 <h2 id="baseline">Eine Baseline bewusst übernehmen</h2>
 <div class="code"><button class="copy" type="button" aria-label="Codebeispiel kopieren">Kopieren</button><pre><code>svelo baseline write .
 svelo check . --baseline
 svelo baseline diff .</code></pre></div>
-<p>Das Schreiben einer Baseline hält die aktuellen Zyklusidentitäten in <code>.svelo/baseline.json</code> fest. Damit entscheidest du ausdrücklich, diesen Ausgangspunkt zu akzeptieren. Mit einer Baseline können bestehende Zyklusidentitäten toleriert werden, während neue fehlschlagen; andere aktivierte Gates gelten weiterhin. Prüfe die Datei in der Versionsverwaltung, statt sie bei jedem CI-Lauf neu zu erzeugen.</p>
+<p>Das Schreiben einer Baseline hält die aktuellen Zyklusidentitäten in <code>.svelo/baseline.json</code> fest und dokumentiert die bewusste Akzeptanz dieses Ausgangspunkts. Mit einer Baseline werden bestehende Zyklusidentitäten toleriert, während neue fehlschlagen; andere aktivierte Gates gelten weiterhin. Die Datei gehört geprüft in die Versionsverwaltung und sollte nicht bei jedem CI-Lauf neu erzeugt werden.</p>
 <h2 id="project-files">Bewusst gepflegte Projektdaten erhalten</h2>
-<p><code>.svelo/</code> enthält sowohl ersetzbare Ausgaben als auch bewusst gepflegte Eingaben. Konfiguration, Baselines, Szenarien und importierte Messungen können in die Versionsverwaltung gehören. Caches und erneut erzeugbare Berichte normalerweise nicht. Ignoriere oder lösche nicht das gesamte Verzeichnis, ohne zu entscheiden, welche Belege dein Team erhalten muss.</p>
+<p><code>.svelo/</code> enthält sowohl ersetzbare Ausgaben als auch bewusst gepflegte Eingaben. Konfiguration, Baselines, Szenarien und importierte Messungen können in die Versionsverwaltung gehören, Caches und erneut erzeugbare Berichte normalerweise nicht. Vor dem Ignorieren oder Löschen des gesamten Verzeichnisses sollte geklärt sein, welche Belege das Team aufbewahren will.</p>
 
   <div class="docs-next"><a href="getting-started.html">Mit den ersten Schritten beginnen</a><a href="index.html">Alle Leitfäden</a><a href="../index.html#examples">Beispiele erkunden</a></div>
  </main>
