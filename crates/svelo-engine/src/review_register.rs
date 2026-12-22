@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use svelo_core::{DecisionKind, ReviewDecision, ReviewRegister, SveloError};
+use svelo_flow_common::project_files::read_repo_file;
 
 /// Register location relative to the project root.
 pub const REGISTER_REL_PATH: &str = ".svelo/reviews.json";
@@ -69,15 +70,27 @@ struct LegacyDecision {
     links: Vec<String>,
 }
 
+/// The text of a register file, `None` when absent. Symlinks and files above
+/// [`MAX_BYTES`] are errors. No walk session reaches the register, so the
+/// cached read is never older than the last write.
+fn read_register_file(root: &Path, relative: &str) -> Result<Option<String>, SveloError> {
+    let failed = |e: &dyn std::fmt::Display| {
+        error(format!("reading {}: {e}", root.join(relative).display()))
+    };
+    match read_repo_file(root, Path::new(relative), MAX_BYTES) {
+        Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|e| failed(&e)),
+        Err(io) if io.kind() == ErrorKind::NotFound => Ok(None),
+        Err(io) => Err(failed(&io)),
+    }
+}
+
 /// Decisions of a not yet migrated `review-decisions.json`; none when absent.
 /// `open` becomes `defer`, `planned` becomes `fix`, `accepted_risk` becomes
 /// `accept-risk`; the old file recorded no timestamp, so `ts` stays empty.
 fn legacy_decisions(root: &Path) -> Result<Vec<ReviewDecision>, SveloError> {
     let path = root.join(LEGACY_DECISIONS_REL_PATH);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(io) if io.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(io) => return Err(error(format!("reading {}: {io}", path.display()))),
+    let Some(text) = read_register_file(root, LEGACY_DECISIONS_REL_PATH)? else {
+        return Ok(Vec::new());
     };
     let document: LegacyDocument = serde_json::from_str(&text).map_err(|e| corrupt(&path, e))?;
     if document.schema_version != 1 {
@@ -114,10 +127,9 @@ fn legacy_decisions(root: &Path) -> Result<Vec<ReviewDecision>, SveloError> {
 /// corrupt content is an error (never silently replaced).
 pub fn load_register(root: &Path) -> Result<ReviewRegister, SveloError> {
     let path = register_path(root);
-    let mut register: ReviewRegister = match std::fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| corrupt(&path, e))?,
-        Err(io) if io.kind() == ErrorKind::NotFound => ReviewRegister::default(),
-        Err(io) => return Err(error(format!("reading {}: {io}", path.display()))),
+    let mut register: ReviewRegister = match read_register_file(root, REGISTER_REL_PATH)? {
+        Some(text) => serde_json::from_str(&text).map_err(|e| corrupt(&path, e))?,
+        None => ReviewRegister::default(),
     };
     for decision in legacy_decisions(root)? {
         if !register.decisions.iter().any(|d| d.id == decision.id) {

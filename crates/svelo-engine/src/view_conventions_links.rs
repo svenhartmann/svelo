@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use svelo_flow_common::project_files::read_repo_file;
+
 use svelo_core::{
     ANY_METHOD, Call, DiagnosticSeverity, EndpointAccess, Finding, FindingKind, Origin, Ref,
     Severity, Target, UiFlow, UiFlowDiagnostic, join_actions_to_endpoints, path_patterns_match,
@@ -99,6 +101,14 @@ fn gaps<'a>(
     })
 }
 
+const MAX_SOURCE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The text of a repository file; `None` for symlinks and unreadable files.
+fn source_text(root: &Path, relative: &Path) -> Option<String> {
+    let bytes = read_repo_file(root, relative, MAX_SOURCE_BYTES).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
 /// `<base href>` of the Blazor host page, else the documented default `/`.
 fn base_href(root: &Path) -> String {
     const HOSTS: [&str; 3] = ["App.razor", "index.html", "_Host.cshtml"];
@@ -112,12 +122,13 @@ fn base_href(root: &Path) -> String {
         for entry in entries {
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = entry.path();
-            if path.is_dir() {
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 if !["bin", "obj", "node_modules", ".git", "target"].contains(&name.as_str()) {
                     stack.push(path);
                 }
             } else if HOSTS.contains(&name.as_str())
-                && let Ok(text) = std::fs::read_to_string(&path)
+                && let Ok(relative) = path.strip_prefix(root)
+                && let Some(text) = source_text(root, relative)
                 && let Some(at) = text.find("<base href=\"")
                 && let Some(href) = text[at + 12..].split('"').next()
             {
@@ -137,7 +148,7 @@ fn literal(root: &Path, file: &str, line: u32, text: &str, base: &str) -> Option
         Some(inner) if !inner.contains('"') => inner,
         Some(_) => return None,
         None => {
-            let source = std::fs::read_to_string(root.join(file)).ok()?;
+            let source = source_text(root, Path::new(file))?;
             let at = source.lines().nth(line.checked_sub(1)? as usize)?;
             at.contains(&format!("=\"{text}\"")).then_some(text)?
         }
@@ -165,7 +176,8 @@ fn generated_client_config(root: &Path) -> Option<String> {
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
-            if path.is_dir() {
+            let kind = entry.file_type();
+            if kind.as_ref().is_ok_and(|t| t.is_dir()) {
                 if !["bin", "obj", "node_modules", ".git", "target"].contains(&name.as_str()) {
                     stack.push(path);
                 }
@@ -175,7 +187,9 @@ fn generated_client_config(root: &Path) -> Option<String> {
             if seen > CAP {
                 return Some(format!("(more than {CAP} files, config search incomplete)"));
             }
-            if name == "nswag.json" || name == "openapitools.json" || name.ends_with(".nswag") {
+            if kind.is_ok_and(|t| t.is_file())
+                && (name == "nswag.json" || name == "openapitools.json" || name.ends_with(".nswag"))
+            {
                 return Some(
                     path.strip_prefix(root)
                         .unwrap_or(&path)
@@ -322,7 +336,7 @@ mod tests {
     use std::os::unix::fs::symlink;
     use std::path::Path;
 
-    use super::{base_href, generated_client_config, literal};
+    use super::{base_href, generated_client_config};
 
     fn write(root: &Path, path: &str, text: &str) {
         let path = root.join(path);
