@@ -283,3 +283,27 @@ fn moving_into_a_rule_zone_fails() {
     assert_eq!(res.status, PlanStatus::Fail);
     assert_eq!(res.introduced_findings.len(), 1, "{res:?}");
 }
+
+/// Both directions of one pair are different violations, with and without a
+/// custom rule message.
+#[test]
+fn reverse_direction_of_a_violating_pair_is_a_new_finding() {
+    for message in ["", "keep apart"] {
+        let rules = [DependencyRule {
+            name: "no:mutual".into(),
+            from: vec!["**".into()],
+            to: vec!["**".into()],
+            message: message.into(),
+            ..Default::default()
+        }];
+        let ops = [move_to("p/a", "r"), add_edge("q/c/c.ts", "r/a/a.ts")];
+        let res = run(&rule_project(), &ops, &[], DenyCycles::Off, &rules);
+        let new: Vec<_> = res
+            .introduced_findings
+            .iter()
+            .filter(|f| f.kind == PlanFindingKind::DependencyRule)
+            .collect();
+        assert_eq!(new.len(), 1, "{res:?}");
+        assert_eq!(new[0].nodes, ["q/c/c.ts", "r/a/a.ts"]);
+    }
+}
