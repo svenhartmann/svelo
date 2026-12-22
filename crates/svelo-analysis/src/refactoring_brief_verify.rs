@@ -166,14 +166,21 @@ fn check_resolved_cycles(
     current_sccs: &[CurrentScc],
     checks: &mut Vec<BriefCheckItem>,
 ) {
+    // Moving a target cycle does not break it: also compare under the old names.
+    let moves = moved_back(inv);
+    let before_moves: Vec<HashSet<String>> = current_sccs
+        .iter()
+        .map(|scc| original_members(&moves, &scc.members).into_iter().collect())
+        .collect();
     for target in &inv.resolved_cycles {
-        let hit = current_sccs.iter().find(|scc| {
+        let hit = current_sccs.iter().zip(&before_moves).find(|(scc, old)| {
             scc.hash == target.cycle_hash
+                || (!target.members.is_empty() && target.members.iter().all(|m| old.contains(m)))
                 || (!target.members.is_empty()
                     && target.members.iter().all(|m| scc.members.contains(m)))
         });
         match hit {
-            Some(scc) => checks.push(BriefCheckItem {
+            Some((scc, _)) => checks.push(BriefCheckItem {
                 check: "resolved_cycle".into(),
                 status: BriefCheckStatus::Fail,
                 message: format!(
@@ -415,8 +422,7 @@ fn check_added_edges(inv: &TargetInvariants, file_graph: &Graph, checks: &mut Ve
     }
 }
 
-/// `new_name -> old_name` of the brief's moves. Only for "no new ..." checks:
-/// a merge has no unique way back, and a moved cycle is not a resolved one.
+/// `new_name -> old_name` of the brief's moves; a merge has no unique way back.
 fn moved_back(inv: &TargetInvariants) -> BTreeMap<&str, &str> {
     inv.relocated_nodes
         .iter()

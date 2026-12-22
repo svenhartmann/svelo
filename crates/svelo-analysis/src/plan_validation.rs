@@ -32,6 +32,7 @@ use svelo_core::{
 use crate::lakos::lakos_metrics_with_sccs;
 use crate::layers::{collect_violations_with_sets, compile_layers};
 use crate::pc::propagation_cost_with_sccs;
+use crate::plan_layer_edges::{Side, new_view_edges};
 use crate::rules::check_dependency_rules;
 use crate::scc::{Scc, find_sccs};
 use crate::sdp::sdp_violations;
@@ -335,8 +336,8 @@ fn source_ids(source: &Graph) -> HashMap<&str, NodeId> {
         .collect()
 }
 
-/// One finding per layer pair: introduced lists only the edges (by source id)
-/// the pair did not have before; resolved means the pair is gone entirely.
+/// One finding per layer pair: introduced lists only the new edges (see
+/// [`new_view_edges`]); resolved means the pair is gone entirely.
 fn diff_layer_findings(
     views: &PlanViews<'_>,
     layers: &[LayerConfig],
@@ -346,27 +347,24 @@ fn diff_layer_findings(
 ) {
     let before = collect_violations_with_sets(views.before_view, layers, compiled);
     let after = collect_violations_with_sets(views.after_view, layers, compiled);
-    let before_ids = source_ids(views.before_graph);
-    let after_ids = source_ids(views.after_graph);
+    let fresh = new_view_edges(
+        &Side {
+            graph: views.before_graph,
+            view: views.before_view,
+            violations: &before,
+        },
+        &Side {
+            graph: views.after_graph,
+            view: views.after_view,
+            violations: &after,
+        },
+        views.merged,
+    );
     for (index, (&key, violation)) in after.iter().enumerate() {
-        let known: HashSet<_> = before
-            .get(&key)
-            .into_iter()
-            .flat_map(|v| &v.pairs)
-            .map(|(a, b)| {
-                let now = |name: &str| before_ids.get(name).map(|&id| survivor(views.merged, id));
-                (now(a), now(b))
-            })
-            .collect();
         let new: Vec<&(String, String)> = violation
             .pairs
             .iter()
-            .filter(|(a, b)| {
-                !known.contains(&(
-                    after_ids.get(a.as_str()).copied(),
-                    after_ids.get(b.as_str()).copied(),
-                ))
-            })
+            .filter(|(a, b)| fresh.contains(&(a.as_str(), b.as_str())))
             .collect();
         if !new.is_empty() {
             let mut finding = layer_finding(layers, key, index, violation.severity, &new);

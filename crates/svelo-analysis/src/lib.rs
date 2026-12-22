@@ -54,6 +54,7 @@ mod package_cycle;
 #[cfg(test)]
 mod package_cycle_tests;
 mod pc;
+mod plan_layer_edges;
 mod plan_validation;
 #[cfg(test)]
 mod plan_validation_identity_tests;
