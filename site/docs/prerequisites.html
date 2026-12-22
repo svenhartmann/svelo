@@ -21,7 +21,7 @@ SVELO_TRUST_PROJECT_COMPILER=1 svelo calls . --format json</code></pre></div><p 
 <tr><th scope="row">Go service clients</th><td>HTTP and gRPC clients through local value flow</td><td>None</td></tr>
 <tr><th scope="row">Project boundaries</th><td><code>Cargo.toml</code>, <code>package.json</code> (scripts are never run), <code>go.mod</code>, <code>pom.xml</code>, Python project files, <code>.csproj</code> / <code>.fsproj</code> / <code>.vbproj</code></td><td>None</td></tr>
 <tr><th scope="row">OpenAPI</th><td>A contract imported for one service with <code>svelo contracts</code></td><td>None</td></tr>
-<tr><th scope="row">OpenTelemetry</th><td>An exported trace file in OTLP JSON at <code>.svelo/otel-traces.json</code> (up to 16 MiB, 100,000 spans). Jaeger and Zipkin formats are not accepted.</td><td>A trace export from your collector or SDK; no collector connection</td></tr>
+<tr><th scope="row">OpenTelemetry</th><td>OTLP JSON Lines files <code>*.jsonl</code> with one export request per line under <code>.svelo/runtime/</code> and its subfolders, plus the legacy file <code>.svelo/otel-traces.json</code> with one OTLP JSON document (up to 16 MiB per line or legacy file, 1 GiB per <code>.jsonl</code> file, 500,000 spans in total; oversized lines or files are skipped with a notice, not truncated). Symlinks are never followed; Jaeger and Zipkin formats are not accepted.</td><td>A trace export from your collector or SDK; no collector connection</td></tr>
 </tbody></table></div>
 <h2 id="features">Git history &amp; security scan</h2>
 <div class="table-wrap"><table><thead><tr><th scope="col">Feature</th><th scope="col">Tool to install</th><th scope="col">Notes</th></tr></thead><tbody>
