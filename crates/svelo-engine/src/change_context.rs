@@ -281,10 +281,7 @@ pub(crate) fn changed_files(root: &Path, base: &str) -> Result<DiffSelection, Sv
             &format!("{base}^{{commit}}"),
         ],
     )?;
-    let commit = std::str::from_utf8(&commit)
-        .map_err(invalid)?
-        .trim()
-        .to_owned();
+    let commit = std::str::from_utf8(&commit).map_err(invalid)?.trim();
     if !matches!(commit.len(), 40 | 64) || !commit.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err(invalid("Invalid Git commit identity."));
     }
@@ -301,12 +298,13 @@ pub(crate) fn changed_files(root: &Path, base: &str) -> Result<DiffSelection, Sv
         .collect();
     arguments.extend([
         "diff",
+        "--ignore-submodules=dirty",
         "--no-ext-diff",
         "--no-textconv",
         "--name-status",
         "-z",
         "--no-renames",
-        &commit,
+        commit,
         "--",
         pathspec,
     ]);
@@ -355,6 +353,7 @@ pub(crate) fn changed_files(root: &Path, base: &str) -> Result<DiffSelection, Sv
     for file in nul_fields(&untracked)? {
         insert(file, "?")?;
     }
+    let commit = commit.to_owned();
     Ok(DiffSelection { commit, files })
 }
 

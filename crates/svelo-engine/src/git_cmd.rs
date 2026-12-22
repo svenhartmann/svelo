@@ -26,7 +26,10 @@ pub(crate) fn git(root: &Path) -> Command {
             .iter()
             .flat_map(|value| ["-c", value]),
         )
-        .stdin(Stdio::null());
+        .stdin(Stdio::null())
+        // A promisor remote's `uploadpack` is a command: no lazy fetch (git >= 2.44), no transport (older git).
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "");
     for key in [
         "GIT_DIR",
         "GIT_WORK_TREE",

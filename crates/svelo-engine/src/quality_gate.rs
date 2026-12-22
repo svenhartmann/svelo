@@ -291,6 +291,7 @@ fn changed_sources(
         root,
         &[
             "diff",
+            "--ignore-submodules=dirty",
             "--name-only",
             "-z",
             "--relative",
@@ -319,8 +320,7 @@ fn changed_sources(
     if all.len() > 100_000 {
         return Err(error("too many changed paths"));
     }
-    let mut changes = vec![];
-    let mut count = 0usize;
+    let (mut changes, mut count) = (vec![], 0usize);
     for source in crate::pipeline::walk_files(root, config)? {
         if !all.contains(&source.rel_path) {
             continue;
