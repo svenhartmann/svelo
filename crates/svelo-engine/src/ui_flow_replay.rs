@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 use svelo_core::{
     AccessState, Assignment, Config, Origin, Outcome, Screen, Target, Transition, UiFlow,
@@ -47,6 +48,38 @@ fn base_url<'a>(config: &'a Config, screen: &Screen) -> Result<&'a str, String> 
         .and_then(|run| run.base_url.as_deref())
         .map(|base| base.trim_end_matches('/'))
         .ok_or_else(|| format!("no base URL for application {app}: set [views.run.{app}] base_url"))
+}
+
+/// Whether the screen's `base_url` names this machine: `localhost`, a
+/// loopback IPv4 address or `[::1]`. Anything unclear is not.
+pub fn base_url_is_loopback(config: &Config, screen: &Screen) -> bool {
+    let Some(url) = base_url(config, screen).ok().filter(|url| {
+        // Browsers drop tabs and newlines and read `user@host`.
+        !url.contains(|c: char| c == '@' || c.is_whitespace() || c.is_control())
+    }) else {
+        return false;
+    };
+    let Some(rest) = (url.strip_prefix("http://")).or_else(|| url.strip_prefix("https://")) else {
+        return false;
+    };
+    // Browsers read `\` as `/`.
+    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
+    let (host, port) = match authority.rfind(':') {
+        Some(at) if !authority[at..].contains(']') => {
+            (&authority[..at], Some(&authority[at + 1..]))
+        }
+        _ => (authority, None),
+    };
+    if port.is_some_and(|p| p.parse::<u16>().is_err()) {
+        return false;
+    }
+    match host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+        Some(v6) => v6.parse::<Ipv6Addr>().is_ok_and(|ip| ip.is_loopback()),
+        None => {
+            host.eq_ignore_ascii_case("localhost")
+                || host.parse::<Ipv4Addr>().is_ok_and(|ip| ip.is_loopback())
+        }
+    }
 }
 
 /// Name of a route parameter segment (`:id`, `{id}`, `{id:int}`, `{*rest}`, `{id?}`).
@@ -282,9 +315,15 @@ fn sign_in(
         .password_env
         .as_deref()
         .unwrap_or(KEYCHAIN_PASSWORD_ENV);
-    let login_path = (run.and_then(|r| r.login_path.as_deref()))
-        .or(start.route.as_deref())
-        .unwrap_or("/");
+    let start_route = start.route.as_deref().unwrap_or("/");
+    let login_path = (run.and_then(|r| r.login_path.as_deref())).unwrap_or(start_route);
+    // Both are appended to the base URL, where `.host` or `@host` would change the host.
+    for (what, path) in [("login path", login_path), ("start route", start_route)] {
+        let one_slash = (path.strip_prefix('/')).is_some_and(|rest| !rest.starts_with(['/', '\\']));
+        if !one_slash || path.contains(char::is_control) {
+            return Err(format!("{what} {path:?} must start with exactly one `/`"));
+        }
+    }
     writeln!(out, "  const password = process.env[{}];", js(variable)).expect("write");
     let missing = format!("set {variable} to the password of {}", user.login);
     writeln!(out, "  if (!password) throw new Error({});", js(&missing)).expect("write");
