@@ -105,6 +105,8 @@ pub struct PlanValidation {
 /// Cycles keyed by the sorted source ids of their members.
 type CycleMap = BTreeMap<Vec<NodeId>, PlanFinding>;
 type DepKey = (String, Option<NodeId>, Option<NodeId>);
+/// Absorbed node id -> the id it was merged into.
+type Merged = HashMap<NodeId, NodeId>;
 
 struct PlanViews<'a> {
     before_graph: &'a Graph,
@@ -113,6 +115,7 @@ struct PlanViews<'a> {
     after_view: &'a Graph,
     before_sccs: &'a [Scc],
     after_sccs: &'a [Scc],
+    merged: &'a Merged,
 }
 
 /// Validate planned [`SimOp`]s on a clone of `file_graph` against `layers`,
@@ -141,6 +144,7 @@ pub fn validate_plan(
 
     let before_sccs = find_sccs(&before_view);
     let after_sccs = find_sccs(&after_view);
+    let merged = merged_ids(file_graph, &after_graph, ops);
     let views = PlanViews {
         before_graph: file_graph,
         after_graph: &after_graph,
@@ -148,6 +152,7 @@ pub fn validate_plan(
         after_view: &after_view,
         before_sccs: &before_sccs,
         after_sccs: &after_sccs,
+        merged: &merged,
     };
 
     let (introduced_findings, resolved_findings) =
@@ -175,6 +180,41 @@ pub fn validate_plan(
         scc_count_after: after_sccs.len() as u32,
         review_gates,
     })
+}
+
+/// Where each node removed by a merge ended up, following later moves and
+/// merges. Only the "is it new?" side uses this; "resolved" does not.
+fn merged_ids(before: &Graph, after: &Graph, ops: &[SimOp]) -> Merged {
+    let ids = source_ids(after);
+    let kept: HashSet<NodeId> = after.nodes.iter().map(|n| n.id).collect();
+    let mut out = Merged::new();
+    for node in before.nodes.iter().filter(|n| !kept.contains(&n.id)) {
+        let mut name = node.name.clone();
+        for op in ops {
+            let (old, new) = match op {
+                SimOp::MoveNode { node, new_parent } => {
+                    let base = node.rsplit('/').next().unwrap_or(node);
+                    (node, format!("{new_parent}/{base}"))
+                }
+                SimOp::Merge { survivor, absorbed } => (absorbed, survivor.clone()),
+                SimOp::CutEdge { .. } | SimOp::AddNode { .. } | SimOp::AddEdge { .. } => continue,
+            };
+            match name.strip_prefix(old.as_str()) {
+                Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                    name = format!("{new}{rest}");
+                }
+                _ => {}
+            }
+        }
+        if let Some(&id) = ids.get(name.as_str()) {
+            out.insert(node.id, id);
+        }
+    }
+    out
+}
+
+fn survivor(merged: &Merged, id: NodeId) -> NodeId {
+    merged.get(&id).copied().unwrap_or(id)
 }
 
 fn collect_finding_diffs(
@@ -214,7 +254,7 @@ fn collect_finding_diffs(
         "",
         cycle_severity,
     );
-    let before_mod_sets = cycle_member_sets(&before_mod);
+    let before_mod_sets = cycle_member_sets(&before_mod, views.merged);
     if rules.deny_cycles == DenyCycles::File {
         diff_file_cycles(
             views,
@@ -234,7 +274,13 @@ fn collect_finding_diffs(
 
     let before_dep = collect_dep_rule_findings(views.before_graph, rules.dependency_rules)?;
     let after_dep = collect_dep_rule_findings(views.after_graph, rules.dependency_rules)?;
-    diff_finding_maps(before_dep, after_dep, &mut introduced, &mut resolved);
+    diff_dep_maps(
+        before_dep,
+        after_dep,
+        views.merged,
+        &mut introduced,
+        &mut resolved,
+    );
 
     sort_findings(&mut introduced);
     sort_findings(&mut resolved);
@@ -258,7 +304,7 @@ fn diff_file_cycles(
         "file-",
         Severity::Error,
     );
-    let before_file_sets = cycle_member_sets(&before_file);
+    let before_file_sets = cycle_member_sets(&before_file, views.merged);
     let mut after_file = collect_cycle_findings(
         views.after_graph,
         views.after_graph,
@@ -278,7 +324,9 @@ fn diff_file_cycles(
     );
 }
 
-/// Name -> source node id: ids survive moves, names do not.
+/// Name -> source node id: ids survive moves, names do not. Lookups of view,
+/// cycle and rule-finding names cannot miss: all are copies of this graph's
+/// node names (`svelo_core::aggregate` clones them into the view).
 fn source_ids(source: &Graph) -> HashMap<&str, NodeId> {
     source
         .nodes
@@ -305,18 +353,25 @@ fn diff_layer_findings(
             .get(&key)
             .into_iter()
             .flat_map(|v| &v.pairs)
-            .map(|(a, b)| (before_ids.get(a.as_str()), before_ids.get(b.as_str())))
+            .map(|(a, b)| {
+                let now = |name: &str| before_ids.get(name).map(|&id| survivor(views.merged, id));
+                (now(a), now(b))
+            })
             .collect();
         let new: Vec<&(String, String)> = violation
             .pairs
             .iter()
             .filter(|(a, b)| {
-                !known.contains(&(after_ids.get(a.as_str()), after_ids.get(b.as_str())))
+                !known.contains(&(
+                    after_ids.get(a.as_str()).copied(),
+                    after_ids.get(b.as_str()).copied(),
+                ))
             })
             .collect();
         if !new.is_empty() {
             let mut finding = layer_finding(layers, key, index, violation.severity, &new);
-            finding.message = format!("{} ({} new edges)", finding.message, new.len());
+            let plural = if new.len() == 1 { "" } else { "s" };
+            finding.message = format!("{} ({} new edge{plural})", finding.message, new.len());
             introduced.push(finding);
         }
     }
@@ -447,14 +502,20 @@ fn direction(finding: &Finding) -> (&str, &str) {
     }
 }
 
-fn diff_finding_maps<K: Ord>(
-    before: BTreeMap<K, PlanFinding>,
-    after: BTreeMap<K, PlanFinding>,
+fn diff_dep_maps(
+    before: BTreeMap<DepKey, PlanFinding>,
+    after: BTreeMap<DepKey, PlanFinding>,
+    merged: &Merged,
     introduced: &mut Vec<PlanFinding>,
     resolved: &mut Vec<PlanFinding>,
 ) {
+    let now = |id: Option<NodeId>| id.map(|id| survivor(merged, id));
+    let known: HashSet<DepKey> = before
+        .keys()
+        .map(|(rule, from, to)| (rule.clone(), now(*from), now(*to)))
+        .collect();
     for (key, finding) in &after {
-        if !before.contains_key(key) {
+        if !known.contains(key) {
             introduced.push(finding.clone());
         }
     }
@@ -465,10 +526,10 @@ fn diff_finding_maps<K: Ord>(
     }
 }
 
-fn cycle_member_sets(cycles: &CycleMap) -> Vec<HashSet<NodeId>> {
+fn cycle_member_sets(cycles: &CycleMap, merged: &Merged) -> Vec<HashSet<NodeId>> {
     cycles
         .keys()
-        .map(|ids| ids.iter().copied().collect())
+        .map(|ids| ids.iter().map(|&id| survivor(merged, id)).collect())
         .collect()
 }
 
