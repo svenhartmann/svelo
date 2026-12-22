@@ -555,6 +555,34 @@ mod tests {
     }
 
     #[test]
+    fn git_diff_refuses_a_filter_driver_that_cannot_be_overridden() {
+        // `git -c` splits at the first `=`, so no override reaches driver `a=b`.
+        for variable in ["clean", "process"] {
+            let root = fixture();
+            fs::write(root.path().join(".gitignore"), ".svelo/\n").unwrap();
+            git(root.path(), &["init", "--quiet", "--template="]);
+            git(root.path(), &["add", "src", "svelo.toml", ".gitignore"]);
+            git(root.path(), &["commit", "--quiet", "-m", "baseline"]);
+            let marker = root.path().join("filter-ran");
+            fs::write(root.path().join(".gitattributes"), "*.ts filter=a=b\n").unwrap();
+            let key = format!("filter.a=b.{variable}");
+            let command = format!("touch '{}'; cat", marker.display());
+            git(root.path(), &["config", &key, &command]);
+            fs::write(root.path().join("src/b.ts"), "export const b = 2;\n").unwrap();
+            let result = build_change_context(
+                root.path(),
+                &ChangeContextOptions {
+                    base: Some("HEAD".into()),
+                    ..Default::default()
+                },
+            );
+            assert!(!marker.exists(), "git diff ran filter driver {key}");
+            let message = result.err().expect("must fail closed").to_string();
+            assert!(message.contains(&key), "{message}");
+        }
+    }
+
+    #[test]
     fn submodule_commits_are_reported_without_running_submodule_filters() {
         let root = fixture();
         let library = tempfile::tempdir().unwrap();
