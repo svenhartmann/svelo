@@ -30,9 +30,9 @@ struct Under<'a> {
 }
 
 /// View edges of `after` that are new. With file edges underneath: at least one
-/// of them did not violate that layer pair before. With none (planned module
-/// edges): the view edge itself did not exist before. `merged` maps absorbed
-/// node ids to their survivor.
+/// of them did not violate that layer pair before. With none (module edges
+/// only): the view edge did not violate it before, and neither did at least one
+/// module edge underneath. `merged` maps absorbed node ids to their survivor.
 pub(crate) fn new_view_edges<'a>(
     before: &Side<'_>,
     after: &Side<'a>,
@@ -45,10 +45,16 @@ pub(crate) fn new_view_edges<'a>(
         .collect();
     let mut concrete = HashSet::new();
     let mut fresh = HashSet::new();
-    for e in under(after).into_iter().filter(|e| e.concrete) {
-        concrete.insert(e.pair);
-        if !known.contains(&(e.layers, e.ends.0, e.ends.1)) {
-            fresh.insert(e.pair);
+    let mut fresh_module = HashSet::new();
+    for e in under(after) {
+        let new = !known.contains(&(e.layers, e.ends.0, e.ends.1));
+        if e.concrete {
+            concrete.insert(e.pair);
+            if new {
+                fresh.insert(e.pair);
+            }
+        } else if new {
+            fresh_module.insert(e.pair);
         }
     }
 
@@ -74,7 +80,10 @@ pub(crate) fn new_view_edges<'a>(
         for (a, b) in &violation.pairs {
             let pair = (a.as_str(), b.as_str());
             let ends = (after_ids.get(pair.0), after_ids.get(pair.1));
-            if !concrete.contains(&pair) && !known_pairs.contains(&(*layers, ends.0, ends.1)) {
+            if !concrete.contains(&pair)
+                && fresh_module.contains(&pair)
+                && !known_pairs.contains(&(*layers, ends.0, ends.1))
+            {
                 fresh.insert(pair);
             }
         }
@@ -117,7 +126,8 @@ fn under<'a>(side: &Side<'a>) -> Vec<Under<'a>> {
 }
 
 /// Node id -> name of its nearest visible ancestor-or-self, the projection
-/// `svelo_core::aggregate` applies to edge ends.
+/// `svelo_core::aggregate` applies to edge ends. Linear: every node is walked
+/// once and takes over its parent's result; a parent cycle resolves to none.
 fn view_names<'a>(graph: &Graph, view: &'a Graph) -> HashMap<NodeId, &'a str> {
     let visible: HashMap<&str, &str> = view
         .nodes
@@ -125,14 +135,31 @@ fn view_names<'a>(graph: &Graph, view: &'a Graph) -> HashMap<NodeId, &'a str> {
         .map(|n| (n.name.as_str(), n.name.as_str()))
         .collect();
     let by_id: HashMap<NodeId, _> = graph.nodes.iter().map(|n| (n.id, n)).collect();
-    graph
-        .nodes
-        .iter()
-        .filter_map(|node| {
-            std::iter::successors(Some(node), |n| by_id.get(&n.parent?).copied())
-                .take(graph.nodes.len())
-                .find_map(|n| visible.get(n.name.as_str()))
-                .map(|name| (node.id, *name))
-        })
+    // `None` while a node is on the current chain, so a cycle ends the walk.
+    let mut seen: HashMap<NodeId, Option<&'a str>> = HashMap::with_capacity(graph.nodes.len());
+    let mut chain = Vec::new();
+    for start in &graph.nodes {
+        let mut next = Some(start);
+        let mut found = None;
+        while let Some(node) = next {
+            if let Some(&resolved) = seen.get(&node.id) {
+                found = resolved;
+                break;
+            }
+            if let Some(&name) = visible.get(node.name.as_str()) {
+                found = Some(name);
+                seen.insert(node.id, found);
+                break;
+            }
+            seen.insert(node.id, None);
+            chain.push(node.id);
+            next = node.parent.and_then(|p| by_id.get(&p).copied());
+        }
+        for id in chain.drain(..) {
+            seen.insert(id, found);
+        }
+    }
+    seen.into_iter()
+        .filter_map(|(id, name)| Some((id, name?)))
         .collect()
 }

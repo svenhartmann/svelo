@@ -423,21 +423,32 @@ fn check_added_edges(inv: &TargetInvariants, file_graph: &Graph, checks: &mut Ve
 }
 
 /// `new_name -> old_name` of the brief's moves; a merge has no unique way back.
-fn moved_back(inv: &TargetInvariants) -> BTreeMap<&str, &str> {
-    inv.relocated_nodes
+struct Moves<'a> {
+    names: BTreeMap<&'a str, &'a str>,
+    /// Lengths of the new names: the only prefixes of a name worth looking up.
+    lengths: BTreeSet<usize>,
+}
+
+fn moved_back(inv: &TargetInvariants) -> Moves<'_> {
+    let names: BTreeMap<_, _> = inv
+        .relocated_nodes
         .iter()
         .map(|r| (r.new_name.as_str(), r.old_name.as_str()))
-        .collect()
+        .collect();
+    let lengths = names.keys().map(|name| name.len()).collect();
+    Moves { names, lengths }
 }
 
 /// `name` as it was before the moves, matching whole path segments only.
-fn original_name(moves: &BTreeMap<&str, &str>, name: &str) -> String {
+fn original_name(moves: &Moves<'_>, name: &str) -> String {
     let mut name = name.to_string();
     // shortcut: at most 8 stacked moves of one subtree, raise if a brief needs more.
     for _ in 0..8 {
-        let ends = std::iter::once(name.len()).chain(name.rmatch_indices('/').map(|(i, _)| i));
+        // Longest first, and only where a path segment ends.
+        let ends = moves.lengths.range(..=name.len()).rev().copied();
         let mapped = ends
-            .filter_map(|end| moves.get(&name[..end]).map(|old| (end, *old)))
+            .filter(|&end| end == name.len() || name.as_bytes()[end] == b'/')
+            .filter_map(|end| moves.names.get(&name[..end]).map(|old| (end, *old)))
             .next()
             .map(|(end, old)| format!("{old}{}", &name[end..]));
         match mapped {
@@ -448,7 +459,7 @@ fn original_name(moves: &BTreeMap<&str, &str>, name: &str) -> String {
     name
 }
 
-fn original_members(moves: &BTreeMap<&str, &str>, members: &BTreeSet<String>) -> Vec<String> {
+fn original_members(moves: &Moves<'_>, members: &BTreeSet<String>) -> Vec<String> {
     members.iter().map(|m| original_name(moves, m)).collect()
 }
 
