@@ -177,16 +177,16 @@
   <article class="workflow-spotlight" id="agents">
     <div class="spotlight-copy">
       <span class="tag">MCP FÜR CODING-AGENTEN</span>
-      <h3>Coding-Agenten gezielt zu betroffenen Abhängigkeiten und Regeln führen.</h3>
-      <p>Mit <code>svelo agent init</code> sind Claude Code, Cursor oder Codex schnell verbunden. Statt ganze Repositories zu durchsuchen, rufen Agenten <code>preflight</code>, <code>change_context</code>, <code>inspect</code> und <code>compare</code> mit kompakten 4-KiB-Antworten auf.</p>
+      <h3>Coding-Agenten prüfen ihren Plan vor der ersten Dateiänderung.</h3>
+      <p>Mit <code>svelo agent init</code> sind Claude Code, Cursor oder Codex verbunden. Agenten prüfen geplante Änderungen lesend per <code>validate_plan</code> gegen Schichten, Zyklen und Regeln und fragen <code>preflight</code>, <code>change_context</code>, <code>inspect</code> sowie <code>compare</code> in kompakten 4-KiB-Antworten ab.</p>
       <div class="code dark-code">
         <button class="copy" type="button" aria-label="MCP-Server-Befehl kopieren">Kopieren</button>
         <pre><code>svelo mcp --root /pfad/zum/projekt</code></pre>
       </div>
       <div class="agent-prompt-list">
         <p class="prompt-heading">Beispiel-Prompts:</p>
-        <blockquote>„Führe <code>change_context</code> für diese Dateien aus und prüfe auf Schichtverstöße oder Zyklus-Risiken, bevor du einen Patch vorschlägst.“</blockquote>
-        <blockquote>„Welche Services rufen <code>orders</code> auf — und was ist statische Config vs. beobachteter Trace?“</blockquote>
+        <blockquote>„Prüfe diese Dateien mit <code>change_context</code> und teste deinen Plan vor jeder Codeänderung mit <code>validate_plan</code> auf Schichtverstöße und neue Zyklen.“</blockquote>
+        <blockquote>„Welche Services greifen auf <code>orders</code> zu, und welche Verbindungen stammen aus statischer Konfiguration oder beobachteten Traces?“</blockquote>
       </div>
       <div class="workflow-links">
         <a class="text-link light-link" href="docs/mcp.html">MCP-Einrichtung <span aria-hidden="true">→</span></a>
@@ -475,7 +475,7 @@ svelo review . --base main --format pr-comment</code></pre>
     </a>
     <a class="doc-card" href="for/agents/index.html">
       <h2>Coding-Agenten</h2>
-      <p>Kompakte Prüfungen per <code>preflight</code>, <code>change_context</code> und MCP-Branch-Diff.</p>
+      <p>Pläne vorab per <code>validate_plan</code>, <code>preflight</code> und <code>change_context</code> über lokales MCP prüfen.</p>
     </a>
     <a class="doc-card" href="for/teaching/index.html">
       <h2>Lehre &amp; Studium</h2>

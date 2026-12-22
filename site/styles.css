@@ -728,3 +728,4 @@ p, li, blockquote { text-wrap: pretty; }
   .handbook .docs-article .code { padding: 44px 14px 14px; }
 }
 .section-heading .section-lead{max-width:620px;margin:16px 0 0;font-size:16px;color:var(--muted)}
+.doc p code,.doc li code,.doc td code{overflow-wrap:anywhere}

@@ -177,15 +177,15 @@
   <article class="workflow-spotlight" id="agents">
     <div class="spotlight-copy">
       <span class="tag">MCP FOR CODING AGENTS</span>
-      <h3>Point coding agents to affected dependencies and rules.</h3>
-      <p>Connect Claude Code, Cursor, or Codex via <code>svelo agent init</code>. Agents call <code>preflight</code>, <code>change_context</code>, <code>inspect</code>, and <code>compare</code> instead of scanning whole repos; sorted 4 KiB responses keep context lean.</p>
+      <h3>Coding agents validate their plan before editing a single file.</h3>
+      <p>Connect Claude Code, Cursor, or Codex via <code>svelo agent init</code>. Agents test planned changes read-only against layers, cycles, and rules with <code>validate_plan</code>, and query <code>preflight</code>, <code>change_context</code>, <code>inspect</code>, and <code>compare</code> in sorted 4 KiB responses.</p>
       <div class="code dark-code">
         <button class="copy" type="button" aria-label="Copy MCP server command">Copy</button>
         <pre><code>svelo mcp --root /path/to/project</code></pre>
       </div>
       <div class="agent-prompt-list">
         <p class="prompt-heading">Example prompts:</p>
-        <blockquote>“Run <code>change_context</code> on these files and flag any layer violation or cycle risk before proposing a patch.”</blockquote>
+        <blockquote>“Inspect these files with <code>change_context</code>, then check your planned edits with <code>validate_plan</code> for layer or cycle violations before touching code.”</blockquote>
         <blockquote>“Which services talk to <code>orders</code>, and which links are static config vs. observed traces?”</blockquote>
       </div>
       <div class="workflow-links">
@@ -475,7 +475,7 @@ svelo review . --base main --format pr-comment</code></pre>
     </a>
     <a class="doc-card" href="for/agents/index.html">
       <h2>Coding agents</h2>
-      <p>Compact <code>preflight</code>, <code>change_context</code>, and branch checks via local MCP.</p>
+      <p>Validate plans via <code>validate_plan</code>, <code>preflight</code>, and <code>change_context</code> over local MCP.</p>
     </a>
     <a class="doc-card" href="for/teaching/index.html">
       <h2>Teaching &amp; learning</h2>
