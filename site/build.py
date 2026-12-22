@@ -76,7 +76,7 @@ def render_header(out, page, locale, counterpart):
     rel_parts = page.relative_to(locale_root).parts if page.is_relative_to(locale_root) else ()
     in_docs = len(rel_parts) >= 1 and rel_parts[0] == 'docs'
     in_compare = len(rel_parts) >= 1 and rel_parts[0] == 'compare'
-    in_examples = page.is_relative_to(out / 'examples')
+    in_examples = page.is_relative_to(locale_root / 'examples')
 
     nav_label = 'Hauptnavigation' if de else 'Main navigation'
     brand_label = 'Svelo Startseite' if de else 'Svelo home'
@@ -104,6 +104,35 @@ def render_header(out, page, locale, counterpart):
     )
 
 
+def render_footer(out, page, locale):
+    # One footer per locale for every page keeps EN and DE in sync.
+    de = locale == 'de'
+    locale_root = out / 'de' if de else out
+    rel = lambda target: Path(os.path.relpath(target, page.parent)).as_posix()
+    home_file = locale_root / 'index.html'
+    home_href = '#main' if page == home_file else rel(home_file)
+    summary = ('Open-Source-Softwarearchitekturanalyse · MIT OR Apache-2.0 · Lokal, keine Telemetrie · '
+               'Drittprojekte behalten ihre Lizenzen.' if de else
+               'Open-source software architecture analysis · MIT OR Apache-2.0 · Local, zero telemetry · '
+               'Third-party projects retain their own licenses.')
+    about = 'Über die Beispiele' if de else 'About &amp; sources'
+    compare = 'Vergleich' if de else 'Compare'
+    top = 'Nach oben ↑' if de else 'Back to top ↑'
+    evidence = 'Fehlende Evidenz ist keine Null.' if de else 'Missing evidence is not a zero.'
+    return (
+        f'<footer class="wrap footer">'
+        f'<a class="brand" href="{home_href}"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>'
+        f'<p>{summary}</p>'
+        f'<a href="{rel(locale_root / "about.html")}">{about}</a>'
+        f'<a href="{rel(locale_root / "compare/index.html")}">{compare}</a>'
+        f'<a class="repo-link" href="@@REPOSITORY_URL@@" hidden>GitHub ↗</a>'
+        f'<a class="maker-link" href="https://hartmann-software-engineering.de/" rel="noopener">Hartmann Software Engineering ↗</a>'
+        f'<a href="#main">{top}</a>'
+        f'<p class="evidence-motto">{evidence}</p>'
+        f'</footer>'
+    )
+
+
 for page in out.rglob('*.html'):
     text = page.read_text()
     locale = 'de' if '<html lang="de"' in text else 'en'
@@ -123,6 +152,7 @@ for page in out.rglob('*.html'):
             count=1,
             flags=re.S,
         )
+    text = re.sub(r'<footer\b.*?</footer>', lambda _: render_footer(out, page, locale), text, count=1, flags=re.S)
     text = text.replace('@@LANGUAGE_COUNT@@', str(len(languages)))
     table = language_table(locale)
     if page.name == 'prerequisites.html':
