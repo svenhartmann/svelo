@@ -110,7 +110,7 @@
     <article>
       <span class="pillar-kicker">02 · EINE ANALYSE FÜR CI &amp; AGENTEN</span>
       <h2>Dieselben Regeln für Pull Requests und Coding-Agenten nutzen.</h2>
-      <p>Eine Baseline friert bestehende Altlasten ein, sodass das CI-Gate nur neue Verstöße stoppt. Über das Model Context Protocol (MCP) fragen Claude Code, Cursor und Codex lokal exakt dasselbe Modell ab.</p>
+      <p>Eine Baseline friert bestehende Altlasten ein, sodass das CI-Gate nur neue Verstöße stoppt. Über das Model Context Protocol (MCP) fragen Claude Code, Cursor und Codex lokal exakt dasselbe Modell für Auswirkungs- und Regelprüfungen ab.</p>
     </article>
     <article>
       <span class="pillar-kicker">03 · BELEGTE BEFUNDE</span>
@@ -178,7 +178,7 @@
     <div class="spotlight-copy">
       <span class="tag">MCP FÜR CODING-AGENTEN</span>
       <h3>Coding-Agenten prüfen ihren Plan vor der ersten Dateiänderung.</h3>
-      <p>Mit <code>svelo agent init</code> sind Claude Code, Cursor oder Codex verbunden. Agenten prüfen geplante Änderungen lesend per <code>validate_plan</code> gegen Schichten, Zyklen und Regeln und fragen <code>preflight</code>, <code>change_context</code>, <code>inspect</code> sowie <code>compare</code> in kompakten 4-KiB-Antworten ab.</p>
+      <p>Mit <code>svelo agent init</code> sind Claude Code, Cursor oder Codex verbunden. Agenten prüfen geplante Änderungen lesend per <code>validate_plan</code> gegen Schichten, Zyklen und Regeln und fragen <code>preflight</code>, <code>change_context</code>, <code>inspect</code> sowie <code>compare</code> in kompakten, sortierten 4-KiB-Antworten ab.</p>
       <div class="code dark-code">
         <button class="copy" type="button" aria-label="MCP-Server-Befehl kopieren">Kopieren</button>
         <pre><code>svelo mcp --root /pfad/zum/projekt</code></pre>
@@ -224,7 +224,7 @@
       <span class="tag">CI &amp; PULL REQUESTS</span>
       <h3>Neue Architekturverstöße stoppen, ohne Altlasten zuerst abzubauen.</h3>
       <p class="question">Bestehende Befunde als Baseline sichern. CI stoppt nur neue Verstöße.</p>
-      <p>Vorhandene Altlasten speichert <code>svelo baseline write</code>. Im Pull Request blockiert <code>svelo check --baseline</code> nur neue Verstöße und liefert SARIF-Berichte (Code-Scanning-Format, etwa für GitHub); <code>svelo review</code> kommentiert Änderungen der Systemkopplung (ACD, NCCD) und zyklischer Knoten samt Codezeile.</p>
+      <p>Vorhandene Altlasten speichert <code>svelo baseline write</code>. Im Pull Request blockiert <code>svelo check --baseline</code> nur neue Verstöße und liefert SARIF-Berichte (Code-Scanning-Format, etwa für GitHub); <code>svelo review</code> kommentiert Änderungen der Systemkopplung (mittlere und normierte Kopplung, ACD/NCCD) und zyklischer Knoten samt Codezeile.</p>
       <div class="code">
         <button class="copy" type="button" aria-label="CI-Gate-Befehle kopieren">Kopieren</button>
         <pre><code>svelo check . --baseline
@@ -303,7 +303,7 @@ svelo review . --base main --format pr-comment</code></pre>
       <span class="tag">ELASTICSEARCH &amp; OPENSEARCH</span>
       <h3>Suchindizes bis zum Code nachverfolgen, ohne laufenden Cluster.</h3>
       <p class="question">Indizes, Analyzer-Ketten, Tokenizer, Stoppwort-Filter und schreibende Services in einem UML-Diagramm.</p>
-      <p>Svelo liest Terraform (<code>elasticstack_*</code>, OpenSearch), JSON/YAML-Definitionen, Spring Data, Python-DSL, <code>.http</code>-/<code>curl</code>-Dateien sowie Clients in Java, C#, Python und TypeScript ohne Cluster-Zugriff oder <code>terraform</code>. Sichtbar werden Mehrfach-Schreiber, fehlende Pipelines und alle Felder je Filter oder Tokenizer.</p>
+      <p>Svelo liest Terraform (<code>elasticstack_*</code>, OpenSearch), JSON/YAML-Definitionen, Spring Data, Python-DSL, <code>.http</code>-/<code>curl</code>-Dateien sowie Clients in Java, C#, Python und TypeScript ohne Cluster-Zugriff oder <code>terraform</code>. Sichtbar werden Mehrfach-Schreiber, undeklarierte Pipelines und alle Felder je Filter oder Tokenizer.</p>
       <p class="small">Aufnahmen aus <code>elastic/examples</code> in der Svelo-Desktop-Ansicht Database.</p>
       <a class="text-link" href="docs/services.html#elasticsearch">Such- und Datenbankanalyse <span aria-hidden="true">→</span></a>
     </div>
@@ -357,7 +357,7 @@ svelo review . --base main --format pr-comment</code></pre>
     <a class="doc-card" href="docs/workflows.html">
       <span class="tag">EVOLUTION &amp; OWNERSHIP</span>
       <h2>Refactorings dort beginnen, wo sich viel ändert</h2>
-      <p>Verknüpft strukturelle Kopplung mit Änderungshäufigkeit, gemeinsam geänderten Dateien (Co-Change) und CODEOWNERS-Teams für gezielte Refactorings.</p>
+      <p>Verknüpft Kopplung mit Git-Churn, Co-Change-Dateien und CODEOWNERS-Teams, damit Refactorings bei höchster Reibung starten.</p>
     </a>
     <a class="doc-card" href="docs/security.html">
       <span class="tag">VERTRÄGE, LAUFZEIT &amp; SBOM</span>
@@ -386,7 +386,7 @@ svelo review . --base main --format pr-comment</code></pre>
         <h3>Apache Kafka</h3>
         <div class="facts"><span>3.369 Java-Dateien</span><span>48 Zyklusgruppen</span><span>Größte: 175 Dateien</span></div>
         <p>Ohne Kafka-Build analysiert: verflochtene Pakete und jede Zyklusgruppe bis zur konkreten Import-Zeile nachverfolgen.</p>
-        <a class="text-link" href="../examples/kafka.html" hreflang="en">Kafka-Fallstudie (EN) <span aria-hidden="true">→</span></a>
+        <a class="text-link" href="examples/kafka.html">Kafka-Fallstudie <span aria-hidden="true">→</span></a>
       </div>
     </article>
 
@@ -399,7 +399,7 @@ svelo review . --base main --format pr-comment</code></pre>
         <h3>Microsoft eShop</h3>
         <div class="facts"><span>18 Services</span><span>3-Service-Event-Zyklus</span><span>RabbitMQ-Quellbeleg</span></div>
         <p>Deckt einen asynchronen Event-Zyklus zwischen Catalog, Ordering und Payment Processor direkt aus .NET-Aspire-Konfiguration und Handler-Code auf.</p>
-        <a class="text-link" href="../examples/eshop.html" hreflang="en">eShop-Fallstudie (EN) <span aria-hidden="true">→</span></a>
+        <a class="text-link" href="examples/eshop.html">eShop-Fallstudie <span aria-hidden="true">→</span></a>
       </div>
     </article>
 
@@ -412,7 +412,7 @@ svelo review . --base main --format pr-comment</code></pre>
         <h3>OpenTelemetry Demo</h3>
         <div class="facts"><span>20 Container</span><span>105 Service-Kanten</span><span>gRPC + Compose</span></div>
         <p>Trennt quellcode-belegte gRPC-Aufrufe von <code>compose.yaml</code>-Verbindungen und zeigt sofort, warum <code>otel-collector</code> einen Konfigurationszyklus schließt.</p>
-        <a class="text-link" href="../examples/opentelemetry-demo.html" hreflang="en">OpenTelemetry-Fallstudie (EN) <span aria-hidden="true">→</span></a>
+        <a class="text-link" href="examples/opentelemetry-demo.html">OpenTelemetry-Fallstudie <span aria-hidden="true">→</span></a>
       </div>
     </article>
   </div>
@@ -423,35 +423,35 @@ svelo review . --base main --format pr-comment</code></pre>
       <h3>Grafana</h3>
       <div class="facts"><span>10 → 5 Zyklusgruppen</span><span>Plan abgelehnt, dann angenommen</span><span>1,6 s Vollscan</span></div>
       <p>Ein Coding-Agent schlägt zwei Pläne gegen Zyklusgruppen vor. <code>validate-plan</code> lehnt den ersten wegen eines neuen Zyklus ab und akzeptiert den zweiten.</p>
-      <a class="text-link" href="../examples/grafana.html" hreflang="en">Grafana-Fallstudie (EN) <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="examples/grafana.html">Grafana-Fallstudie <span aria-hidden="true">→</span></a>
     </article>
     <article class="example">
       <div class="example-top"><span class="tag">.NET-SERVICES · ENDPOINT-SICHERHEIT</span></div>
       <h3>Bitwarden Server</h3>
       <div class="facts"><span>34 Services</span><span>719 Endpoints</span><span>verify-brief 32/32</span></div>
       <p>Erfasst Services und Endpunkt-Schutz ohne Build und zeigt, wie <code>validate-plan</code> einen Umbauplan wegen eines neuen Datei-Zyklus um <code>OrganizationLicense</code> stoppt.</p>
-      <a class="text-link" href="../examples/bitwarden.html" hreflang="en">Bitwarden-Fallstudie (EN) <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="examples/bitwarden.html">Bitwarden-Fallstudie <span aria-hidden="true">→</span></a>
     </article>
     <article class="example">
       <div class="example-top"><span class="tag">JAVA-SERVICE · LAUFZEIT-TRACES</span></div>
       <h3>Spring-Boot-Shop-Service</h3>
       <div class="facts"><span>7 → 2 DB-Aufrufe pro Request</span><span>N+1 in OrderRepository.java:40</span><span>79/79 CPU-Samples</span></div>
       <p>Liest OTLP-Aufzeichnungen eines lokalen Services, lokalisiert eine N+1-Abfrage und einen CPU-Hotspot mit Datei und Zeile und bestätigt beide Korrekturen im Folgelauf.</p>
-      <a class="text-link" href="../examples/performance.html" hreflang="en">Laufzeit-Fallstudie (EN) <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="examples/performance.html">Laufzeit-Fallstudie <span aria-hidden="true">→</span></a>
     </article>
     <article class="example">
       <div class="example-top"><span class="tag">IM REPO ENTHALTEN · DIREKT ÖFFNEN</span></div>
       <h3>Service Shop Demo</h3>
       <div class="facts"><span>14 Services</span><span>2 HTTP-Zyklusgruppen</span><span>Ohne Container</span></div>
       <p>Direkt im Repository unter <code>examples/service-shop</code> enthalten. In der Desktop-App öffnen und Services, Zyklen und arc42 sofort testen.</p>
-      <a class="text-link" href="../examples/service-shop.html" hreflang="en">Demo-Anleitung (EN) <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="examples/service-shop.html">Demo-Anleitung <span aria-hidden="true">→</span></a>
     </article>
     <article class="example">
-      <div class="example-top"><span class="tag">JAVA-BIBLIOTHEK</span></div>
+      <div class="example-top"><span class="tag">JAVA-BIBLIOTHEK-RUNDGANG</span></div>
       <h3>Apache Commons Collections</h3>
       <div class="facts"><span>3 Zyklusgruppen</span><span>Klassen-Metriken</span><span>Refactoring-Simulation</span></div>
-      <p>World View, Baum-Matrix, Metrik-Heatmap und virtuelle Schnitte Schritt für Schritt an einer realen Java-Bibliothek nachvollzogen.</p>
-      <a class="text-link" href="../examples/commons-collections.html" hreflang="en">Anleitung öffnen (EN) <span aria-hidden="true">→</span></a>
+      <p>World View, Baum-Matrix, Klassen-Heatmaps und virtuelle Schnitte gegen Zyklen Schritt für Schritt an einer realen Java-Bibliothek erkunden.</p>
+      <a class="text-link" href="examples/commons-collections.html">Anleitung öffnen <span aria-hidden="true">→</span></a>
     </article>
   </div>
 </section>
@@ -521,8 +521,8 @@ svelo review . --base main --format pr-comment</code></pre>
     <div>
       <div class="eyebrow">INSTALLATION</div>
       <h2>Desktop-App und CLI installieren.</h2>
-      <!--repo--><p>Ein Befehl installiert Desktop-App und CLI nach Prüfsummenprüfung gegen <code>SHA256SUMS</code>. Lokal, ohne Konto und ohne Telemetrie; CLI-Updates laufen über <code>svelo update</code>.</p><!--/repo-->
-      <!--norepo--><p>Svelo mit einer Rust-Toolchain lokal bauen und anschließend direkt gegen jedes Repository starten.</p><!--/norepo-->
+      <!--repo--><p>Ein Befehl installiert die native Desktop-App und die CLI nach Prüfsummenprüfung gegen Release-<code>SHA256SUMS</code>. Lokal, ohne Konto und ohne Telemetrie; CLI-Updates laufen über <code>svelo update</code>.</p><!--/repo-->
+      <!--norepo--><p>Svelo lokal mit Rust bauen und Desktop-App oder CLI direkt auf Repositories starten.</p><!--/norepo-->
       <div class="start-links">
         <a class="text-link" href="docs/getting-started.html">Alle Installationswege <span aria-hidden="true">→</span></a>
         <a class="text-link repo-link" href="@@REPOSITORY_URL@@" hidden>Quellcode auf GitHub <span aria-hidden="true">↗</span></a>

@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f4f6f8">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Svelo im Vergleich: Structure101, Sonargraph, jQAssistant &amp; dependency-cruiser">
-  <meta property="og:description" content="Sachlicher Vergleich von Architekturwerkzeugen nach Lizenz, Sprachbreite, Desktop-App, CI-Gates, MCP für Coding-Agenten und K8s-/Terraform-Topologie.">
+  <meta property="og:description" content="Sachlicher Vergleich von Architekturwerkzeugen nach Open-Source-Lizenz, 12 Sprachen, Desktop-App, CI-Gates, MCP für Coding-Agenten und K8s-/Terraform-Topologie.">
   <meta property="og:image" content="../../assets/world.png">
   <title>Architekturwerkzeuge im Vergleich: Svelo</title>
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
@@ -136,17 +136,17 @@
         <tr>
           <th scope="row">Sonargraph</th>
           <td>Architekturregeln in einer DSL, Abhängigkeitsansichten, Metriken, Baselines und Unterstützung beim Auflösen von Zyklen. <a class="source" href="https://sonar.hello2morrow.com/products/sonargraph/architect">Offizielle Dokumentation</a></td>
-          <td>Passend, wenn tiefgehende eigene DSL-Architekturmodellierung und kommerzieller Langzeit-Support im Vordergrund stehen.</td>
+          <td>Passend, wenn eigene DSL-Architekturmodellierung und kommerzieller Langzeit-Support für den Sprach-Stack zählen.</td>
         </tr>
         <tr>
           <th scope="row">jQAssistant</th>
           <td>Scanner befüllen einen Neo4j-Graphen; Konzepte und Bedingungen in Cypher prüfen projektspezifische Strukturen mit Build-Integration. <a class="source" href="https://jqassistant.github.io/jqassistant/current/">Offizielle Dokumentation</a></td>
-          <td>Passend für JVM-Teams, die eigene Architekturfragen flexibel als Cypher-Graphabfragen auf Neo4j formulieren möchten.</td>
+          <td>Passend für JVM-Teams, die beliebige Graphabfragen in Cypher formulieren und auf ein Neo4j-Plugin-Ökosystem aufbauen möchten.</td>
         </tr>
         <tr>
           <th scope="row">dependency-cruiser</th>
           <td>Prüft JavaScript- und TypeScript-Abhängigkeiten anhand konfigurierbarer Regeln und exportiert Graphansichten. <a class="source" href="https://github.com/sverweij/dependency-cruiser">Offizielle Dokumentation</a></td>
-          <td>Passend, wenn es vor allem um leichtgewichtige, durchsetzbare Import-Regeln in einem reinen JS/TS-Repository geht.</td>
+          <td>Passend, wenn ausschließlich leichtgewichtige, durchsetzbare Modul-Import-Regeln in einem JavaScript-/TypeScript-Repository benötigt werden.</td>
         </tr>
       </tbody>
     </table>
@@ -164,7 +164,7 @@
   <p>Alle Kandidaten am besten auf demselben Repository, Commit und Umfang starten und an einem bekannten Zyklus prüfen: Welche Codezeilen belegen ihn, welche Lücken bleiben offen und klappt das CI-Gate ohne Build-Umbau?</p>
   <pre><code>svelo cycles .
 svelo check .</code></pre>
-  <p><a href="../../examples/commons-collections.html" hreflang="en">Commons-Collections-Beispiel nachvollziehen (EN)</a>. Die genannten Drittprojekte und Anbieter stehen in keiner Verbindung zu Svelo und sprechen keine Empfehlung aus.</p>
+  <p><a href="../examples/commons-collections.html">Commons-Collections-Beispiel nachvollziehen</a>. Die genannten Drittprojekte und Anbieter stehen in keiner Verbindung zu Svelo und sprechen keine Empfehlung aus.</p>
 </main>
 <footer class="wrap footer editorial-footer">
   <a class="brand" href="../index.html">Svelo</a>

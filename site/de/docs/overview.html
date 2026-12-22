@@ -3,7 +3,7 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
- <meta name="description" content="Überblick über Analyseschichten, belastbare Belege und die Grenzen statischer und importierter Daten in Svelo.">
+ <meta name="description" content="Verstehen, was Svelo analysiert, wie Belege genutzt werden und wo Analysegrenzen liegen.">
  <title>Was ist Svelo? — Svelo-Dokumentation</title>
  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
  <link rel="stylesheet" href="../../styles.css">
@@ -20,12 +20,12 @@
  <aside class="docs-sidebar"><a class="docs-home" href="index.html">Dokumentation</a><nav aria-label="Dokumentation"><a href="overview.html" aria-current="page">Was ist Svelo?</a><a href="getting-started.html">Erste Schritte</a><a href="viewer.html">Desktop-Anleitung</a><a href="cli.html">CLI-Referenz</a><a href="configuration.html">Konfiguration und Regeln</a><a href="prerequisites.html">Werkzeuge und Voraussetzungen</a><a href="languages.html">Sprachen und Messgrenzen</a><a href="services.html">Services und Ereigniszyklen</a><a href="mcp.html">MCP und Coding-Agenten</a><a href="ci.html">CI und Qualitäts-Gates</a><a href="workflows.html">Workflows und Evidenz</a><a href="troubleshooting.html">Fehlerdiagnose</a></nav><a class="docs-demo" href="../index.html#explore">Desktop-Screenshots ansehen</a></aside>
  <main id="main" class="docs-article">
   <div class="eyebrow">SVELO-DOKUMENTATION</div>
-  <h1>Was ist Svelo?</h1><p class="docs-lead">Überblick über Analyseschichten, belastbare Belege und die Grenzen statischer und importierter Daten in Svelo.</p>
+  <h1>Was ist Svelo?</h1><p class="docs-lead">Verstehen, was Svelo analysiert, wie Belege genutzt werden und wo Analysegrenzen liegen.</p>
   <nav class="docs-toc" aria-label="Auf dieser Seite"><strong>Auf dieser Seite</strong><a href="#what">Was ist Svelo?</a><a href="#boundaries">Leistungsumfang und Grenzen</a><a href="#example">Eine Frage, mehrere Belegebenen</a><a href="#adoption">Ein praktischer Einstieg</a></nav>
 
 <h2 id="what">Grundprinzip und Oberflächen</h2>
 <p>Svelo ist ein schnelles, lokales Open-Source-Werkzeug (MIT OR Apache-2.0, auch kommerziell nutzbar), um Softwarearchitektur sichtbar zu machen und langfristig sauber zu halten. Es umfasst eine <strong>native Rust-Desktop-App</strong>, eine <strong>CLI für CI-Gates</strong> und einen <strong>lokalen MCP-Server für Coding-Agenten</strong>.</p>
-<p>Ein beliebiges Repository lässt sich ohne Konfigurationsdatei laden, um Paket-Zyklen, Service-Topologien, UI-Flows, Domänenmodelle und arc42-Dokumentation bis zur Codezeile nachzuvollziehen. Der zentrale Ablauf lautet: <strong>erkunden → Belege prüfen → Absicht festhalten → Änderungen prüfen</strong>.</p>
+<p>Ein beliebiges Repository lässt sich ohne Konfigurationsdatei laden, um Abhängigkeitszyklen, Service-Topologien, UI-Flows, Domänenmodelle und arc42-Dokumentation bis zur deklarierenden Codezeile nachzuvollziehen. Der zentrale Ablauf lautet: <strong>erkunden → Belege prüfen → Absicht festhalten → Änderungen prüfen</strong>.</p>
 <div class="docs-cards">
   <a class="doc-card" href="getting-started.html"><h3>Installieren &amp; Desktop starten</h3><p>Ein Befehl installiert Desktop-App + CLI; erstes Repo in 30 Sekunden öffnen.</p></a>
   <a class="doc-card" href="ci.html"><h3>CI-Gate einrichten</h3><p>Bestandsbefunde per Baseline einfrieren und neue Verstöße im PR blockieren.</p></a>
@@ -44,7 +44,7 @@
 <p>Svelo ist weder ein APM-Agent noch ein Backend für Produktionsmonitoring, ein Testrunner, ein vollständiger Security-Scanner oder ein universelles C4-Entwurfswerkzeug. Es kann Belege anderer Werkzeuge einlesen, ersetzt aber weder deren Messungen noch deren Betriebsabläufe. Die Prüfung von Abhängigkeiten auf bekannte Schwachstellen übernimmt Trivy; compilerbasierte Quellanalyse benötigt kompatible Sprachwerkzeuge.</p>
 <h2 id="example">Eine Frage, mehrere Belegebenen</h2>
 <p><strong>„Können wir Ordering sicher ändern?“</strong> In Microsoft eShop kann Svelo die Paketabhängigkeiten von Ordering zeigen, Ereignisrouten aus Publishern, Subscriptions und gemeinsamer RabbitMQ-Konfiguration ableiten und eine strukturelle Zyklusgruppe hervorheben. Die genauen Referenzen lassen sich einsehen und der Service im Detail öffnen. Ohne importierte Traces kann die Analyse nicht sagen, welche Routen Produktivverkehr führten, wie hoch ihre Latenz war oder wie oft ein Handler fehlschlug. Ohne Testbelege lässt sich nicht belegen, dass die Änderung ausreichend getestet ist.</p>
-<p><a href="../../examples/eshop.html">Das versionierte eShop-Beispiel durchgehen (EN)</a></p>
+<p><a href="../examples/eshop.html">Das versionierte eShop-Beispiel durchgehen</a></p>
 <h2 id="adoption">Ein praktischer Einstieg</h2>
 <ol><li>Ein repräsentatives Repository öffnen sowie Abdeckung und fehlende Belege sichten.</li><li>Einen Abhängigkeitszyklus und eine Service-Beziehung anhand ihrer Quellstellen nachvollziehen.</li><li>Wenige gemeinsam vereinbarte Grenzen deklarieren und bei Bedarf eine geprüfte Baseline einführen.</li><li>Bestehende Tests, Sicherheitsanalysen, Monitoring und Architekturentscheidungen beibehalten und unterstützte Belege ergänzend importieren.</li><li>Genauigkeit, Analysezeit und Bedienbarkeit an der eigenen Codebasis bewerten, bevor weitere CI-Gates aktiviert werden.</li></ol>
 
