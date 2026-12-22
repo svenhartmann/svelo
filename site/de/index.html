@@ -167,17 +167,17 @@
 <section id="workflows" class="section wrap">
   <div class="section-heading">
     <div>
-      <div class="eyebrow">KERNWORKFLOWS</div>
-      <h2>Vom begrenzten Agent-Kontext bis zur Elasticsearch-Lineage.</h2>
+      <div class="eyebrow">IM ENTWICKLUNGSALLTAG</div>
+      <h2>Architekturprobleme früh erkennen, ohne Projekt-Build oder laufende Systeme.</h2>
     </div>
-    <p>Desktop-App, CLI und MCP-Server arbeiten auf derselben deterministischen Analyse-Engine.</p>
+    <p>Desktop-App, CLI und MCP-Server nutzen dieselbe lokale Analyse, damit Entwickler, CI und Coding-Agents identische Befunde bis auf Datei und Zeile sehen.</p>
   </div>
 
   <!-- Workflow 1: MCP für Coding-Agents -->
   <article class="workflow-spotlight" id="agents">
     <div class="spotlight-copy">
-      <span class="tag">LOKALER STDIO-MCP · 4-KIB-BUDGET · PAGINIERT</span>
-      <h3>Strukturierter Architekturkontext für Coding-Agents.</h3>
+      <span class="tag">MCP FÜR CODING-AGENTS</span>
+      <h3>Coding-Agents direkt zu betroffenen Abhängigkeiten und Regeln führen.</h3>
       <p>Statt ganze Repositories zu greppen oder den Kontext mit Rohgraphen zu fluten, rufen Agents gezielt <code>preflight</code>, <code>change_context</code>, <code>inspect</code> und <code>compare</code> auf. Antworten sind stabil sortiert, auf 4 KiB begrenzt und über IDs paginierbar.</p>
       <div class="code dark-code">
         <button class="copy" type="button" aria-label="MCP-Server-Befehl kopieren">Kopieren</button>
@@ -221,8 +221,8 @@
   <!-- Workflow 2: CI-Gate mit gerendertem PR-Kommentar -->
   <article class="feature-story" id="ci-gate">
     <div>
-      <span class="tag">CI-GATE · BASELINES · SARIF · GITHUB ACTION</span>
-      <h3>Schichtregeln und Kopplungsgrenzen im Pull Request.</h3>
+      <span class="tag">CI &amp; PULL REQUESTS</span>
+      <h3>Neue Architekturverstöße stoppen, ohne Altlasten zuerst abzubauen.</h3>
       <p class="question">Bestehende Befunde einmalig als Baseline festhalten. CI blockiert nur Regressionen.</p>
       <p>Vorhandene Architektur-Befunde werden per <code>svelo baseline write</code> fixiert. Im Pull Request meldet <code>svelo check --baseline</code> ausschließlich neue Verstöße, exportiert SARIF für GitHub Code Scanning und kommentiert KPI-Deltas (ACD, NCCD, zyklische Knoten) mit Datei und Zeile.</p>
       <div class="code">
@@ -270,8 +270,8 @@ svelo review . --base main --format pr-comment</code></pre>
   <!-- Workflow 3: Interaktive Vorher/Nachher-Simulation -->
   <article class="feature-story" id="simulation">
     <div>
-      <span class="tag">SIMULATION · CUT · MOVE · MERGE</span>
-      <h3>Zyklusauflösung quantifizieren, bevor Code geändert wird.</h3>
+      <span class="tag">REFACTORING-SIMULATION</span>
+      <h3>Sehen, was ein Refactoring bringt, bevor Code geändert wird.</h3>
       <p class="question">3 → 2 SCC-Zyklusgruppen durch einen virtuellen Schnitt.</p>
       <p>Virtuelle Schnitte (<code>cut_edge</code>), Modul-Verschiebungen und Zusammenführungen berechnen direkt am In-Memory-Graphen die exakte Auswirkung auf SCC-Zyklusgruppen und Average Component Dependency (ACD) — ohne Quelldateien zu verändern.</p>
       <div class="code">
@@ -300,8 +300,8 @@ svelo review . --base main --format pr-comment</code></pre>
   <!-- Workflow 4: Elasticsearch & OpenSearch Index-Diagramm -->
   <article class="feature-story" id="elasticsearch">
     <div>
-      <span class="tag">ELASTICSEARCH &amp; OPENSEARCH · STATISCHE LINEAGE</span>
-      <h3>Index-Mappings, Analyzer-Ketten und Schreiber ohne Cluster.</h3>
+      <span class="tag">ELASTICSEARCH &amp; OPENSEARCH</span>
+      <h3>Suchindizes bis zum Code nachverfolgen, ohne laufenden Cluster.</h3>
       <p class="question">Indizes, Analyzer-Ketten, Tokenizer, Stoppwort-Filter und schreibende Services in einem UML-Diagramm.</p>
       <p>Parst Terraform (<code>elasticstack_*</code>, OpenSearch), JSON/YAML-Definitionen, Spring Data, Python-DSL, <code>.http</code>-/<code>curl</code>-Skripte sowie Java-, C#-, Python- und TypeScript-Clients statisch — ohne Cluster-Verbindung und ohne <code>terraform</code>. Zeigt Mehrfach-Schreiber, undeklarierte Pipelines und alle Felder hinter einem Filter oder Tokenizer.</p>
       <p class="small">Aufnahmen aus <code>elastic/examples</code> in der Svelo-Desktop-Ansicht Database.</p>
@@ -328,10 +328,10 @@ svelo review . --base main --format pr-comment</code></pre>
 <section class="section wrap" id="development">
   <div class="section-heading">
     <div>
-      <div class="eyebrow">SYSTEMÜBERGREIFENDE ANALYSE</div>
-      <h2>Von Frontend-Routen bis zu SQL-Tabellen und API-Verträgen.</h2>
+      <div class="eyebrow">MEHR ALS QUELLCODE</div>
+      <h2>Risiken erkennen, wo Code, Betrieb und Dokumentation auseinanderlaufen.</h2>
     </div>
-    <p>Svelo verknüpft Code-Abhängigkeiten mit Deployment-Manifesten, Datastore-Zugriffen, UI-Berechtigungen, Domänenmodellen, API-Verträgen und arc42-Dokumentation in einem gemeinsamen Modell.</p>
+    <p>Ein lokales Modell verbindet Quellcode mit Deployments, Datenbanken, Berechtigungen, APIs, Git-Historie und arc42-Doku, damit Brüche über Systemgrenzen hinweg sichtbar werden.</p>
   </div>
   <div class="docs-cards">
     <a class="doc-card" href="docs/services.html">
@@ -460,9 +460,9 @@ svelo review . --base main --format pr-comment</code></pre>
   <div class="section-heading">
     <div>
       <div class="eyebrow">EINSTIEG NACH ROLLE</div>
-      <h2>Direkteinstieg für Architektur, Platform, Agents und Lehre.</h2>
+      <h2>Direkt beim eigenen Anwendungsfall starten, ohne langes Einlesen.</h2>
     </div>
-    <p>Alle Rollen arbeiten auf demselben deterministischen Abhängigkeitsmodell.</p>
+    <p>Wähle deine Rolle, um direkt die passende Anleitung mit ausführbaren Befehlen und reproduzierbaren Beispielen zu öffnen.</p>
   </div>
   <div class="audience-grid">
     <a class="doc-card" href="for/architects/index.html">
@@ -574,7 +574,8 @@ cargo run --release -p svelo-desktop -- .</code></pre>
   <div class="section-heading">
     <div>
       <div class="eyebrow">VERGLEICH &amp; HANDBUCH</div>
-      <h2>Einordnung gegen etablierte Werkzeuge und Dokumentation.</h2>
+      <h2>Anhand klarer Fakten entscheiden, ob Svelo zum Team passt.</h2>
+      <p class="section-lead">Vergleiche Svelo transparent mit etablierten Werkzeugen, geh die erste lokale Analyse durch und lies nach, wo statische Analyse an Grenzen stößt.</p>
     </div>
     <a class="text-link" href="docs/index.html">Alle @@GUIDE_COUNT@@ Anleitungen ansehen <span aria-hidden="true">→</span></a>
   </div>

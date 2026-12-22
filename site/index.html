@@ -167,17 +167,17 @@
 <section id="workflows" class="section wrap">
   <div class="section-heading">
     <div>
-      <div class="eyebrow">CORE WORKFLOWS</div>
-      <h2>From bounded agent context to static Elasticsearch lineage.</h2>
+      <div class="eyebrow">IN DAILY DEVELOPMENT</div>
+      <h2>Catch architecture problems early, without builds or live systems.</h2>
     </div>
-    <p>The desktop app, CLI, and MCP server all run on the same deterministic analysis engine.</p>
+    <p>Desktop app, CLI, and MCP server share one local analysis, so developers, CI, and coding agents get identical findings down to file and line.</p>
   </div>
 
   <!-- Workflow 1: MCP for Coding Agents (dark spotlight card) -->
   <article class="workflow-spotlight" id="agents">
     <div class="spotlight-copy">
-      <span class="tag">LOCAL STDIO MCP · 4 KIB BUDGET · PAGINATED</span>
-      <h3>Bounded architecture context for coding agents.</h3>
+      <span class="tag">MCP FOR CODING AGENTS</span>
+      <h3>Point coding agents straight to affected dependencies and rules.</h3>
       <p>Instead of grepping entire repositories or dumping raw graphs into the context window, agents call <code>preflight</code>, <code>change_context</code>, <code>inspect</code>, and <code>compare</code>. Responses are stably sorted, capped at 4 KiB, and paginated by ID.</p>
       <div class="code dark-code">
         <button class="copy" type="button" aria-label="Copy MCP server command">Copy</button>
@@ -221,8 +221,8 @@
   <!-- Workflow 2: CI Gate with rendered PR Comment -->
   <article class="feature-story" id="ci-gate">
     <div>
-      <span class="tag">CI GATE · BASELINES · SARIF · GITHUB ACTION</span>
-      <h3>Layer rules and coupling thresholds in pull requests.</h3>
+      <span class="tag">CI &amp; PULL REQUESTS</span>
+      <h3>Stop new architecture violations without fixing old debt first.</h3>
       <p class="question">Baseline existing findings once. Fail CI strictly on regressions.</p>
       <p>Record existing architecture debt with <code>svelo baseline write</code>. On every pull request, <code>svelo check --baseline</code> blocks only new violations, uploads SARIF to GitHub Code Scanning, and posts KPI deltas (ACD, NCCD, cyclic nodes) with file and line references.</p>
       <div class="code">
@@ -270,8 +270,8 @@ svelo review . --base main --format pr-comment</code></pre>
   <!-- Workflow 3: Interactive Before / After Simulation -->
   <article class="feature-story" id="simulation">
     <div>
-      <span class="tag">SIMULATION · CUT · MOVE · MERGE</span>
-      <h3>Quantify cycle-breaking cuts before editing code.</h3>
+      <span class="tag">REFACTORING SIMULATION</span>
+      <h3>See what a refactoring achieves before changing any code.</h3>
       <p class="question">3 → 2 SCC cycle groups from a single virtual cut.</p>
       <p>Run virtual cuts (<code>cut_edge</code>), node moves, and merges directly on the in-memory graph to compute the exact effect on SCC cycle groups and Average Component Dependency (ACD) — with zero changes to source files.</p>
       <div class="code">
@@ -300,8 +300,8 @@ svelo review . --base main --format pr-comment</code></pre>
   <!-- Workflow 4: Elasticsearch & OpenSearch Index Diagram -->
   <article class="feature-story" id="elasticsearch">
     <div>
-      <span class="tag">ELASTICSEARCH &amp; OPENSEARCH · STATIC LINEAGE</span>
-      <h3>Index mappings, analyzer chains, and writers without a cluster.</h3>
+      <span class="tag">ELASTICSEARCH &amp; OPENSEARCH</span>
+      <h3>Trace search indices to code without a running cluster.</h3>
       <p class="question">Indices, analyzer chains, tokenizers, stopword filters, and writing services in one UML diagram.</p>
       <p>Statically parses Terraform (<code>elasticstack_*</code>, OpenSearch), JSON/YAML definitions, Spring Data, Python DSL, <code>.http</code>/<code>curl</code> scripts, and Java, C#, Python, and TypeScript clients — without cluster access or running <code>terraform</code>. Surfaces multi-writer indices, undeclared pipelines, and every field behind a filter or tokenizer.</p>
       <p class="small">Screenshots from <code>elastic/examples</code> in the Svelo desktop Database view.</p>
@@ -328,10 +328,10 @@ svelo review . --base main --format pr-comment</code></pre>
 <section class="section wrap" id="development">
   <div class="section-heading">
     <div>
-      <div class="eyebrow">FULL-SYSTEM ANALYSIS</div>
-      <h2>From frontend routes to SQL tables and API contracts.</h2>
+      <div class="eyebrow">BEYOND SOURCE CODE</div>
+      <h2>Uncover risks where code, operations, and documentation drift apart.</h2>
     </div>
-    <p>Svelo connects code dependencies with deployment manifests, datastore access, UI permissions, domain models, API contracts, and arc42 documentation in one unified model.</p>
+    <p>One local model connects source code with deployments, databases, permissions, APIs, Git history, and arc42 docs to surface mismatches across boundaries.</p>
   </div>
   <div class="docs-cards">
     <a class="doc-card" href="docs/services.html">
@@ -460,9 +460,9 @@ svelo review . --base main --format pr-comment</code></pre>
   <div class="section-heading">
     <div>
       <div class="eyebrow">START BY ROLE</div>
-      <h2>Entry points for architecture, platform, agents, and teaching.</h2>
+      <h2>Start directly with your use case, without long onboarding.</h2>
     </div>
-    <p>Every role works on the same deterministic dependency model.</p>
+    <p>Choose your role to open the matching guide with runnable commands and reproducible examples.</p>
   </div>
   <div class="audience-grid">
     <a class="doc-card" href="for/architects/index.html">
@@ -574,7 +574,8 @@ cargo run --release -p svelo-desktop -- .</code></pre>
   <div class="section-heading">
     <div>
       <div class="eyebrow">COMPARISON &amp; HANDBOOK</div>
-      <h2>Compare against established tools or dive into the handbook.</h2>
+      <h2>Decide based on facts whether Svelo fits your team.</h2>
+      <p class="section-lead">Compare Svelo openly with established tools, walk through your first local analysis, and check where static analysis reaches its limits.</p>
     </div>
     <a class="text-link" href="docs/index.html">Browse all @@GUIDE_COUNT@@ guides <span aria-hidden="true">→</span></a>
   </div>
