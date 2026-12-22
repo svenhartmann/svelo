@@ -333,3 +333,26 @@ fn a_signed_in_script_refuses_a_start_route_that_leaves_the_base_url() {
         assert!(result.is_err(), "not refused: {route:?}");
     }
 }
+
+#[test]
+fn repo_text_never_leaves_a_comment_in_the_script() {
+    for terminator in ['\n', '\r', '\u{2028}', '\u{2029}'] {
+        let evil = |what: &str| format!("{what}{terminator}MARKER();");
+        // No route: the screen id is written into a comment too.
+        let mut target = screen("Home", "/", None);
+        target.id = evil("id");
+        target.name = evil("name");
+        target.file = evil("file");
+        target.route = None;
+        let id = target.id.clone();
+        let flow = UiFlow {
+            screens: vec![target],
+            ..UiFlow::default()
+        };
+        let script = playwright_script(&flow, &id, &[], &config(), None).unwrap();
+        let injected = script
+            .split(['\n', '\r', '\u{2028}', '\u{2029}'])
+            .find(|line| line.trim_start().starts_with("MARKER"));
+        assert_eq!(injected, None, "{terminator:?} ends a line:\n{script}");
+    }
+}
