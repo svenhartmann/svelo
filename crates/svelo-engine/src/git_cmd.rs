@@ -22,6 +22,8 @@ pub(crate) fn git(root: &Path) -> Command {
                 "gpg.ssh.program=false",
                 // A committed directory holding HEAD/objects/config must not be discovered as a repository.
                 "safe.bareRepository=explicit",
+                // `diff` starts a child git in the submodule, which reads that config without our flags.
+                "diff.submodule=short",
             ]
             .iter()
             .flat_map(|value| ["-c", value]),
