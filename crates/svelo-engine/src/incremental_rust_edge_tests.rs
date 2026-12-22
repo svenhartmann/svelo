@@ -23,6 +23,8 @@ impl Repo {
 /// A comment-only edit of `changed` must keep the edge `from` -> `to`.
 fn comment_edit_keeps(files: &[(&str, &str)], changed: &str, from: &str, to: &str) {
     let mut repo = repo("pub fn a() {}\n");
+    // `tests/` is excluded by default; one case needs it walked.
+    repo.loaded.config.project.exclude.clear();
     repo.rewarm(files);
     assert!(has_edge(&repo.base, from, to), "base: {:?}", repo.base);
     let source = std::fs::read_to_string(repo.root.join(changed)).expect("read");
