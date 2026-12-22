@@ -12,7 +12,7 @@ use crate::refactoring_brief_verify::{BriefCheckStatus, verify_refactoring_brief
 use crate::repair_plans::{DEFAULT_MAX_EXAMINED, plan_cycle_repairs};
 use crate::simulate::{SimNodeKind, SimOp, apply_ops};
 
-fn build(nodes: &[(&str, NodeKind, Option<&str>)], edges: &[(&str, &str)]) -> Graph {
+pub(crate) fn build(nodes: &[(&str, NodeKind, Option<&str>)], edges: &[(&str, &str)]) -> Graph {
     let id_of = |name: &str| -> NodeId {
         NodeId(
             nodes
@@ -66,7 +66,7 @@ fn cycle_graph() -> Graph {
     )
 }
 
-fn declared_layers() -> Vec<LayerConfig> {
+pub(crate) fn declared_layers() -> Vec<LayerConfig> {
     vec![
         LayerConfig {
             name: "app".into(),
