@@ -325,3 +325,11 @@ fn a_script_without_a_role_ignores_the_login_path() {
     let script = sign_in_script(Some("//attacker.example"), "/", None).unwrap();
     assert!(!script.contains("attacker.example"), "{script}");
 }
+
+#[test]
+fn a_signed_in_script_refuses_a_start_route_that_leaves_the_base_url() {
+    for route in ["@attacker.example", ".attacker.example"] {
+        let result = sign_in_script(Some("/login"), route, Some("Admin"));
+        assert!(result.is_err(), "not refused: {route:?}");
+    }
+}
