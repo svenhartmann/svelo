@@ -22,11 +22,16 @@ pub(crate) fn git(root: &Path) -> Command {
                 "gpg.ssh.program=false",
                 // A committed directory holding HEAD/objects/config must not be discovered as a repository.
                 "safe.bareRepository=explicit",
+                // `diff` starts a child git in the submodule, which reads that config without our flags.
+                "diff.submodule=short",
             ]
             .iter()
             .flat_map(|value| ["-c", value]),
         )
-        .stdin(Stdio::null());
+        .stdin(Stdio::null())
+        // A promisor remote's `uploadpack` is a command: no lazy fetch (git >= 2.44), no transport (older git).
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "");
     for key in [
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -61,5 +66,18 @@ mod tests {
             assert!(!removed.contains(&OsStr::new(kept)), "{kept} removed");
         }
         assert!(removed.contains(&OsStr::new("GIT_DIR")));
+    }
+
+    #[test]
+    fn git_may_neither_lazy_fetch_nor_use_any_transport() {
+        let command = super::git(std::path::Path::new("."));
+        for (key, value) in [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "")] {
+            assert!(
+                command
+                    .get_envs()
+                    .any(|env| env == (OsStr::new(key), Some(OsStr::new(value)))),
+                "{key}={value:?} is not set"
+            );
+        }
     }
 }
