@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Svelo im sachlichen Vergleich mit Structure101, Sonargraph, jQAssistant und dependency-cruiser: Lizenz, Sprachen, Desktop-App, CI-Gates, MCP-Server und Deployment-Topologie.">
+  <meta name="description" content="Svelo im sachlichen Vergleich mit Structure101, Sonargraph, jQAssistant und dependency-cruiser: Lizenz, Sprachen, Desktop-App, CI-Gates, MCP für Coding-Agenten und Service-Topologie.">
   <meta name="theme-color" content="#f4f6f8">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Svelo im Vergleich — Structure101, Sonargraph, jQAssistant &amp; dependency-cruiser">
-  <meta property="og:description" content="Sachlicher Vergleich von Architekturwerkzeugen nach Open-Source-Lizenz, Sprachbreite, Desktop-App, CI-Gates, MCP und K8s/Terraform-Topologie.">
+  <meta property="og:title" content="Svelo im Vergleich: Structure101, Sonargraph, jQAssistant &amp; dependency-cruiser">
+  <meta property="og:description" content="Sachlicher Vergleich von Architekturwerkzeugen nach Lizenz, Sprachbreite, Desktop-App, CI-Gates, MCP für Coding-Agenten und K8s-/Terraform-Topologie.">
   <meta property="og:image" content="../../assets/world.png">
-  <title>Welches Architekturwerkzeug passt? — Svelo</title>
+  <title>Welches Architekturwerkzeug passt?: Svelo</title>
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../styles.css">
   <link rel="stylesheet" href="../../compare/editorial.css">
@@ -29,8 +29,8 @@
 </header>
 <main id="main" class="wrap editorial">
   <div class="eyebrow">SVELO IM VERGLEICH</div>
-  <h1>Welches Architekturwerkzeug passt zu deinem Team?</h1>
-  <p class="lead">Jedes Architekturwerkzeug optimiert für einen anderen Arbeitsablauf. Hier ist ein transparenter Direktvergleich, wo Svelo stark ist — und wann Structure101, Sonargraph, jQAssistant oder dependency-cruiser besser passen.</p>
+  <h1>Welches Architekturwerkzeug passt zum eigenen Team?</h1>
+  <p class="lead">Jedes Architekturwerkzeug ist auf andere Abläufe ausgelegt. Dieser Direktvergleich zeigt sachlich, wo Svelo seine Stärken hat und wann Structure101, Sonargraph, jQAssistant oder dependency-cruiser besser passen.</p>
   <p class="reviewed">Quellen geprüft am 20. November 2026 anhand der offiziellen Herstellerdokumentation. Keine synthetischen Benchmarks; aktuelle Lizenzen und Sprachumfänge bitte direkt beim jeweiligen Anbieter prüfen.</p>
 
   <h2>Funktionsvergleich auf einen Blick</h2>
@@ -65,8 +65,8 @@
           <td>JavaScript &amp; TypeScript</td>
         </tr>
         <tr>
-          <th scope="row">Zero-Config-Einstieg</th>
-          <td class="col-svelo"><strong>Ja</strong> — direkt auf jedes Repo, ohne Build oder Konfigurationsdatei</td>
+          <th scope="row">Start ohne Konfiguration</th>
+          <td class="col-svelo"><strong>Ja</strong>: auf jedem Repo, ohne Projekt-Build oder Konfigurationsdatei</td>
           <td>Projekt-/Build-Einrichtung nötig</td>
           <td>Workspace- &amp; System-Konfiguration nötig</td>
           <td>Neo4j-Scan &amp; Build-Plugin nötig</td>
@@ -74,7 +74,7 @@
         </tr>
         <tr>
           <th scope="row">Interaktive Desktop-App</th>
-          <td class="col-svelo"><strong>Native Rust-App</strong> (World View, Graph, Matrix, UI-Flows, Domäne, arc42)</td>
+          <td class="col-svelo"><strong>Native Rust-App</strong> (World View, Graph, Matrix, Screens, Domain, Architecture)</td>
           <td>Desktop Studio (visuelles Modell &amp; Strukturierung)</td>
           <td>Desktop Architect &amp; Explorer</td>
           <td>Neo4j-Browser &amp; generierte Reports</td>
@@ -82,15 +82,15 @@
         </tr>
         <tr>
           <th scope="row">CLI &amp; CI-Gates</th>
-          <td class="col-svelo"><strong>Ja</strong> — Baselines, Schichtregeln, PR-Kommentare &amp; GitHub Action</td>
+          <td class="col-svelo"><strong>Ja</strong>: Baselines, Schichtregeln, PR-Kommentare &amp; GitHub Action</td>
           <td>Ja (Structure101 Build)</td>
           <td>Ja (Sonargraph Build + DSL-Regeln)</td>
           <td>Ja (Cypher-Constraints in Maven/CLI)</td>
           <td>Ja (Regelprüfung in CI)</td>
         </tr>
         <tr>
-          <th scope="row">MCP-Server für Coding-Agents</th>
-          <td class="col-svelo"><strong>Eingebauter lokaler stdio-MCP</strong> (<code>change_context</code>, <code>edge_evidence</code>, <code>compare</code>)</td>
+          <th scope="row">MCP-Server für Coding-Agenten</th>
+          <td class="col-svelo"><strong>Eingebauter lokaler stdio-MCP</strong> (<code>preflight</code>, <code>change_context</code>, <code>compare</code>)</td>
           <td>Kein eingebauter MCP dokumentiert</td>
           <td>Kein eingebauter MCP dokumentiert</td>
           <td>Graph extern über Neo4j abfragbar</td>
@@ -98,7 +98,7 @@
         </tr>
         <tr>
           <th scope="row">Infra, Services &amp; DB-Tabellen</th>
-          <td class="col-svelo"><strong>Ja</strong> — Compose, K8s, Helm, Terraform, Shared-DB/Tabelle, Elasticsearch/OpenSearch &amp; OTel-Traces</td>
+          <td class="col-svelo"><strong>Ja</strong>: Compose, K8s, Helm, Terraform, geteilte DB/Tabellen, Elasticsearch/OpenSearch &amp; OTel-Traces</td>
           <td>Fokus auf Code-Ebene</td>
           <td>Fokus auf Code-Ebene</td>
           <td>Über eigene/Community-Plugins</td>
@@ -106,7 +106,7 @@
         </tr>
         <tr>
           <th scope="row">Lebende arc42 &amp; Simulation</th>
-          <td class="col-svelo"><strong>Beides eingebaut</strong> — 12-Kapitel-arc42-Abgleich + virtuelle Schnitte/Moves</td>
+          <td class="col-svelo"><strong>Beides eingebaut</strong>: 12-Kapitel-arc42-Abgleich + virtuelle Schnitte/Moves</td>
           <td>Virtuelle Struktursimulationen</td>
           <td>Virtuelles Refactoring &amp; Zyklusauflösung</td>
           <td>Eigene Report-Generierung</td>
@@ -131,7 +131,7 @@
         <tr>
           <th scope="row">Structure101</th>
           <td>Interaktive Abhängigkeitsmodelle, Zyklusanalyse, Struktursimulationen und Abhängigkeitsregeln; die Build-Komponente führt Prüfungen im Build aus.<a class="source" href="https://www.sonarsource.com/structure101/docs/java/studio/Content/Welcome%20to%20Structure101.htm">Offizielle Dokumentation</a></td>
-          <td>Passend, wenn deine Organisation bereits auf SonarSource setzt und ein dediziertes kommerzielles Strukturmodell für Java/.NET sucht.</td>
+          <td>Passend, wenn das Unternehmen bereits auf SonarSource setzt und ein dediziertes kommerzielles Strukturmodell für Java und .NET sucht.</td>
         </tr>
         <tr>
           <th scope="row">Sonargraph</th>
@@ -153,18 +153,18 @@
   </div>
 
   <h2>Wann Svelo am besten passt</h2>
-  <p>Wähle Svelo, wenn du <strong>ein einziges lokales Open-Source-Werkzeug</strong> suchst, das ohne Konfiguration startet, mehrsprachige Codebasen mit Infrastruktur (Compose, Kubernetes, Terraform, Datenbanken) verbindet, eine schnelle native Desktop-App bietet, Regeln in CI prüft, arc42 aktuell hält und Coding-Agents über MCP präzisen Architekturkontext liefert.</p>
-  <p><a href="../index.html#start">Svelo in 30 Sekunden ausprobieren</a> · <a href="../docs/overview.html">Funktionsumfang</a> · <a href="../docs/mcp.html">MCP-Anleitung</a></p>
+  <p>Svelo passt besonders, wenn <strong>ein einziges lokales Open-Source-Werkzeug</strong> ohne Konfiguration starten, mehrsprachigen Code mit Infrastruktur (Compose, Kubernetes, Terraform, Datenbanken) verbinden, Desktop-App, CI-Gates sowie arc42-Abgleich vereinen und Coding-Agenten über MCP führen soll.</p>
+  <p><a href="../index.html#start">Svelo direkt testen →</a> · <a href="../docs/overview.html">Funktionsumfang</a> · <a href="../docs/mcp.html">MCP-Anleitung</a></p>
 
   <div class="callout">
-    <p><strong>Fehlende Evidenz ist keine Null.</strong> Prüfe bei jedem Werkzeug-Test, ob fehlende Referenzen oder nicht gelaufene Compiler stillschweigend als Null gemeldet werden. <a href="../stories/evidence/index.html">Warum diese Unterscheidung zählt →</a></p>
+    <p><strong>Fehlende Evidenz ist keine Null.</strong> Bei jedem Werkzeugvergleich lohnt die Prüfung, ob unaufgelöste Referenzen oder fehlende Compiler stillschweigend als Null gezählt werden. <a href="../stories/evidence/index.html">Warum diese Unterscheidung zählt →</a></p>
   </div>
 
   <h2>Werkzeuge direkt am eigenen Projekt testen</h2>
-  <p>Lass alle Kandidaten auf demselben Repository, demselben Commit und demselben Scope laufen. Nimm einen bekannten Zyklus und prüfe: Welche exakten Code-Zeilen belegen ihn? Welche Beziehungen fehlen? Lässt sich eure Grenze ohne Build-Umbau in CI absichern?</p>
+  <p>Alle Kandidaten am besten auf demselben Repository, Commit und Umfang starten und an einem bekannten Zyklus prüfen: Welche Codezeilen belegen ihn, welche Lücken bleiben offen und klappt das CI-Gate ohne Build-Umbau?</p>
   <pre><code>svelo cycles .
 svelo check .</code></pre>
-  <p><a href="../../examples/commons-collections.html" hreflang="en">Commons Collections reproduzierbar erkunden (EN)</a>. Die genannten Drittprojekte und Anbieter stehen in keiner Verbindung zu Svelo und sprechen keine Empfehlung aus.</p>
+  <p><a href="../../examples/commons-collections.html" hreflang="en">Commons-Collections-Beispiel nachvollziehen (EN)</a>. Die genannten Drittprojekte und Anbieter stehen in keiner Verbindung zu Svelo und sprechen keine Empfehlung aus.</p>
 </main>
 <footer class="wrap footer editorial-footer">
   <a class="brand" href="../index.html">Svelo</a>
