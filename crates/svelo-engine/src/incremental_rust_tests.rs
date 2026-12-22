@@ -228,7 +228,7 @@ fn ambiguous_package_and_lookalikes_add_no_edge() {
     write(
         &repo.root,
         A,
-        "use twin::T;\nuse crate::b::X;\n\nmod my_infra {\n    pub fn db() {}\n}\n\n// use store::sql::Query;\npub fn a() {\n    let _ = \"store::sql::Query\";\n    my_infra::db();\n}\n",
+        "use twin::T;\nuse crate::b::X;\n\nmod local {\n    pub mod my_infra {\n        pub fn db() {}\n    }\n}\n\n// use store::sql::Query;\npub fn a() {\n    let _ = \"store::sql::Query\";\n    local::my_infra::db();\n}\n",
     );
     let edges = repo.assert_matches_full(&[A]);
     assert!(has_edge(&edges, "a.rs", "b.rs"));
@@ -328,7 +328,7 @@ fn changed_paths_outside_the_root_are_not_read() {
 fn many_imports(count: usize) -> Repo {
     let repo = repo("pub fn a() {}\n");
     let body: String = (0..count)
-        .map(|i| format!("use my_infra::db::Item{i};\nuse crate::b::Other{i};\n"))
+        .map(|i| format!("use my_infra::db::Pool as Item{i};\nuse crate::b::Other{i};\n"))
         .collect();
     write(&repo.root, A, &body);
     repo
