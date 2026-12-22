@@ -51,9 +51,9 @@ class BuildTests(unittest.TestCase):
                     for language in inventory:
                         self.assertIn(language['name'], text)
                     self.assertNotIn('@@', text)
-                    self.assertIn(f'{len(inventory)} ' + ('languages.' if locale == 'en' else 'Sprachen.'), text)
+                    self.assertIn(f'{len(inventory)} ' + ('languages' if locale == 'en' else 'Sprachen'), text)
                     self.assertEqual('https://raw.githubusercontent.com/example/svelo/' in text, bool(repository))
-                self.assertIn(f'Browse all {guides} guides', (out / 'index.html').read_text())
+                self.assertIn(f'All {guides} guides', (out / 'index.html').read_text())
                 for page in out.rglob('*.html'):
                     self.assertNotIn('@@', page.read_text(), str(page))
                     scripts = re.findall(r'<script src="([^"]*lightbox\.js)" defer></script>', page.read_text())
