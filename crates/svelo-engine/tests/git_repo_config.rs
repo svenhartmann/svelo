@@ -112,3 +112,24 @@ fn git_history_ignores_repository_signature_verification() {
     assert!(sources.git.scanned_commits >= 1);
     assert_no_marker(&marker, "collect_review_sources");
 }
+
+#[test]
+fn branch_comparison_never_lazy_fetches_from_a_promisor_remote() {
+    let (repo, marker, tools) = hostile_repo();
+    let root = repo.path();
+    let blob = git(root, &["rev-parse", "HEAD~1:src/a.ts"]);
+    let hook = tools.path().join("hook.sh");
+    for (key, value) in [
+        ("core.repositoryformatversion", "1"),
+        ("extensions.partialClone", "origin"),
+        ("remote.origin.promisor", "true"),
+        ("remote.origin.url", tools.path().to_str().unwrap()),
+        ("remote.origin.uploadpack", hook.to_str().unwrap()),
+    ] {
+        git(root, &["config", key, value]);
+    }
+    fs::remove_file(root.join(".git/objects").join(&blob[..2]).join(&blob[2..])).unwrap();
+    // The comparison may fail on the missing blob; it must not fetch it.
+    let _ = compare_branches(root, "HEAD~1", "HEAD", None);
+    assert_no_marker(&marker, "compare_branches");
+}

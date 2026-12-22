@@ -556,6 +556,39 @@ mod tests {
     }
 
     #[test]
+    fn submodule_commits_are_reported_without_running_submodule_filters() {
+        let root = fixture();
+        let library = tempfile::tempdir().unwrap();
+        git(library.path(), &["init", "--quiet", "--template="]);
+        fs::write(library.path().join("data.txt"), "one\n").unwrap();
+        git(library.path(), &["add", "data.txt"]);
+        git(library.path(), &["commit", "--quiet", "-m", "library"]);
+        git(root.path(), &["init", "--quiet", "--template="]);
+        let url = library.path().to_str().unwrap();
+        let add = ["-c", "protocol.file.allow=always", "submodule", "--quiet"];
+        git(root.path(), &[&add[..], &["add", url, "sub"]].concat());
+        git(root.path(), &["add", "src", "svelo.toml"]);
+        git(root.path(), &["commit", "--quiet", "-m", "baseline"]);
+        let canonical = root.path().canonical().unwrap();
+        let sub = root.path().join("sub");
+        fs::write(sub.join("data.txt"), "two\n").unwrap();
+        git(&sub, &["commit", "--quiet", "-am", "moved"]);
+        let selection = changed_files(&canonical, "HEAD").unwrap();
+        assert_eq!(selection.files.get("sub").map(String::as_str), Some("M"));
+        // Unmoved gitlink: only now Git has to look inside the submodule for dirt.
+        git(root.path(), &["commit", "--quiet", "-am", "moved"]);
+
+        let marker = library.path().join("filter-ran");
+        let filter = format!("touch '{}'; cat", marker.display());
+        git(&sub, &["config", "filter.planted.clean", &filter]);
+        fs::write(sub.join(".gitattributes"), "*.txt filter=planted\n").unwrap();
+        // Same size, new content: Git must look at the file to compare it.
+        fs::write(sub.join("data.txt"), "six\n").unwrap();
+        changed_files(&canonical, "HEAD").unwrap();
+        assert!(!marker.exists(), "git diff ran a submodule filter driver");
+    }
+
+    #[test]
     fn git_diff_selects_worktree_staged_untracked_and_reports_deleted_and_non_source() {
         let root = fixture();
         fs::write(root.path().join(".gitignore"), ".svelo/\n").unwrap();

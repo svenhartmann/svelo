@@ -62,4 +62,17 @@ mod tests {
         }
         assert!(removed.contains(&OsStr::new("GIT_DIR")));
     }
+
+    #[test]
+    fn git_may_neither_lazy_fetch_nor_use_any_transport() {
+        let command = super::git(std::path::Path::new("."));
+        for (key, value) in [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "")] {
+            assert!(
+                command
+                    .get_envs()
+                    .any(|env| env == (OsStr::new(key), Some(OsStr::new(value)))),
+                "{key}={value:?} is not set"
+            );
+        }
+    }
 }
