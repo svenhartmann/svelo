@@ -634,3 +634,52 @@ fn check_no_new_dep_rules(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan_validation_tests::build;
+    use crate::refactoring_brief::{BriefMeta, build_refactoring_brief};
+    use crate::simulate::SimOp;
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
+
+    #[test]
+    fn mapping_a_name_back_does_not_look_up_every_folder_level() {
+        let module = NodeKind::Module;
+        let g = build(
+            &[
+                ("p", module, None),
+                ("p/a", module, Some("p")),
+                ("r", module, None),
+            ],
+            &[],
+        );
+        let ops = [SimOp::MoveNode {
+            node: "p/a".into(),
+            new_parent: "r".into(),
+        }];
+        let cut = Cut::at_depth(&g, 1);
+        let inv = build_refactoring_brief(&g, &cut, &ops, &[], &[], BriefMeta::default())
+            .expect("brief")
+            .target_invariants;
+        let moves = moved_back(&inv);
+        let names = |depth: usize| -> Vec<String> {
+            (0..2000)
+                .map(|i| format!("r/a/{}f{i}.ts", "d/".repeat(depth)))
+                .collect()
+        };
+        let (shallow, deep) = (names(8), names(320));
+        let map = |names: &[String]| {
+            for name in names {
+                std::hint::black_box(original_name(&moves, name));
+            }
+        };
+        let (small, large) = fastest_pair(3, || map(&shallow), || map(&deep));
+        assert!(small >= MIN_SMALL_SECS, "small run too short: {small}s");
+        assert!(
+            large / small < 8.0,
+            "40x depth took {:.1}x CPU ({small}s -> {large}s)",
+            large / small
+        );
+    }
+}

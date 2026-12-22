@@ -2,6 +2,7 @@
 //! modules they happen to sit in.
 
 use svelo_core::{DenyCycles, Graph, LayerConfig, LayerOrigin};
+use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
 
 use crate::plan_validation::PlanStatus;
 use crate::plan_validation_identity_tests::{F, M, add_edge, run};
@@ -118,4 +119,96 @@ fn bringing_a_clean_file_edge_into_a_violated_pair_fails() {
         .map(|(name, _)| *name)
         .collect();
     assert!(passed.is_empty(), "{passed:?}");
+}
+
+/// `a` may not use `b`. `f` -> `i` already violates that; merging both files
+/// into sibling modules leaves only a module edge under `a/m1` -> `b/m0`.
+fn after_two_merges(extra: Option<SimOp>) -> PlanStatus {
+    let g = build(
+        &[
+            ("a", M, None),
+            ("a/m0", M, Some("a")),
+            ("a/m0/f.ts", F, Some("a/m0")),
+            ("a/m1", M, Some("a")),
+            ("a/m1/g.ts", F, Some("a/m1")),
+            ("b", M, None),
+            ("b/m0", M, Some("b")),
+            ("b/m0/h.ts", F, Some("b/m0")),
+            ("b/m1", M, Some("b")),
+            ("b/m1/i.ts", F, Some("b/m1")),
+        ],
+        &[("a/m0/f.ts", "b/m1/i.ts")],
+    );
+    let layer = |name: &str| LayerConfig {
+        name: name.into(),
+        contains: vec![format!("{name}/**")],
+        may_depend_on: vec![],
+        origin: LayerOrigin::Declared,
+    };
+    let mut ops = vec![merge("a/m1", "a/m0/f.ts"), merge("b/m0", "b/m1/i.ts")];
+    ops.extend(extra);
+    run(&g, &ops, &[layer("a"), layer("b")], DenyCycles::Off, &[]).status
+}
+
+#[test]
+fn two_merges_that_leave_only_a_module_edge_pass() {
+    assert_eq!(after_two_merges(None), PlanStatus::Pass);
+}
+
+#[test]
+fn two_merges_plus_a_new_violating_edge_fail() {
+    for extra in [add_edge("a/m1/g.ts", "b/m0/h.ts"), add_edge("a/m0", "b/m0")] {
+        assert_eq!(
+            after_two_merges(Some(extra.clone())),
+            PlanStatus::Fail,
+            "{extra:?}"
+        );
+    }
+}
+
+/// 4000 files under one folder `depth` levels below `a`, with a violating edge.
+fn deep_project(depth: usize) -> Graph {
+    let mut nodes = vec![("a".to_string(), M, None::<String>)];
+    let mut folder = "a".to_string();
+    for _ in 0..depth {
+        let child = format!("{folder}/d");
+        nodes.push((child.clone(), M, Some(folder)));
+        folder = child;
+    }
+    nodes.push(("b".into(), M, None));
+    nodes.push(("b/x.ts".into(), F, Some("b".into())));
+    nodes.push(("c".into(), M, None));
+    let files: Vec<String> = (0..4000).map(|i| format!("{folder}/f{i}.ts")).collect();
+    for file in &files {
+        nodes.push((file.clone(), F, Some(folder.clone())));
+    }
+    let nodes: Vec<_> = nodes
+        .iter()
+        .map(|(n, k, p)| (n.as_str(), *k, p.as_deref()))
+        .collect();
+    build(&nodes, &[(files[0].as_str(), "b/x.ts")])
+}
+
+#[test]
+fn validate_plan_does_not_walk_the_folder_depth_per_file() {
+    let layer = |name: &str| LayerConfig {
+        name: name.into(),
+        contains: vec![format!("{name}/**")],
+        may_depend_on: vec![],
+        origin: LayerOrigin::Declared,
+    };
+    let layers = [layer("a"), layer("b")];
+    let ops = [move_to("b/x.ts", "c")];
+    let (shallow, deep) = (deep_project(8), deep_project(320));
+    let check = |g: &Graph| {
+        run(g, &ops, &layers, DenyCycles::Off, &[]);
+    };
+    let (small, large) = fastest_pair(3, || check(&shallow), || check(&deep));
+    // Names are 40x longer when deep, so copying them alone costs a few times more.
+    assert!(small >= MIN_SMALL_SECS, "small run too short: {small}s");
+    assert!(
+        large / small < 8.0,
+        "40x depth took {:.1}x CPU ({small}s -> {large}s)",
+        large / small
+    );
 }
