@@ -241,3 +241,43 @@ fn layer_pair_key_stays_coarse_in_verify_brief() {
         .expect("verify");
     assert_eq!(failed(&res, "no_new_layer_violations"), 0, "{res:?}");
 }
+
+fn cut_edge(from: &str, to: &str) -> SimOp {
+    SimOp::CutEdge {
+        from: from.into(),
+        to: to.into(),
+    }
+}
+
+/// Two 2-cycles: `p/a <-> q/c` and `p/b <-> q/d`.
+fn two_cycles() -> Graph {
+    let mut g = three_cycle();
+    g.edges.clear();
+    apply_ops(
+        &g,
+        &[
+            add_edge("p/a/a.ts", "q/c/c.ts"),
+            add_edge("q/c/c.ts", "p/a/a.ts"),
+            add_edge("p/b/b.ts", "q/d/d.ts"),
+            add_edge("q/d/d.ts", "p/b/b.ts"),
+        ],
+    )
+    .expect("edges")
+}
+
+#[test]
+fn moving_instead_of_cutting_a_target_cycle_fails_verification() {
+    let g = two_cycles();
+    let ops = [cut_edge("p/a", "q/c"), move_to("p/a", "r")];
+    let b = brief(&g, &ops, &[], DenyCycles::Module);
+    let res = verify(&b, &g, &ops[1..], &[]);
+    assert_eq!(failed(&res, "resolved_cycle"), 1, "{res:?}");
+}
+
+#[test]
+fn moved_cycle_that_the_brief_does_not_resolve_still_passes() {
+    let g = two_cycles();
+    let ops = [cut_edge("p/b", "q/d"), move_to("p/a", "r")];
+    let res = verify(&brief(&g, &ops, &[], DenyCycles::Module), &g, &ops, &[]);
+    assert_eq!(res.status, BriefCheckStatus::Pass, "{res:?}");
+}
