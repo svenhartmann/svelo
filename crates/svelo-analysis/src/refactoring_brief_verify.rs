@@ -415,6 +415,37 @@ fn check_added_edges(inv: &TargetInvariants, file_graph: &Graph, checks: &mut Ve
     }
 }
 
+/// `new_name -> old_name` of the brief's moves. Only for "no new ..." checks:
+/// a merge has no unique way back, and a moved cycle is not a resolved one.
+fn moved_back(inv: &TargetInvariants) -> BTreeMap<&str, &str> {
+    inv.relocated_nodes
+        .iter()
+        .map(|r| (r.new_name.as_str(), r.old_name.as_str()))
+        .collect()
+}
+
+/// `name` as it was before the moves, matching whole path segments only.
+fn original_name(moves: &BTreeMap<&str, &str>, name: &str) -> String {
+    let mut name = name.to_string();
+    // shortcut: at most 8 stacked moves of one subtree, raise if a brief needs more.
+    for _ in 0..8 {
+        let ends = std::iter::once(name.len()).chain(name.rmatch_indices('/').map(|(i, _)| i));
+        let mapped = ends
+            .filter_map(|end| moves.get(&name[..end]).map(|old| (end, *old)))
+            .next()
+            .map(|(end, old)| format!("{old}{}", &name[end..]));
+        match mapped {
+            Some(mapped) => name = mapped,
+            None => break,
+        }
+    }
+    name
+}
+
+fn original_members(moves: &BTreeMap<&str, &str>, members: &BTreeSet<String>) -> Vec<String> {
+    members.iter().map(|m| original_name(moves, m)).collect()
+}
+
 fn check_no_new_cycles(
     inv: &TargetInvariants,
     current_sccs: &[CurrentScc],
@@ -433,12 +464,14 @@ fn check_no_new_cycles(
         .iter()
         .map(|c| c.members.iter().map(String::as_str).collect())
         .collect();
+    let moves = moved_back(inv);
     let mut new_found = false;
     for scc in current_sccs {
-        let is_known = baseline.contains(scc.hash.as_str())
+        let members = original_members(&moves, &scc.members);
+        let is_known = baseline.contains(cycle_hash(&members).as_str())
             || resolved_sets
                 .iter()
-                .any(|base| scc.members.iter().all(|m| base.contains(m.as_str())));
+                .any(|base| members.iter().all(|m| base.contains(m.as_str())));
         if !is_known {
             new_found = true;
             checks.push(BriefCheckItem {
@@ -482,15 +515,17 @@ fn check_no_new_file_cycles(
         .iter()
         .map(|c| c.members.iter().map(String::as_str).collect())
         .collect();
+    let moves = moved_back(inv);
     let mut new_found = false;
     for scc in &current_file_sccs {
         if mod_hashes.contains(scc.hash.as_str()) {
             continue;
         }
-        let is_known = baseline_hashes.contains(scc.hash.as_str())
+        let members = original_members(&moves, &scc.members);
+        let is_known = baseline_hashes.contains(cycle_hash(&members).as_str())
             || baseline_sets
                 .iter()
-                .any(|base| scc.members.iter().all(|m| base.contains(m.as_str())));
+                .any(|base| members.iter().all(|m| base.contains(m.as_str())));
         if !is_known {
             new_found = true;
             checks.push(BriefCheckItem {
@@ -568,9 +603,12 @@ fn check_no_new_dep_rules(
         .map(|v| (v.rule.as_str(), v.from.as_str(), v.to.as_str()))
         .collect();
     let current = dependency_rule_violations(file_graph, dependency_rules)?;
+    let moves = moved_back(inv);
     let mut new_found = false;
     for (rule, from, to, evidence) in current {
-        if !baseline.contains(&(rule.as_str(), from.as_str(), to.as_str())) {
+        let was_from = original_name(&moves, &from);
+        let was_to = original_name(&moves, &to);
+        if !baseline.contains(&(rule.as_str(), was_from.as_str(), was_to.as_str())) {
             new_found = true;
             checks.push(BriefCheckItem {
                 check: "no_new_dependency_violations".into(),
