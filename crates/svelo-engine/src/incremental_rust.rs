@@ -1,17 +1,21 @@
 //! Rust edges of changed files, from the full check's own resolver on a subset.
 //!
 //! The subset is every Rust file of each changed file's crate, plus every crate
-//! carrying a package name whose dependency identifier occurs in the changed text.
+//! carrying a package name whose dependency identifier occurs in the changed
+//! text, plus the module trees of those files: `mod` edges of the cached graph
+//! and `#[path]` targets of the changed text.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Component, Path};
+use std::time::Instant;
 
-use svelo_core::{Edge, NodeId, Ref, SveloError};
+use svelo_core::{Edge, Graph, NodeId, Ref, SveloError};
 use svelo_extract::strip_root;
 use svelo_semantic::rust_imports;
 use svelo_semantic::scanned_file::ScannedFile;
 
+use crate::cache::CacheEntry;
 use crate::pipeline::{crate_directory, read_manifest};
 
 /// One unresolved import encountered during incremental resolution.
@@ -34,7 +38,7 @@ pub(crate) struct ChangedRust<'a> {
 pub(crate) struct RustPatch {
     /// Outgoing edges of the changed files.
     pub(crate) edges: Vec<Edge>,
-    /// Changed files that do not parse; their cached edges stay.
+    /// Files that do not parse; cached edges from and to them stay.
     pub(crate) unparsed: BTreeSet<NodeId>,
     pub(crate) diagnostics: Vec<PatchDiagnostic>,
 }
@@ -57,23 +61,27 @@ pub(crate) fn is_walked(root: &Path, rel_path: &str) -> bool {
     is_file
 }
 
+/// `None` once `deadline` passes while the subset is parsed.
 pub(crate) fn patch_rust(
     root: &Path,
-    cached: &[&str],
+    entry: &CacheEntry,
     changed: &[ChangedRust],
     source_roots: &[String],
     node_of: &HashMap<String, NodeId>,
-) -> Result<RustPatch, SveloError> {
+    deadline: Option<Instant>,
+) -> Result<Option<RustPatch>, SveloError> {
     if changed.is_empty() {
-        return Ok(RustPatch::default());
+        return Ok(Some(RustPatch::default()));
     }
-    let files: Vec<ScannedFile> = subset(root, cached, changed)
+    let files: Vec<ScannedFile> = subset(root, entry, changed)
         .into_iter()
         .map(|rel| scanned(rel, source_roots))
         .collect();
-    let (edges, warnings) = rust_imports::edges(root, &files)?;
+    let Some((edges, warnings)) = rust_imports::edges_until(root, &files, deadline)? else {
+        return Ok(None);
+    };
     let mut patch = RustPatch::default();
-    report(changed, &warnings, &mut patch);
+    report(&files, changed, &warnings, node_of, &mut patch);
     let from_changed: BTreeSet<NodeId> = changed.iter().map(|f| f.node_id).collect();
     let mut grouped: BTreeMap<(NodeId, NodeId), Vec<Ref>> = BTreeMap::new();
     for (from, to, evidence) in edges {
@@ -97,7 +105,7 @@ pub(crate) fn patch_rust(
             }
         })
         .collect();
-    Ok(patch)
+    Ok(Some(patch))
 }
 
 fn scanned(rel_path: &str, source_roots: &[String]) -> ScannedFile {
@@ -112,9 +120,20 @@ fn scanned(rel_path: &str, source_roots: &[String]) -> ScannedFile {
     }
 }
 
-/// The resolver's parse and unresolved-import warnings about changed files.
-fn report(changed: &[ChangedRust], warnings: &[String], patch: &mut RustPatch) {
-    let by_name: HashMap<&str, &ChangedRust> = changed.iter().map(|f| (f.stripped, f)).collect();
+/// The resolver's warnings: parse errors of any subset file, unresolved
+/// imports of changed files.
+fn report(
+    files: &[ScannedFile],
+    changed: &[ChangedRust],
+    warnings: &[String],
+    node_of: &HashMap<String, NodeId>,
+    patch: &mut RustPatch,
+) {
+    let paths: HashMap<&str, &str> = files
+        .iter()
+        .map(|f| (f.stripped.as_str(), f.rel_path.as_str()))
+        .collect();
+    let changed: BTreeSet<&str> = changed.iter().map(|f| f.stripped).collect();
     for warning in warnings {
         let parse = warning
             .strip_prefix("Rust import analysis could not parse ")
@@ -122,29 +141,100 @@ fn report(changed: &[ChangedRust], warnings: &[String], patch: &mut RustPatch) {
             .map(|(name, _)| (name, None));
         let unresolved = || {
             let (name, rest) = warning.split_once("` in ")?.1.split_once(" (line ")?;
-            Some((name, rest.split_once(')')?.0.parse().ok()))
+            let line = rest.split_once(')')?.0.parse().ok();
+            changed.contains(name).then_some((name, line))
         };
         let Some((name, line)) = parse.or_else(unresolved) else {
             continue;
         };
-        let Some(file) = by_name.get(name) else {
+        let Some(file) = paths.get(name) else {
             continue;
         };
         if parse.is_some() {
-            patch.unparsed.insert(file.node_id);
+            patch.unparsed.extend(node_of.get(name));
         }
         patch.diagnostics.push(PatchDiagnostic {
-            file: file.rel_path.to_string(),
+            file: (*file).to_string(),
             line,
             message: warning.clone(),
         });
     }
 }
 
-fn subset<'a>(root: &Path, cached: &[&'a str], changed: &[ChangedRust<'a>]) -> BTreeSet<&'a str> {
-    let all: BTreeSet<&'a str> = cached
-        .iter()
-        .copied()
+/// Files joined by a `mod name;` edge of the cached graph, in both directions.
+fn mod_links<'a>(
+    graph: &'a Graph,
+    source_names: impl Iterator<Item = (&'a str, &'a str)>,
+) -> HashMap<&'a str, Vec<&'a str>> {
+    let mut paths: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (rel, node_name) in source_names {
+        paths.entry(node_name).or_default().push(rel);
+    }
+    let of = |id| graph.node_name(id).and_then(|name| paths.get(name));
+    let mut links: HashMap<&str, Vec<&str>> = HashMap::new();
+    let is_mod = |r: &Ref| r.raw.starts_with("mod ") && r.raw.ends_with(';');
+    for edge in graph.edges.iter().filter(|e| e.refs.iter().any(is_mod)) {
+        let (Some(from), Some(to)) = (of(edge.from), of(edge.to)) else {
+            continue;
+        };
+        for &a in from {
+            for &b in to {
+                links.entry(a).or_default().push(b);
+                links.entry(b).or_default().push(a);
+            }
+        }
+    }
+    links
+}
+
+/// Files named by `#[path = "…"]` in a changed file, relative to its
+/// directory as the resolver reads them.
+fn path_targets<'a>(file: &ChangedRust<'a>) -> impl Iterator<Item = String> + 'a {
+    let rel_path = file.rel_path;
+    file.text.split("#[path").skip(1).filter_map(move |rest| {
+        let value = rest.trim_start().strip_prefix('=')?.split('"').nth(1)?;
+        let mut parts: Vec<&str> = rel_path.split('/').collect();
+        parts.pop();
+        for part in value.split('/') {
+            match part {
+                "." | "" => {}
+                ".." => {
+                    parts.pop()?;
+                }
+                other => parts.push(other),
+            }
+        }
+        Some(parts.join("/"))
+    })
+}
+
+/// Add every file of `all` whose module tree touches `selected`.
+fn module_closure<'a>(
+    selected: &mut BTreeSet<&'a str>,
+    all: &BTreeSet<&'a str>,
+    links: &HashMap<&'a str, Vec<&'a str>>,
+) {
+    let mut open: Vec<&'a str> = selected.iter().copied().collect();
+    while let Some(file) = open.pop() {
+        for next in links.get(file).into_iter().flatten() {
+            if let Some(&next) = all.get(next)
+                && selected.insert(next)
+            {
+                open.push(next);
+            }
+        }
+    }
+}
+
+fn subset<'a>(
+    root: &Path,
+    entry: &'a CacheEntry,
+    changed: &[ChangedRust<'a>],
+) -> BTreeSet<&'a str> {
+    let all: BTreeSet<&'a str> = entry
+        .source_names
+        .keys()
+        .map(String::as_str)
         .chain(changed.iter().map(|f| f.rel_path))
         .filter(|rel| rel.ends_with(".rs"))
         .collect();
@@ -160,13 +250,21 @@ fn subset<'a>(root: &Path, cached: &[&'a str], changed: &[ChangedRust<'a>]) -> B
         }
     }
     crates.extend(dependency_crates(root, &all, &crates, changed));
-    all.into_iter()
+    let mut selected: BTreeSet<&'a str> = all
+        .iter()
+        .copied()
         .filter(|rel| {
             crate_directory(rel).is_some_and(|d| crates.contains(d))
                 || loose.iter().any(|d| Path::new(rel).starts_with(d))
         })
-        .filter(|rel| is_walked(root, rel))
-        .collect()
+        .collect();
+    let targets = changed.iter().flat_map(path_targets);
+    selected.extend(targets.filter_map(|target| all.get(target.as_str()).copied()));
+    let names = entry.source_names.iter();
+    let links = mod_links(&entry.graph, names.map(|(r, n)| (r.as_str(), n.as_str())));
+    module_closure(&mut selected, &all, &links);
+    selected.retain(|rel| is_walked(root, rel));
+    selected
 }
 
 /// Every directory of each package the changed text may depend on, so that a

@@ -683,7 +683,7 @@ fn collect(
         .map_err(|error| error.to_string())
         .and_then(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()));
         let parsed = text.and_then(|text| {
-            syn::parse_file(&text)
+            crate::rust_parse::parse_file(&text)
                 .map(|syntax| (syntax, text))
                 .map_err(|error| error.to_string())
         });
@@ -905,7 +905,7 @@ impl RustExclusionScanner<'_> {
         let Ok(text) = String::from_utf8(bytes) else {
             return;
         };
-        let Ok(syntax) = syn::parse_file(&text) else {
+        let Ok(syntax) = crate::rust_parse::parse_file(&text) else {
             return;
         };
         let norm_rel = normalize_rel(rel_path);

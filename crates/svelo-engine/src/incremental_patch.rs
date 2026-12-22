@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
+use std::time::Instant;
 
 use svelo_core::{Edge, Graph, Node, NodeId, NodeKind, Ref, SveloError};
 use svelo_extract::{
@@ -54,7 +55,8 @@ pub(crate) fn patch_cached_graph(
     entry: &CacheEntry,
     source_roots: &[String],
     rel_paths: &[String],
-) -> Result<PatchOutcome, SveloError> {
+    deadline: Option<Instant>,
+) -> Result<Option<PatchOutcome>, SveloError> {
     let mut graph = entry.graph.clone();
     let mut tables = ResolveTables::build(&graph, entry, source_roots);
     let mut extracted = Vec::new();
@@ -73,7 +75,9 @@ pub(crate) fn patch_cached_graph(
     }
 
     let decl_map = DeclMap::new(&tables.declarations, &tables.all_stripped);
-    let rust = patch_rust_files(root, entry, &tables, &extracted)?;
+    let Some(rust) = patch_rust_files(root, entry, &tables, &extracted, deadline)? else {
+        return Ok(None);
+    };
     let replaced: HashSet<NodeId> = extracted
         .iter()
         .map(|f| f.node_id)
@@ -82,7 +86,11 @@ pub(crate) fn patch_cached_graph(
         .collect();
     graph
         .edges
-        .retain(|e| !replaced.contains(&e.from) && !deleted_ids.contains(&e.to));
+        // A file that does not parse cannot be resolved into; keep what was.
+        .retain(|e| {
+            (!replaced.contains(&e.from) || rust.unparsed.contains(&e.to))
+                && !deleted_ids.contains(&e.to)
+        });
 
     graph.edges.extend(rust.edges);
     let mut diagnostics = rust.diagnostics;
@@ -91,11 +99,11 @@ pub(crate) fn patch_cached_graph(
     }
     graph.edges.sort_by_key(|e| (e.from, e.to));
 
-    Ok(PatchOutcome {
+    Ok(Some(PatchOutcome {
         graph,
         touched_nodes,
         diagnostics,
-    })
+    }))
 }
 
 fn patch_rust_files(
@@ -103,8 +111,8 @@ fn patch_rust_files(
     entry: &CacheEntry,
     tables: &ResolveTables,
     extracted: &[ChangedFile],
-) -> Result<RustPatch, SveloError> {
-    let cached: Vec<&str> = entry.source_names.keys().map(String::as_str).collect();
+    deadline: Option<Instant>,
+) -> Result<Option<RustPatch>, SveloError> {
     let changed: Vec<ChangedRust> = extracted
         .iter()
         .filter(|f| f.lang == Lang::Rust)
@@ -117,10 +125,11 @@ fn patch_rust_files(
         .collect();
     patch_rust(
         root,
-        &cached,
+        entry,
         &changed,
         &tables.source_roots,
         &tables.stripped_to_node,
+        deadline,
     )
 }
 

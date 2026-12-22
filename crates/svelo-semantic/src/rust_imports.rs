@@ -3,19 +3,23 @@
 //! crates, macro expansion and cfg evaluation are intentionally outside this index.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
+use std::time::Instant;
 
 use proc_macro2::{Spacing, TokenStream, TokenTree};
-use sha2::{Digest, Sha256};
 use svelo_core::{Ref, SveloError};
 use syn::{Item, UseTree, spanned::Spanned, visit::Visit};
 
 use crate::scanned_file::ScannedFile;
 
+#[path = "rust_imports_manifest.rs"]
+mod manifest;
 #[path = "rust_imports_opaque.rs"]
 mod opaque;
+pub use manifest::{Manifest, crate_directory, hash_manifests, read_manifest};
 
 type Edge = (String, String, Ref);
-const MANIFEST_LIMIT: u64 = 1024 * 1024;
+/// Edges plus warnings.
+type Resolved = (Vec<Edge>, Vec<String>);
 #[derive(Clone)]
 struct Import {
     file: String,
@@ -671,58 +675,6 @@ fn glob(unit: &Unit<'_>, module: &[String], path: &[String], depth: u8) -> Found
     Some(only)
 }
 
-pub struct Manifest {
-    pub package: String,
-    /// Identifier used in code → local package it names.
-    pub dependencies: BTreeMap<String, String>,
-}
-/// The package directory of a source file: the parent of its `src` ancestor.
-pub fn crate_directory(file: &str) -> Option<&Path> {
-    Path::new(file)
-        .ancestors()
-        .skip(1)
-        .find(|dir| dir.file_name().is_some_and(|name| name == "src"))?
-        .parent()
-}
-pub fn read_manifest(root: &Path, directory: &Path) -> Option<Manifest> {
-    let path = directory.join("Cargo.toml");
-    let bytes =
-        svelo_flow_common::project_files::read_repo_file(root, &path, MANIFEST_LIMIT).ok()?;
-    let table: toml::Table = std::str::from_utf8(&bytes).ok()?.parse().ok()?;
-    let package = table.get("package")?.get("name")?.as_str()?.to_owned();
-    // A binary reaches its own library under the package name.
-    let mut dependencies = BTreeMap::from([(package.replace('-', "_"), package.clone())]);
-    let declared = table.get("dependencies").and_then(|d| d.as_table());
-    for (key, value) in declared.into_iter().flatten() {
-        let workspace = value.get("workspace").and_then(|w| w.as_bool()) == Some(true);
-        if workspace || value.get("path").is_some() {
-            let target = value.get("package").and_then(|p| p.as_str()).unwrap_or(key);
-            dependencies.insert(key.replace('-', "_"), target.to_owned());
-        }
-    }
-    Some(Manifest {
-        package,
-        dependencies,
-    })
-}
-/// Hash the manifests that decide crate edges for these Rust sources.
-pub fn hash_manifests<'a>(
-    root: &Path,
-    rust_files: impl Iterator<Item = &'a str>,
-    hash: &mut Sha256,
-) {
-    let directories: BTreeSet<_> = rust_files.filter_map(crate_directory).collect();
-    for directory in directories {
-        let path = directory.join("Cargo.toml");
-        if let Ok(bytes) =
-            svelo_flow_common::project_files::read_repo_file(root, &path, MANIFEST_LIMIT)
-        {
-            hash.update(path.to_string_lossy().as_bytes());
-            hash.update((bytes.len() as u64).to_le_bytes());
-            hash.update(bytes);
-        }
-    }
-}
 /// Edges from imports and paths rooted at a declared workspace crate. A package
 /// name found in two directories is ambiguous and links nowhere.
 fn workspace_edges(root: &Path, units: &[(String, Unit<'_>)]) -> Vec<Edge> {
@@ -932,8 +884,17 @@ fn import_edges(
     edges
 }
 
+pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<Resolved, SveloError> {
+    Ok(edges_until(root, files, None)?.unwrap_or_default())
+}
+
+/// [`edges`], giving up with `None` once `deadline` passes before a file is parsed.
 #[tracing::instrument(skip_all)]
-pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<(Vec<Edge>, Vec<String>), SveloError> {
+pub fn edges_until(
+    root: &Path,
+    files: &[ScannedFile],
+    deadline: Option<Instant>,
+) -> Result<Option<Resolved>, SveloError> {
     let rs_files: Vec<&ScannedFile> = files.iter().filter(|f| f.lang == "rs").collect();
     let read_chunks = svelo_flow_common::parallel::map_chunks(&rs_files, 16, |chunk| {
         let mut out = Vec::with_capacity(chunk.len());
@@ -948,7 +909,10 @@ pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<(Vec<Edge>, Vec<Strin
     let mut warnings = Vec::new();
     for chunk in read_chunks {
         for (file, source) in chunk? {
-            match syn::parse_file(&source) {
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return Ok(None);
+            }
+            match crate::rust_parse::parse_file(&source) {
                 Ok(syntax) => {
                     sources.insert(file.rel_path.clone(), (source, syntax));
                 }
@@ -978,5 +942,5 @@ pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<(Vec<Edge>, Vec<Strin
             (names[&from].clone(), names[&to].clone(), evidence)
         })
         .collect();
-    Ok((edges, warnings))
+    Ok(Some((edges, warnings)))
 }
