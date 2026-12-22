@@ -10,11 +10,11 @@ use crate::plan_validation::{
 use crate::plan_validation_tests::build;
 use crate::simulate::{SimOp, simulate};
 
-const M: NodeKind = NodeKind::Module;
-const F: NodeKind = NodeKind::File;
+pub(crate) const M: NodeKind = NodeKind::Module;
+pub(crate) const F: NodeKind = NodeKind::File;
 
 /// 3-cycle `p/a -> p/b -> q/c -> p/a`; `q/d` and the empty `r` stay outside.
-fn three_cycle() -> Graph {
+pub(crate) fn three_cycle() -> Graph {
     build(
         &[
             ("p", M, None),
@@ -45,14 +45,14 @@ fn move_to(node: &str, new_parent: &str) -> SimOp {
     }
 }
 
-fn add_edge(from: &str, to: &str) -> SimOp {
+pub(crate) fn add_edge(from: &str, to: &str) -> SimOp {
     SimOp::AddEdge {
         from: from.into(),
         to: to.into(),
     }
 }
 
-fn run(
+pub(crate) fn run(
     g: &Graph,
     ops: &[SimOp],
     layers: &[LayerConfig],
@@ -151,7 +151,7 @@ const NEW_EDGES: usize = 237;
 
 /// `core` may not depend on `app`; `core/a_old` already does. `NEW_EDGES`
 /// further `core/mNNN` modules are free to add the same kind of edge.
-fn violated_pair() -> (Graph, Vec<LayerConfig>) {
+pub(crate) fn violated_pair() -> (Graph, Vec<LayerConfig>) {
     let mut names: Vec<(String, NodeKind, Option<String>)> = vec![
         ("app".into(), M, None),
         ("app/billing".into(), M, Some("app".into())),
@@ -237,7 +237,7 @@ fn rule(from: &str) -> DependencyRule {
 }
 
 /// `p/a/a.ts -> q/c/c.ts` violates `rule`, without any cycle.
-fn rule_project() -> Graph {
+pub(crate) fn rule_project() -> Graph {
     let mut g = three_cycle();
     g.edges.clear();
     crate::simulate::apply_ops(&g, &[add_edge("p/a/a.ts", "q/c/c.ts")]).expect("edge")

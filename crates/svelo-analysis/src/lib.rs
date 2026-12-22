@@ -58,6 +58,8 @@ mod plan_validation;
 #[cfg(test)]
 mod plan_validation_identity_tests;
 #[cfg(test)]
+mod plan_validation_merge_tests;
+#[cfg(test)]
 mod plan_validation_tests;
 mod refactoring_brief;
 #[cfg(test)]
