@@ -189,15 +189,19 @@ fn error(message: impl std::fmt::Display) -> SveloError {
 /// `git -c` values disabling the drivers named in `git config --null --list
 /// --name-only` output. Even --no-ext-diff/--no-textconv can invoke Git
 /// clean/process filters, so every comparison reads only their names.
-pub(crate) fn filter_driver_overrides(names: &[u8]) -> Result<Vec<String>, std::str::Utf8Error> {
+pub(crate) fn filter_driver_overrides(names: &[u8]) -> Result<Vec<String>, String> {
     let mut overrides = BTreeSet::new();
     for key in names.split(|byte| *byte == 0).filter(|key| !key.is_empty()) {
-        let key = std::str::from_utf8(key)?;
+        let key = std::str::from_utf8(key).map_err(|error| error.to_string())?;
         if key.starts_with("filter.")
             && [".clean", ".process", ".required"]
                 .iter()
                 .any(|suffix| key.ends_with(suffix))
         {
+            // `git -c` splits at the first `=`: such a driver cannot be overridden, so refuse.
+            if key.contains('=') {
+                return Err(format!("cannot disable Git filter driver key `{key}`"));
+            }
             overrides.insert(format!(
                 "{key}={}",
                 if key.ends_with(".required") {

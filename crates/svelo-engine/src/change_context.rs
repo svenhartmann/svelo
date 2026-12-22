@@ -290,8 +290,7 @@ pub(crate) fn changed_files(root: &Path, base: &str) -> Result<DiffSelection, Sv
         .ok_or_else(|| invalid("Project path is not UTF-8."))?;
     let pathspec = if relative.is_empty() { "." } else { relative };
     let names = git(&repository, &["config", "--null", "--list", "--name-only"])?;
-    let overrides = crate::quality_gate::filter_driver_overrides(&names)
-        .map_err(|_| invalid("Invalid Git configuration key."))?;
+    let overrides = crate::quality_gate::filter_driver_overrides(&names).map_err(invalid)?;
     let mut arguments: Vec<&str> = overrides
         .iter()
         .flat_map(|value| ["-c", value.as_str()])
@@ -577,7 +576,10 @@ mod tests {
                 },
             );
             assert!(!marker.exists(), "git diff ran filter driver {key}");
-            let message = result.err().expect("must fail closed").to_string();
+            let message = result
+                .map(|_| ())
+                .expect_err("must fail closed")
+                .to_string();
             assert!(message.contains(&key), "{message}");
         }
     }

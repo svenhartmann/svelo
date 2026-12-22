@@ -437,7 +437,10 @@ fn quality_diff_refuses_a_filter_driver_that_cannot_be_overridden() {
             !root.path().join("gate-filter-ran").exists(),
             "quality comparison ran filter driver {key}"
         );
-        let message = result.err().expect("must fail closed").to_string();
+        let message = result
+            .map(|_| ())
+            .expect_err("must fail closed")
+            .to_string();
         assert!(message.contains(&key), "{message}");
     }
 }
