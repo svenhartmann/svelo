@@ -1,8 +1,11 @@
 //! `check --changed`: deep input, and module trees the directory rule misses.
 
 use std::path::Path;
+use std::time::Instant;
 
+use crate::cache::load_for_incremental;
 use crate::effective::analyze_run_quiet;
+use crate::incremental_patch::patch_cached_graph;
 use crate::incremental_rust_tests::{Edges, Repo, edges_of, has_edge, incomplete, repo, write};
 use crate::pipeline::Level;
 
@@ -153,4 +156,18 @@ fn deep_modules_in_the_changed_file() {
 #[test]
 fn deep_parentheses_in_an_unchanged_file() {
     deep_input_keeps_edges(B, &parens(5000));
+}
+
+#[test]
+fn an_expired_deadline_gives_no_patched_graph() {
+    let repo = repo("use crate::b::X;\n");
+    let entry = load_for_incremental(&repo.root).expect("warm cache");
+    let changed = [A.to_string()];
+    let patch = |deadline| {
+        patch_cached_graph(&repo.root, &entry, &[], &changed, deadline)
+            .expect("patch")
+            .is_some()
+    };
+    assert!(!patch(Some(Instant::now())));
+    assert!(patch(None));
 }

@@ -2,12 +2,13 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::Instant;
 
 use svelo_core::Config;
 use svelo_extract::Extraction;
 
 use crate::rust_calls::{analyze_with, collect_rust_dead_code_exclusions};
-use crate::rust_imports::edges;
+use crate::rust_imports::{edges, edges_until};
 use crate::scanned_file::ScannedFile;
 
 pub(crate) fn parens(depth: usize) -> String {
@@ -68,4 +69,14 @@ fn the_call_analyses_survive_deep_nesting() {
     let config = Config::default();
     analyze_with(tmp.path(), &config, None);
     collect_rust_dead_code_exclusions(tmp.path(), &config);
+}
+
+#[test]
+fn an_expired_deadline_stops_the_parse() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let files = scanned(tmp.path(), "pub fn f() {}\n");
+    let expired = edges_until(tmp.path(), &files, Some(Instant::now())).expect("edges");
+    assert!(expired.is_none());
+    let open = edges_until(tmp.path(), &files, None).expect("edges");
+    assert!(open.is_some());
 }
