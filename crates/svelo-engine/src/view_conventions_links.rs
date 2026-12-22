@@ -316,3 +316,52 @@ pub(super) fn endpoint_called(root: &Path, flow: &UiFlow) -> Vec<Finding> {
         ))
     }).collect()
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::symlink;
+    use std::path::Path;
+
+    use super::{base_href, generated_client_config};
+
+    fn write(root: &Path, path: &str, text: &str) {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn base_href_ignores_a_directory_symlink_out_of_the_root() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        write(outside.path(), "index.html", "<base href=\"/evil/\" />");
+        symlink(outside.path(), root.path().join("linked")).unwrap();
+        assert_eq!(base_href(root.path()), "/");
+    }
+
+    #[test]
+    fn client_config_search_ignores_a_directory_symlink_out_of_the_root() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        write(outside.path(), "nswag.json", "{}");
+        symlink(outside.path(), root.path().join("linked")).unwrap();
+        assert_eq!(generated_client_config(root.path()), None);
+    }
+
+    /// Entering the link reads the root's files once per level until the OS
+    /// refuses the path (32 or 40 links), which passes the 20 000 file cap.
+    /// One link per tree only: two would make the walk exponential.
+    #[test]
+    fn a_directory_symlink_to_itself_or_its_parent_is_not_entered() {
+        for (link, target) in [("loop", "."), ("sub/up", "..")] {
+            let root = tempfile::tempdir().unwrap();
+            for i in 0..1_000 {
+                write(root.path(), &format!("f{i}.txt"), "");
+            }
+            std::fs::create_dir_all(root.path().join("sub")).unwrap();
+            symlink(target, root.path().join(link)).unwrap();
+            let found = generated_client_config(root.path());
+            assert_eq!(found, None, "{link} -> {target} was entered");
+        }
+    }
+}
