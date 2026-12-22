@@ -634,3 +634,129 @@ mod test_impact_resolution {
         assert_eq!(stale_report.tests.count, None);
     }
 }
+
+mod layer_pairs {
+    use super::*;
+
+    /// 12 violations `ui/sNN.ts -> db/tNN.ts` plus two clean files in `ui`.
+    fn setup(root: &Path, depth: u8, ui_globs: &str, may_depend_on: &str) -> LoadedConfig {
+        write(
+            root,
+            "svelo.toml",
+            &format!(
+                "derive_layers = false\n[project]\nsource_roots = [\"src\"]\nlanguages = [\"ts\"]\n[modules]\ndepth = {depth}\n[[layers]]\nname = \"ui\"\ncontains = [{ui_globs}]\nmay_depend_on = [{may_depend_on}]\n[[layers]]\nname = \"db\"\ncontains = [\"db\", \"db/**\"]\nmay_depend_on = []\n"
+            ),
+        );
+        for i in 1..=12 {
+            write(
+                root,
+                &format!("src/db/t{i:02}.ts"),
+                &format!("export const t{i:02} = () => {i};\n"),
+            );
+            write(
+                root,
+                &format!("src/ui/s{i:02}.ts"),
+                &format!(
+                    "import {{ t{i:02} }} from '../db/t{i:02}';\nexport const s{i:02} = () => t{i:02}();\n"
+                ),
+            );
+        }
+        write(root, "src/ui/s1.ts", "export const s1 = () => 1;\n");
+        write(root, "src/ui/clean.ts", "export const clean = () => 0;\n");
+        load_config(None, root).expect("layer fixture svelo.toml must parse")
+    }
+
+    const UI: &str = "\"ui\", \"ui/**\"";
+
+    fn run(root: &Path, loaded: &LoadedConfig, target: &str) -> PreflightReport {
+        build_preflight(root, &loaded.config, &targets_req(&[target])).unwrap()
+    }
+
+    fn layer_hits(report: &PreflightReport) -> Vec<&String> {
+        report
+            .layers_and_rules
+            .items
+            .iter()
+            .filter(|item| item.contains("] layer-"))
+            .collect()
+    }
+
+    fn assert_only_edge_12(report: &PreflightReport) {
+        let hits = layer_hits(report);
+        assert_eq!(hits.len(), 1, "{:?}", report.layers_and_rules);
+        assert!(hits[0].starts_with("[error] "), "{hits:?}");
+        assert!(hits[0].contains("ui/s12.ts -> db/t12.ts"), "{hits:?}");
+        assert!(report.risk_level >= PreflightRiskLevel::High);
+    }
+
+    #[test]
+    fn source_of_the_twelfth_violation_is_high_risk() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 5, UI, "");
+        assert_only_edge_12(&run(dir.path(), &loaded, "src/ui/s12.ts"));
+    }
+
+    #[test]
+    fn target_of_the_twelfth_violation_is_high_risk() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 5, UI, "");
+        assert_only_edge_12(&run(dir.path(), &loaded, "src/db/t12.ts"));
+    }
+
+    /// Guard: in the module view the pair's evidence stops at 10 refs, `s12` must not fall off.
+    #[test]
+    fn module_view_keeps_the_finding_for_the_twelfth_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 0, UI, "");
+        let report = run(dir.path(), &loaded, "src/ui/s12.ts");
+        assert!(
+            !layer_hits(&report).is_empty(),
+            "{:?}",
+            report.layers_and_rules
+        );
+        assert!(report.risk_level >= PreflightRiskLevel::High);
+    }
+
+    #[test]
+    fn clean_files_of_the_same_layer_pair_get_no_finding() {
+        for depth in [5, 0] {
+            let dir = tempfile::tempdir().unwrap();
+            let loaded = setup(dir.path(), depth, UI, "");
+            // `ui/s1.ts` is also a name lookalike of the violating `ui/s12.ts`.
+            for target in ["src/ui/clean.ts", "src/ui/s1.ts"] {
+                let report = run(dir.path(), &loaded, target);
+                assert!(
+                    layer_hits(&report).is_empty(),
+                    "depth {depth} {target}: {:?}",
+                    report.layers_and_rules
+                );
+                assert!(report.risk_level < PreflightRiskLevel::High);
+            }
+        }
+    }
+
+    #[test]
+    fn allowed_layer_dependency_is_no_finding() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 5, UI, "\"db\"");
+        let report = run(dir.path(), &loaded, "src/ui/s12.ts");
+        assert!(
+            layer_hits(&report).is_empty(),
+            "{:?}",
+            report.layers_and_rules
+        );
+    }
+
+    #[test]
+    fn layer_globs_naming_only_the_module_still_apply() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 0, "\"ui\"", "");
+        let report = run(dir.path(), &loaded, "src/ui/s03.ts");
+        assert!(
+            !layer_hits(&report).is_empty(),
+            "{:?}",
+            report.layers_and_rules
+        );
+        assert!(report.risk_level >= PreflightRiskLevel::High);
+    }
+}
