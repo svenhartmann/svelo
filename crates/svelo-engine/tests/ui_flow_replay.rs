@@ -263,3 +263,65 @@ fn path_to_starts_at_a_marked_start_screen_without_a_root_route() {
         path_to(&flow, "Basket", &Assignment::default()).expect("path from the marked start");
     assert_eq!(path.len(), 1);
 }
+
+/// The script for `Home` signed in as `Admin`, with the given login path and
+/// start route.
+fn sign_in_script(
+    login_path: Option<&str>,
+    start_route: &str,
+    role: Option<&str>,
+) -> Result<String, String> {
+    let mut config = config();
+    config.views.run.get_mut("Web").unwrap().login_path = login_path.map(Into::into);
+    let flow = UiFlow {
+        screens: vec![screen("Home", start_route, None)],
+        ..UiFlow::default()
+    };
+    playwright_script(&flow, "Home", &[], &config, role)
+}
+
+#[test]
+fn sign_in_refuses_a_login_path_that_is_not_one_slash_on_the_base_url() {
+    let mut accepted = Vec::new();
+    for path in [
+        ".attacker.example",
+        "@attacker.example",
+        ":80@attacker.example",
+        "//attacker.example",
+        "/\\attacker.example",
+        "\\\\attacker.example",
+        "https://attacker.example",
+        "login",
+        "",
+        "/\t/attacker.example",
+        "/\n/attacker.example",
+        "/login\0",
+    ] {
+        // Configured, and taken from the start screen's route.
+        for (login_path, route) in [(Some(path), "/"), (None, path)] {
+            match sign_in_script(login_path, route, Some("Admin")) {
+                Err(why) if why.to_lowercase().contains("login") => {}
+                other => accepted.push(format!(
+                    "{path:?} (login_path {}): {}",
+                    login_path.is_some(),
+                    other.err().unwrap_or_else(|| "script written".into())
+                )),
+            }
+        }
+    }
+    assert!(accepted.is_empty(), "not refused:\n{}", accepted.join("\n"));
+}
+
+#[test]
+fn sign_in_keeps_a_login_path_with_a_query() {
+    let script = sign_in_script(Some("/login?x=1"), "/", Some("Admin")).unwrap();
+    assert!(script.contains("password, \"/login?x=1\");"), "{script}");
+    let script = sign_in_script(None, "/", Some("Admin")).unwrap();
+    assert!(script.contains("password, \"/\");"), "{script}");
+}
+
+#[test]
+fn a_script_without_a_role_ignores_the_login_path() {
+    let script = sign_in_script(Some("//attacker.example"), "/", None).unwrap();
+    assert!(!script.contains("attacker.example"), "{script}");
+}

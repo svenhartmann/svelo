@@ -127,3 +127,138 @@ fn replay_out_writes_a_playwright_script_outside_the_project() {
     let before: Vec<_> = fs::read_dir(project.path()).unwrap().collect();
     assert_eq!(before.len(), 2, "nothing written into the project");
 }
+
+/// `replay Orders --run` against `base_url` with an empty `PATH`, so neither
+/// `npx` nor `security` can start; returns exit code, stderr and the script.
+fn replay_run(base_url: &str, password: &str, role: bool) -> (i32, String, Option<String>) {
+    let (project, outside) = fixture();
+    let config = format!(
+        "[views.run.Web]\nbase_url = {}\n[views.run.Web.users.Clerk]\n\
+         login = \"clerk@example.org\"\n{password}\n",
+        serde_json::to_string(base_url).unwrap()
+    );
+    fs::write(outside.path().join("svelo.toml"), config).unwrap();
+    let empty = tempfile::tempdir().unwrap();
+    let file = outside.path().join("replay.spec.ts");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_svelo"));
+    command
+        .env("PATH", empty.path())
+        .arg("--config")
+        .arg(outside.path().join("svelo.toml"))
+        .args(["ui-flow", "replay"]);
+    // `Home` alone names two screens.
+    command.arg(if role {
+        "Orders"
+    } else {
+        "Web:Pages/Home.razor"
+    });
+    command.arg(project.path());
+    if role {
+        command.args(["--role", "Clerk"]);
+    }
+    let output = command
+        .arg("--out")
+        .arg(&file)
+        .arg("--run")
+        .output()
+        .unwrap();
+    (
+        output.status.code().unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+        fs::read_to_string(&file).ok(),
+    )
+}
+
+const PASSWORD_ENV: &str = "password_env = \"SVELO_PW_CLERK\"";
+const PASSWORD_KEYCHAIN: &str = "password_keychain = \"svelo-test-no-such-entry\"";
+const NPX_MISSING: &str = "--run needs npx";
+
+/// Every URL a browser could take somewhere else than this machine.
+const FOREIGN: &[&str] = &[
+    "http://attacker.example",
+    "https://attacker.example:7298/localhost",
+    "http://localhost.attacker.example",
+    "http://localhost@attacker.example",
+    "http://localhost:80@attacker.example",
+    "http://localhost\\@attacker.example",
+    "http://attacker.example\\@localhost",
+    "http://localhost#@attacker.example",
+    "http://attacker.example#@localhost",
+    "http://attacker.example?@localhost",
+    "http://127.attacker.example",
+    "http://127.0.0.1.attacker.example",
+    "http://127.0.0.1\t.attacker.example",
+    "http://[::1].attacker.example",
+    "http://[::1]@attacker.example",
+    "http://0.0.0.0",
+    "http://[::ffff:10.0.0.1]",
+    "//attacker.example",
+    "ftp://localhost",
+];
+
+#[test]
+fn replay_run_with_a_role_refuses_every_non_loopback_base_url() {
+    let mut wrong = Vec::new();
+    for password in [PASSWORD_ENV, PASSWORD_KEYCHAIN] {
+        for url in FOREIGN {
+            let (code, err, script) = replay_run(url, password, true);
+            // Refused before `npx`, hence before the keychain lookup after it.
+            let refused = code == 2
+                && err.to_lowercase().contains("loopback")
+                && !err.contains(NPX_MISSING)
+                && !err.contains("keychain entry");
+            if !refused || script.is_none() {
+                wrong.push(format!("{url:?} {password}: {code} {}", err.trim()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "not refused:\n{}", wrong.join("\n"));
+}
+
+#[test]
+fn replay_run_with_a_role_accepts_loopback_base_urls() {
+    for url in [
+        "https://localhost:7298",
+        "http://localhost",
+        "http://localhost:5000/app/",
+        "http://127.0.0.1:8080",
+        "https://127.1.2.3",
+        "http://[::1]",
+        "https://[::1]:7298/app",
+    ] {
+        for password in [PASSWORD_ENV, PASSWORD_KEYCHAIN] {
+            let (_, err, script) = replay_run(url, password, true);
+            assert!(err.contains(NPX_MISSING), "{url} {password}: {err}");
+            assert!(script.is_some(), "{url}");
+        }
+    }
+}
+
+#[test]
+fn replay_run_without_a_role_is_not_limited_to_loopback() {
+    let (_, err, script) = replay_run("https://app.example.org", PASSWORD_ENV, false);
+    assert!(err.contains(NPX_MISSING), "{err}");
+    assert!(script.unwrap().contains("https://app.example.org"));
+}
+
+#[test]
+fn replay_without_run_still_writes_a_script_for_a_foreign_host() {
+    let (project, outside) = fixture();
+    let config = CONFIG.replace("https://localhost:7298", "https://app.example.org");
+    fs::write(outside.path().join("svelo.toml"), config).unwrap();
+    let file = outside.path().join("orders.spec.ts");
+    let (code, _, err) = svelo(
+        project.path(),
+        outside.path(),
+        &[
+            "replay",
+            "Orders",
+            "--role",
+            "Clerk",
+            "--out",
+            file.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(code, 0, "{err}");
+    assert!(file.exists());
+}
