@@ -34,7 +34,18 @@ pub fn find_screens<'a>(flow: &'a UiFlow, query: &str) -> Vec<&'a Screen> {
 }
 
 fn screen<'a>(flow: &'a UiFlow, id: &str) -> Result<&'a Screen, String> {
-    (flow.screens.iter().find(|s| s.id == id)).ok_or_else(|| format!("no screen with id {id}"))
+    let mut same = flow.screens.iter().filter(|s| s.id == id);
+    let first = same
+        .next()
+        .ok_or_else(|| format!("no screen with id {id}"))?;
+    // Base URL, test user and keychain hang on the application: it must not depend on the pick.
+    if let Some(other) = same.find(|s| application(s) != application(first)) {
+        let (a, b) = (application(first), application(other));
+        return Err(format!(
+            "screen id {id} is not unique: applications {a:?} and {b:?}"
+        ));
+    }
+    Ok(first)
 }
 
 fn application(screen: &Screen) -> &str {
