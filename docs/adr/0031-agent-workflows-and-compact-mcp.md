@@ -217,7 +217,9 @@ reported as `incomplete_resolution` (in the full check: a warning). A
 evidence is cut to 1 KiB per import. Glob expansion deduplicates repeated globs
 per crate unit and stops once a unit exceeds 6,000,000 newly inserted glob
 aliases, reporting `incomplete_resolution` (full check: a warning) while keeping
-explicit edges.
+explicit edges. Glob expansion uses delta propagation per pass and also caps
+total propagation steps at 24,000,000 per unit (emitting the same
+`incomplete_resolution` / warning cutoff).
 
 Measured on this repository (release build, median of 5, warm cache, 16-core
 machine, load average 7–15):
@@ -229,8 +231,9 @@ machine, load average 7–15):
 | `crates/svelo-engine` | 410 ms | 460 ms | missed |
 | `crates/svelo-desktop` | 782 ms | 800 ms | missed |
 
-With `--budget-ms` the deadline is checked before each file is parsed, during
-glob expansion, and before the imports are resolved; one very large file can
+With `--budget-ms` the deadline is checked during subset selection, before each
+file is parsed, during glob and opaque-module propagation, and before the
+imports are resolved; one very large file can
 still overrun it. Once it has passed, the run returns `budget_exceeded` with a
 hint and no findings, and exits 0: the hook does not block the edit, and the
 change is unchecked until the next full check. Without `--budget-ms` the check
