@@ -17,6 +17,25 @@ mod manifest;
 mod opaque;
 pub use manifest::{Manifest, crate_directory, hash_manifests, read_manifest};
 
+/// Longest evidence text; every import of a line carries its own copy.
+const RAW_BYTES: usize = 1024;
+
+/// `lines` joined and cut to [`RAW_BYTES`] without copying the rest.
+fn excerpt(lines: &[&str]) -> String {
+    let mut raw = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        if index > 0 {
+            raw.push('\n');
+        }
+        let room = RAW_BYTES.saturating_sub(raw.len());
+        raw.push_str(&line[..line.floor_char_boundary(room)]);
+        if raw.len() >= RAW_BYTES {
+            break;
+        }
+    }
+    raw
+}
+
 type Edge = (String, String, Ref);
 /// Edges plus warnings.
 type Resolved = (Vec<Edge>, Vec<String>);
@@ -70,6 +89,7 @@ impl<'a> Unit<'a> {
         let mut visitor = Scanner {
             unit: self,
             file: file.into(),
+            trimmed: lines.iter().map(|line| line.trim()).collect(),
             lines,
             module,
             directory,
@@ -109,6 +129,8 @@ struct Scanner<'a, 'b> {
     unit: &'a mut Unit<'b>,
     file: String,
     lines: Vec<&'b str>,
+    /// `lines` without surrounding blanks, so no path trims its line again.
+    trimmed: Vec<&'b str>,
     module: Vec<String>,
     directory: PathBuf,
 }
@@ -186,13 +208,8 @@ impl Scanner<'_, '_> {
         }
     }
     fn record_path(&mut self, path: Vec<String>, line: usize) {
-        let raw = self
-            .lines
-            .get(line.saturating_sub(1))
-            .copied()
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
+        let text = self.trimmed.get(line.saturating_sub(1));
+        let raw = excerpt(&[text.copied().unwrap_or_default()]);
         self.unit.crate_paths.push(Import {
             file: self.file.clone(),
             module: self.module.clone(),
@@ -323,7 +340,7 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
         let to = from
             .saturating_add(end.saturating_sub(start) + 1)
             .min(self.lines.len());
-        let raw = self.lines[from..to].join("\n");
+        let raw = excerpt(&self.lines[from..to]);
         if opaque::is_reexport_vis(&item.vis) {
             opaque::collect_pub_globs(
                 &item.tree,

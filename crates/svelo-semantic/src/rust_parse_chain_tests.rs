@@ -27,7 +27,8 @@ fn brace_chains(n: usize) -> Vec<(String, String)> {
             table.push((unit.clone(), body(format!("{}1", unit.repeat(n)))));
         }
     }
-    let (open, close) = ("V<{1},".repeat(n), ">".repeat(n));
+    // Only the open `<` outlive the commas: one of them per link.
+    let (open, close) = ("V<{1},".repeat(2 * n), ">".repeat(2 * n));
     let more = [
         ("generic", format!("type T = {open}u8{close};")),
         ("turbofish", body(format!("x as {open}u8{close}"))),
@@ -86,6 +87,8 @@ fn statements_items_and_arms_ending_in_braces_stay_flat() {
     for body in [
         "impl T for X {} ".repeat(20_000),
         "#[a] fn g() {} ".repeat(20_000),
+        // A leading `::` after `name:` starts its own path.
+        format!("fn g({}) {{}}", "p: ::a::b::C, ".repeat(200)),
         format!("fn f() {{ {} }}", "if a {} else {} ".repeat(20_000)),
         format!("fn f() {{ match x {{ {} }} }}", "S{} => {} ".repeat(20_000)),
     ] {

@@ -6,11 +6,15 @@ use proc_macro2::{Delimiter, Spacing, Span, TokenStream, TokenTree, token_stream
 const MAX_NESTING: usize = 128;
 /// Bounds operator, type and member chains, which recurse without brackets.
 const MAX_WEIGHT: usize = 10_000;
+/// Segments and bytes of a path, enclosing modules and `use` groups included:
+/// every import copies its path.
+const MAX_SEGMENTS: usize = 128;
+const MAX_PATH_BYTES: usize = 1024;
 /// Address space only; pages are committed as the recursion touches them.
 const STACK_BYTES: usize = 256 << 20;
 
-/// [`syn::parse_file`] that fails for sources past [`MAX_NESTING`] or
-/// [`MAX_WEIGHT`]. Call it inside [`on_large_stack`].
+/// [`syn::parse_file`] that fails for sources past [`MAX_NESTING`],
+/// [`MAX_WEIGHT`], [`MAX_SEGMENTS`] or [`MAX_PATH_BYTES`]. Call it inside [`on_large_stack`].
 pub(crate) fn parse_file(source: &str) -> syn::Result<syn::File> {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     // A shebang line is dropped before lexing, keeping the line numbers.
@@ -22,7 +26,7 @@ pub(crate) fn parse_file(source: &str) -> syn::Result<syn::File> {
     };
     let tokens: TokenStream = body.parse()?;
     if too_deep(tokens.clone()) {
-        let message = "nesting or expression chain too deep";
+        let message = "nesting, path or expression chain too deep";
         return Err(syn::Error::new(Span::call_site(), message));
     }
     syn::parse2(tokens)
@@ -59,10 +63,62 @@ struct Level {
     pipes: usize,
     /// The previous token is a joint `-` or `=`.
     arrow: Option<char>,
+    /// The previous token is a `{}` group.
+    block: bool,
+    path: Path,
+}
+
+/// The path being read at one level.
+#[derive(Default)]
+struct Path {
+    /// Segments and bytes of the enclosing modules and `use` groups.
+    outer: (usize, usize),
+    current: (usize, usize),
+    colons: usize,
+    /// The last one or two tokens are `mod` and its name.
+    keyword: bool,
+    name: bool,
+}
+
+impl Path {
+    /// Read `token`; returns what a group opened by it inherits.
+    fn step(&mut self, token: &TokenTree) -> (usize, usize) {
+        let colons = std::mem::take(&mut self.colons);
+        let name = std::mem::take(&mut self.name);
+        let keyword = std::mem::take(&mut self.keyword);
+        match token {
+            TokenTree::Ident(ident) => {
+                let text = ident.to_string();
+                let before = if colons >= 2 {
+                    self.current
+                } else {
+                    self.outer
+                };
+                self.current = (before.0 + 1, before.1 + text.len());
+                (self.name, self.keyword) = (keyword, text == "mod");
+            }
+            TokenTree::Punct(punct) if punct.as_char() == ':' => {
+                self.colons = colons + 1;
+                // The `:` of `name: ::a::b` ends the path before it.
+                if colons == 0 && punct.spacing() == Spacing::Alone {
+                    self.current = self.outer;
+                }
+            }
+            TokenTree::Group(group) => {
+                let module = name && group.delimiter() == Delimiter::Brace;
+                if colons >= 2 || module {
+                    return self.current;
+                }
+                self.current = self.outer;
+            }
+            _ => self.current = self.outer,
+        }
+        self.outer
+    }
 }
 
 impl Level {
-    fn new(tokens: TokenStream, base: usize) -> Self {
+    fn new(tokens: TokenStream, base: usize, outer: (usize, usize)) -> Self {
         Self {
             rest: tokens.into_iter(),
             base,
@@ -70,11 +126,24 @@ impl Level {
             angles: 0,
             pipes: 0,
             arrow: None,
+            block: false,
+            path: Path {
+                outer,
+                ..Path::default()
+            },
+        }
+    }
+
+    /// A chain goes on after `{}` unless a statement, item or arm starts.
+    fn end_block(&mut self, token: &TokenTree) {
+        if std::mem::take(&mut self.block) && starts_anew(token) {
+            (self.run, self.angles, self.pipes) = (0, 0, 0);
         }
     }
 
     /// Count `token`; returns its weight.
     fn count(&mut self, token: &TokenTree) -> usize {
+        self.end_block(token);
         self.run += 1;
         let weight = self.base + self.run + self.angles + self.pipes;
         let arrow = std::mem::take(&mut self.arrow);
@@ -90,7 +159,7 @@ impl Level {
                 _ => {}
             },
             TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => {
-                (self.run, self.angles, self.pipes) = (0, 0, 0);
+                self.block = true;
             }
             _ => {}
         }
@@ -98,24 +167,34 @@ impl Level {
     }
 }
 
-/// Bracket depth and token weight, walked without recursion. Brackets in
+fn starts_anew(token: &TokenTree) -> bool {
+    match token {
+        TokenTree::Punct(punct) => punct.as_char() == '#',
+        TokenTree::Ident(ident) => !["as", "else", "in", "where"].iter().any(|k| ident == k),
+        _ => false,
+    }
+}
+
+/// Bracket depth, token weight and path length, walked without recursion. Brackets in
 /// strings and comments are no groups and do not count.
 fn too_deep(tokens: TokenStream) -> bool {
-    let mut open = vec![Level::new(tokens, 0)];
+    let mut open = vec![Level::new(tokens, 0, (0, 0))];
     while let Some(level) = open.last_mut() {
         let Some(token) = level.rest.next() else {
             open.pop();
             continue;
         };
         let weight = level.count(&token);
-        if weight > MAX_WEIGHT {
+        let path = level.path.step(&token);
+        let (segments, bytes) = level.path.current;
+        if weight > MAX_WEIGHT || segments > MAX_SEGMENTS || bytes > MAX_PATH_BYTES {
             return true;
         }
         if let TokenTree::Group(group) = token {
             if open.len() > MAX_NESTING {
                 return true;
             }
-            open.push(Level::new(group.stream(), weight));
+            open.push(Level::new(group.stream(), weight, path));
         }
     }
     false

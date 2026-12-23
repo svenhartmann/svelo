@@ -179,7 +179,11 @@ fn the_most_expensive_shapes_just_below_the_limit_parse() {
     let references = "& ".repeat(9_900);
     let generics = "V<".repeat(3_300);
     let closed = ">".repeat(3_300);
+    // The deepest of all: across commas only the `<` count.
+    let keyed = "V<{1},".repeat(9_900);
+    let keyed_closed = ">".repeat(9_900);
     for body in [
+        format!("type T = {keyed}u8{keyed_closed};"),
         format!("type T = {references}u8;"),
         format!("type T = {generics}u8{closed};"),
         format!("fn f() {{ let _ = {}x; }}", "& ".repeat(9_900)),
