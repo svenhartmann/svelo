@@ -796,7 +796,7 @@ mod layer_package_imports {
             root,
             "svelo.toml",
             &format!(
-                "derive_layers = false\n[project]\nsource_roots = [{roots}]\nlanguages = [\"{lang}\"]\n[modules]\ndepth = {depth}\n[[layers]]\nname = \"ui\"\ncontains = [\"ui\", \"ui/**\", \"app/ui/**\"]\nmay_depend_on = []\n[[layers]]\nname = \"db\"\ncontains = [{db_globs}]\nmay_depend_on = []\n"
+                "derive_layers = false\n[project]\nsource_roots = [{roots}]\nlanguages = [\"{lang}\"]\n[modules]\ndepth = {depth}\n[[layers]]\nname = \"ui\"\ncontains = [\"ui\", \"ui/**\", \"app/ui/**\", \"Ui\", \"Ui/**\"]\nmay_depend_on = []\n[[layers]]\nname = \"db\"\ncontains = [{db_globs}]\nmay_depend_on = []\n"
             ),
         );
         for (path, content) in files {
@@ -879,5 +879,37 @@ mod layer_package_imports {
         let loaded = setup(dir.path(), "go", "", 5, &files, "\"t.go\", \"/*\"");
         let found = hits(dir.path(), &loaded, "t.go");
         assert_eq!(found, ["[error] layer-1: ui/s.go -> /*"]);
+    }
+
+    /// A Swift `import` stands for the whole SPM target, subfolders included.
+    #[test]
+    fn a_swift_import_touches_the_files_in_subfolders_of_the_target() {
+        let files = [
+            (
+                "Package.swift",
+                "let p = Package(name: \"app\", targets: [.target(name: \"Ui\"), .target(name: \"Api\"), .target(name: \"Core\"), .target(name: \"Deep\", path: \"Sources/Core/Deep\")])\n",
+            ),
+            ("Sources/Ui/S.swift", "import Core\nstruct S {}\n"),
+            ("Sources/Ui/T.swift", "import Deep\nstruct T {}\n"),
+            ("Sources/Core/Model/A.swift", "struct A {}\n"),
+            ("Sources/Core/Deep/Sub/D.swift", "struct D {}\n"),
+            ("Sources/Api/Model/B.swift", "struct B {}\n"),
+        ];
+        let globs = "\"Core\", \"Core/**\"";
+        for (depth, core, deep) in [
+            (0, "Ui -> Core", "Ui -> Core"),
+            (5, "Ui/S.swift -> Core/*", "Ui/T.swift -> Core/Deep/*"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let loaded = setup(root, "swift", "\"Sources\"", depth, &files, globs);
+            let found = hits(root, &loaded, "Sources/Core/Model/A.swift");
+            assert_eq!(found, [format!("[error] layer-1: {core}")], "depth {depth}");
+            // Guards: the deeper, imported target and another target.
+            let found = hits(root, &loaded, "Sources/Core/Deep/Sub/D.swift");
+            assert_eq!(found, [format!("[error] layer-1: {deep}")], "depth {depth}");
+            let found = hits(root, &loaded, "Sources/Api/Model/B.swift");
+            assert!(found.is_empty(), "depth {depth}: {found:?}");
+        }
     }
 }
