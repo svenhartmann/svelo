@@ -348,6 +348,41 @@ fn turbofish_paths_past_the_limit_are_a_warning() {
     assert_eq!(warnings_of(ok), Vec::<String>::new());
 }
 
+#[test]
+fn comparison_and_generic_paths_stay_within_limits() {
+    let segs = "a::".repeat(200);
+    let long = "a".repeat(2_000);
+    let const_turbofish = "a::<{ 1 }>::".repeat(200);
+    let cases = [
+        (
+            "after comparison long path",
+            format!("fn f() {{ if a < b {{}} let _ = crate::{segs}a; }}"),
+        ),
+        (
+            "after comparison long ident",
+            format!("fn f() {{ if a < b {{}} use {long}::{{b, c}}; }}"),
+        ),
+        (
+            "long path inside generics",
+            format!("fn f() {{ let _ = a::<b::{segs}c>::d; }}"),
+        ),
+        (
+            "const generic turbofish path",
+            format!("fn f() {{ let _ = crate::{const_turbofish}a; }}"),
+        ),
+    ];
+    for (name, source) in cases {
+        let warnings = warnings_of(&source);
+        assert!(
+            warnings.iter().any(|w| w.contains("nesting")),
+            "{name}: {warnings:?}"
+        );
+    }
+    let (found, warnings) = edges_beside("fn f() { if a < b {} use crate::b::X; }");
+    assert_eq!(warnings, Vec::<String>::new());
+    assert!(!found.is_empty());
+}
+
 fn opaque_chain_source(n: usize) -> String {
     let mut src = String::from("mod target {}\nmod m0 { pub use ext_crate::*; }\n");
     for i in 1..12 {
