@@ -779,3 +779,105 @@ mod layer_pairs {
         assert!(report.layers_and_rules.items.contains(&notice));
     }
 }
+
+/// Package imports end at the `<pkg>/*` pseudo node, not at a file.
+mod layer_package_imports {
+    use super::*;
+
+    fn setup(
+        root: &Path,
+        lang: &str,
+        roots: &str,
+        depth: u8,
+        files: &[(&str, &str)],
+        db_globs: &str,
+    ) -> LoadedConfig {
+        write(
+            root,
+            "svelo.toml",
+            &format!(
+                "derive_layers = false\n[project]\nsource_roots = [{roots}]\nlanguages = [\"{lang}\"]\n[modules]\ndepth = {depth}\n[[layers]]\nname = \"ui\"\ncontains = [\"ui\", \"ui/**\", \"app/ui/**\"]\nmay_depend_on = []\n[[layers]]\nname = \"db\"\ncontains = [{db_globs}]\nmay_depend_on = []\n"
+            ),
+        );
+        for (path, content) in files {
+            write(root, path, content);
+        }
+        load_config(None, root).expect("package fixture svelo.toml must parse")
+    }
+
+    fn hits(root: &Path, loaded: &LoadedConfig, target: &str) -> Vec<String> {
+        let report = build_preflight(root, &loaded.config, &targets_req(&[target])).unwrap();
+        let hits: Vec<String> = report
+            .layers_and_rules
+            .items
+            .into_iter()
+            .filter(|item| item.contains("] layer-"))
+            .collect();
+        assert_eq!(
+            report.risk_level >= PreflightRiskLevel::High,
+            !hits.is_empty(),
+            "{target}: {hits:?}"
+        );
+        hits
+    }
+
+    const DB: &str = "\"db\", \"db/**\", \"lib/db/**\"";
+
+    #[test]
+    fn a_go_package_import_touches_the_files_of_the_package_only() {
+        let files = [
+            ("go.mod", "module example.org/app\n"),
+            (
+                "src/ui/s.go",
+                "package ui\nimport \"example.org/app/src/db\"\nvar S = db.T\n",
+            ),
+            ("src/db/t.go", "package db\nvar T = 1\n"),
+            ("src/db/sub/u.go", "package sub\nvar U = 1\n"),
+            ("src/api/a.go", "package api\nvar A = 1\n"),
+        ];
+        for (depth, pair) in [(0, "ui -> db"), (5, "ui/s.go -> db/*")] {
+            let dir = tempfile::tempdir().unwrap();
+            let loaded = setup(dir.path(), "go", "\"src\"", depth, &files, DB);
+            let found = hits(dir.path(), &loaded, "src/db/t.go");
+            assert_eq!(found, [format!("[error] layer-1: {pair}")], "depth {depth}");
+            // Guards: subfolder, other package, and the folder itself (no file, as before).
+            for target in ["src/db/sub/u.go", "src/api/a.go", "src/db"] {
+                let found = hits(dir.path(), &loaded, target);
+                assert!(found.is_empty(), "depth {depth} {target}: {found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_java_star_import_touches_the_files_of_the_package() {
+        let files = [
+            (
+                "src/S.java",
+                "package app.ui;\nimport lib.db.*;\nclass S {}\n",
+            ),
+            ("src/T.java", "package lib.db;\npublic class T {}\n"),
+            // A second file, so the star import cannot name a single one.
+            ("src/U.java", "package lib.db;\npublic class U {}\n"),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), "java", "\"src\"", 5, &files, DB);
+        let found = hits(dir.path(), &loaded, "src/T.java");
+        assert_eq!(found, ["[error] layer-1: app/ui/S.java -> lib/db/*"]);
+    }
+
+    #[test]
+    fn a_root_package_import_touches_the_root_files() {
+        let files = [
+            ("go.mod", "module example.org/app\n"),
+            (
+                "ui/s.go",
+                "package ui\nimport \"example.org/app\"\nvar S = app.T\n",
+            ),
+            ("t.go", "package app\nvar T = 1\n"),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), "go", "", 5, &files, "\"t.go\", \"/*\"");
+        let found = hits(dir.path(), &loaded, "t.go");
+        assert_eq!(found, ["[error] layer-1: ui/s.go -> /*"]);
+    }
+}
