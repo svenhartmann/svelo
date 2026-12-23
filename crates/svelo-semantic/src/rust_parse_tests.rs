@@ -7,7 +7,8 @@ use std::time::Instant;
 use svelo_core::Config;
 use svelo_extract::Extraction;
 
-use crate::rust_calls::{analyze_with, collect_rust_dead_code_exclusions};
+use crate::dead_code::{DeadCodeEntryPoints, collect_rust_exclusions};
+use crate::rust_calls::{analyze_rust_calls, analyze_with, collect_rust_dead_code_exclusions};
 use crate::rust_imports::{edges, edges_until};
 use crate::scanned_file::ScannedFile;
 
@@ -160,6 +161,10 @@ fn long_but_flat_code_parses_with_the_same_edges() {
         format!("fn f() {{ if a {{}} {} }}", "else if a {} ".repeat(500)),
         format!("fn f() {{ let _ = [{}]; }}", "x as V<u8>, ".repeat(20_000)),
         format!("fn f() {{ {} }}", "let _: fn() -> u8; ".repeat(5_000)),
+        format!(
+            "fn f() {{ match x {{ {} }} }}",
+            "A | B => 1, ".repeat(20_000)
+        ),
     ];
     for body in bodies {
         let start: String = body.chars().take(40).collect();
@@ -182,4 +187,18 @@ fn the_most_expensive_shapes_just_below_the_limit_parse() {
     ] {
         assert_eq!(edges_beside(&body).1, Vec::<String>::new());
     }
+}
+
+/// Admitted sources as deep as the limits allow, through the entry points
+/// that parse with a large stack of their own.
+#[test]
+fn the_call_entry_points_survive_just_below_the_limit() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let generics = "V<".repeat(3_300);
+    let closed = ">".repeat(3_300);
+    scanned(tmp.path(), &format!("type T = {generics}u8{closed};"));
+    let config = Config::default();
+    let report = analyze_rust_calls(tmp.path(), &config);
+    assert!(report.diagnostics.iter().all(|d| !d.contains("nesting")));
+    collect_rust_exclusions(tmp.path(), &config, &mut DeadCodeEntryPoints::default());
 }

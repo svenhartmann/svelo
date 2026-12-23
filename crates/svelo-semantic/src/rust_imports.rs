@@ -895,6 +895,15 @@ pub fn edges_until(
     files: &[ScannedFile],
     deadline: Option<Instant>,
 ) -> Result<Option<Resolved>, SveloError> {
+    crate::rust_parse::on_large_stack(|| resolve_files(root, files, deadline))?
+}
+
+/// The work of [`edges_until`]; the trees live and die on its stack.
+fn resolve_files(
+    root: &Path,
+    files: &[ScannedFile],
+    deadline: Option<Instant>,
+) -> Result<Option<Resolved>, SveloError> {
     let rs_files: Vec<&ScannedFile> = files.iter().filter(|f| f.lang == "rs").collect();
     let read_chunks = svelo_flow_common::parallel::map_chunks(&rs_files, 16, |chunk| {
         let mut out = Vec::with_capacity(chunk.len());

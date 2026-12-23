@@ -645,7 +645,14 @@ pub(crate) fn analyze_rust_calls(root: &Path, config: &Config) -> CallAnalysis {
     let trusted = crate::compiler_trust::trusted();
     let executable =
         svelo_core::env::var_os("RUST_ANALYZER").unwrap_or_else(|| "rust-analyzer".into());
-    analyze_with(root, config, trusted.then_some(executable.as_os_str()))
+    let analyzer = trusted.then_some(executable.as_os_str());
+    crate::rust_parse::on_large_stack(|| analyze_with(root, config, analyzer)).unwrap_or_else(
+        |error| CallAnalysis {
+            status: "unavailable".into(),
+            diagnostics: vec![error.to_string()],
+            ..Default::default()
+        },
+    )
 }
 
 /// What the syntax pass collects for the resolution passes.
