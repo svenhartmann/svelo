@@ -1038,4 +1038,64 @@ public class ShipOrderCommandHandler
             "a(\"       \")           "
         );
     }
+
+    /// A project with `backends = ["../back"]` whose imported flow reports the
+    /// link in `file` as no route.
+    fn imported_link(dir: &Path, file: &str) -> std::path::PathBuf {
+        let flow = format!(
+            r#"{{"definition":"ui-flow/v1","complete":true,
+"screens":[{{"id":"home","name":"Home","kind":"page","route":"/","file":"Home.razor","line":1,"source":"x"}}],
+"diagnostics":[{{"file":"{file}","line":1,"message":"Navigation target nowhere is not a route of this application."}}]}}"#
+        );
+        let config = "[views]\nbackends = [\"../back\"]\nconventions = [\"navigation_resolves\"]\n";
+        write(
+            dir,
+            &[
+                ("front/.svelo/svelo.toml", config),
+                ("front/.svelo/ui-flow.json", &flow),
+                ("back/README.md", "x"),
+            ],
+        );
+        dir.join("front")
+    }
+
+    fn dead_links(front: &Path, allowed: Option<&Path>) -> usize {
+        let config = crate::config::load_config(None, front).unwrap().config;
+        let findings = convention_findings_in(front, &config, allowed);
+        let errors = findings.iter().filter(|f| f.severity == Severity::Error);
+        errors.count()
+    }
+
+    const DEAD_LINK: &str = "<a href=\"nowhere\">Go</a>\n";
+
+    /// Guard: below a backend no symlink is followed.
+    #[cfg(unix)]
+    #[test]
+    fn a_backend_file_symlinked_out_of_the_backend_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let front = imported_link(dir.path(), "../back/Link.razor");
+        write(dir.path(), &[("outside.razor", DEAD_LINK)]);
+        let link = dir.path().join("back/Link.razor");
+        std::os::unix::fs::symlink(dir.path().join("outside.razor"), link).unwrap();
+        assert_eq!(dead_links(&front, None), 0);
+    }
+
+    /// Guard: `..` without a matching backend stays forbidden.
+    #[test]
+    fn a_file_outside_the_root_and_every_backend_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let front = imported_link(dir.path(), "../andere/x.razor");
+        write(dir.path(), &[("andere/x.razor", DEAD_LINK)]);
+        assert_eq!(dead_links(&front, None), 0);
+    }
+
+    /// Guard: a backend the confined mode does not read stays unread.
+    #[test]
+    fn a_confined_check_reads_no_file_of_a_backend_outside_its_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let front = imported_link(dir.path(), "../back/x.razor");
+        write(dir.path(), &[("back/x.razor", DEAD_LINK)]);
+        let allowed = front.canonicalize().unwrap();
+        assert_eq!(dead_links(&front, Some(&allowed)), 0);
+    }
 }
