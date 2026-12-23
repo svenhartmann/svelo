@@ -120,9 +120,9 @@ fn scanned(rel_path: &str, source_roots: &[String]) -> ScannedFile {
     }
 }
 
-/// The resolver's warnings: parse errors of any subset file, unresolved
-/// imports of changed files.
-fn report(
+/// The resolver's warnings: parse errors and glob-limit cutoffs of any subset
+/// file, plus unresolved imports of changed files.
+pub(crate) fn report(
     files: &[ScannedFile],
     changed: &[ChangedRust],
     warnings: &[String],
@@ -139,12 +139,18 @@ fn report(
             .strip_prefix("Rust import analysis could not parse ")
             .and_then(|rest| rest.split_once(": "))
             .map(|(name, _)| (name, None));
+        let glob_limit = || {
+            warning
+                .strip_prefix("Rust import analysis stopped expanding glob imports in ")
+                .and_then(|rest| rest.split_once(": "))
+                .map(|(name, _)| (name, None))
+        };
         let unresolved = || {
             let (name, rest) = warning.split_once("` in ")?.1.split_once(" (line ")?;
             let line = rest.split_once(')')?.0.parse().ok();
             changed.contains(name).then_some((name, line))
         };
-        let Some((name, line)) = parse.or_else(unresolved) else {
+        let Some((name, line)) = parse.or_else(glob_limit).or_else(unresolved) else {
             continue;
         };
         let Some(file) = paths.get(name) else {
