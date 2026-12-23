@@ -1,5 +1,6 @@
 //! Import of `.svelo/ui-flow.json` (ADR 0021): the way in for frameworks
 //! without an extractor.
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use svelo_core::CanonicalPath;
 
@@ -177,21 +178,47 @@ fn prefix(name: &str, file: &str) -> String {
     }
 }
 
-/// Where to read the flow file `file`: its directory and the path below it.
-/// The inverse of [`prefix`] for the configured backends (longest name first),
-/// else the project root; `None` for a backend that is not read.
-pub(crate) fn source_of<'f>(ctx: &ExtractContext, file: &'f str) -> Option<(PathBuf, &'f str)> {
-    let own = absolute(ctx.root, ".");
-    let backend = (ctx.config.views.backends.iter())
-        .map(|configured| normalise(configured))
-        .filter(|name| absolute(ctx.root, name) != own)
-        .filter_map(|name| Some((file.strip_prefix(&name)?.strip_prefix('/')?, name)))
-        .max_by_key(|(_, name)| name.len());
-    let Some((below, name)) = backend else {
-        return Some((ctx.root.to_path_buf(), file));
-    };
-    let dir = ctx.root.join(name);
-    not_read(ctx, &dir, false).is_none().then_some((dir, below))
+/// Where the files of a flow are read from, built once per run.
+pub(crate) struct Sources {
+    pub(crate) root: PathBuf,
+    /// Normalised backend name to its directory, `None` when it is not read.
+    backends: HashMap<String, Option<PathBuf>>,
+    /// Length of the longest name: no longer prefix of a file can match.
+    longest: usize,
+}
+
+impl Sources {
+    /// The configured backends, each once, without the project itself.
+    pub(crate) fn new(ctx: &ExtractContext) -> Self {
+        let own = absolute(ctx.root, ".");
+        let mut backends = HashMap::new();
+        for name in ctx.config.views.backends.iter().map(|b| normalise(b)) {
+            if backends.contains_key(&name) || absolute(ctx.root, &name) == own {
+                continue;
+            }
+            let dir = ctx.root.join(&name);
+            let dir = not_read(ctx, &dir, false).is_none().then_some(dir);
+            backends.insert(name, dir);
+        }
+        Self {
+            root: ctx.root.to_path_buf(),
+            longest: backends.keys().map(String::len).max().unwrap_or(0),
+            backends,
+        }
+    }
+
+    /// The directory and path below it of the flow file `file`. The inverse of
+    /// [`prefix`] for the backends (longest name first), else the project
+    /// root; `None` for a backend that is not read.
+    pub(crate) fn source_of<'a>(&'a self, file: &'a str) -> Option<(&'a Path, &'a str)> {
+        let backend = (file.rmatch_indices('/'))
+            .skip_while(|(at, _)| *at > self.longest)
+            .find_map(|(at, _)| Some((self.backends.get(&file[..at])?, &file[at + 1..])));
+        match backend {
+            Some((dir, below)) => Some((dir.as_deref()?, below)),
+            None => Some((&self.root, file)),
+        }
+    }
 }
 
 /// Why the backend `dir` is not read at all, if so (see [`add_backend`]).

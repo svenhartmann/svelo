@@ -4,10 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use svelo_flow_common::extract_ctx::ExtractContext;
 use svelo_flow_common::project_files::read_repo_file;
 
-use crate::ui_flow::source_of;
+use crate::ui_flow::Sources;
 use svelo_core::{
     ANY_METHOD, Call, DiagnosticSeverity, EndpointAccess, Finding, FindingKind, Origin, Ref,
     Severity, Target, UiFlow, UiFlowDiagnostic, join_actions_to_endpoints, path_patterns_match,
@@ -144,14 +143,14 @@ fn base_href(root: &Path) -> String {
 /// The path of a navigation target text that is a literal, else `None`: a
 /// quoted string, or an unquoted attribute value of that source line; a
 /// base-relative path gets `base`.
-fn literal(ctx: &ExtractContext, file: &str, line: u32, text: &str, base: &str) -> Option<String> {
+fn literal(sources: &Sources, file: &str, line: u32, text: &str, base: &str) -> Option<String> {
     let quoted = text.strip_prefix('"').and_then(|t| t.strip_suffix('"'));
     let path = match quoted {
         Some(inner) if !inner.contains('"') => inner,
         Some(_) => return None,
         None => {
-            let (dir, below) = source_of(ctx, file)?;
-            let source = source_text(&dir, Path::new(below))?;
+            let (dir, below) = sources.source_of(file)?;
+            let source = source_text(dir, Path::new(below))?;
             let at = source.lines().nth(line.checked_sub(1)? as usize)?;
             at.contains(&format!("=\"{text}\"")).then_some(text)?
         }
@@ -213,8 +212,8 @@ fn link_reaches(e: &EndpointAccess, path: &str) -> bool {
 type Misses<'a> = BTreeMap<String, Vec<(&'a UiFlowDiagnostic, String)>>;
 
 /// The literal navigation targets that match no route, by application.
-fn misses<'a>(ctx: &ExtractContext, flow: &'a UiFlow) -> Misses<'a> {
-    let base = base_href(ctx.root);
+fn misses<'a>(sources: &Sources, flow: &'a UiFlow) -> Misses<'a> {
+    let base = base_href(&sources.root);
     let mut misses = Misses::new();
     for d in &flow.diagnostics {
         let Some(rest) = d.message.strip_prefix("Navigation target ") else {
@@ -224,7 +223,7 @@ fn misses<'a>(ctx: &ExtractContext, flow: &'a UiFlow) -> Misses<'a> {
             if let Some((t, app)) = rest.split_once(" matches no route of application ") {
                 (app.trim_end_matches('.').to_string(), t.to_string())
             } else if let Some((t, _)) = rest.split_once(" is not a route") {
-                let Some(path) = literal(ctx, &d.file, d.line, t, &base) else {
+                let Some(path) = literal(sources, &d.file, d.line, t, &base) else {
                     continue;
                 };
                 let from = (flow.transitions.iter())
@@ -241,8 +240,8 @@ fn misses<'a>(ctx: &ExtractContext, flow: &'a UiFlow) -> Misses<'a> {
     misses
 }
 
-pub(super) fn navigation_resolves(ctx: &ExtractContext, flow: &UiFlow) -> Vec<Finding> {
-    let misses = misses(ctx, flow);
+pub(super) fn navigation_resolves(sources: &Sources, flow: &UiFlow) -> Vec<Finding> {
+    let misses = misses(sources, flow);
     let mut out = Vec::new();
     for (app, found) in misses {
         let routed = (flow.screens.iter())
@@ -264,7 +263,7 @@ pub(super) fn navigation_resolves(ctx: &ExtractContext, flow: &UiFlow) -> Vec<Fi
     out
 }
 
-pub(super) fn endpoint_called(ctx: &ExtractContext, flow: &UiFlow) -> Vec<Finding> {
+pub(super) fn endpoint_called(sources: &Sources, flow: &UiFlow) -> Vec<Finding> {
     let frontends: BTreeSet<&str> = (flow.screens.iter())
         .map(|s| s.application.as_deref().unwrap_or(UNKNOWN))
         .chain(flow.actions.iter().map(|a| application_of(flow, &a.screen)))
@@ -292,7 +291,7 @@ pub(super) fn endpoint_called(ctx: &ExtractContext, flow: &UiFlow) -> Vec<Findin
         .actions
         .iter()
         .any(|a| matches!(a.call, Call::Http { .. }));
-    if let (true, Some(marker)) = (!any_http, generated_client_config(ctx.root)) {
+    if let (true, Some(marker)) = (!any_http, generated_client_config(&sources.root)) {
         unread.push(format!(
             "{marker} may configure a generated client whose calls were not read"
         ));
@@ -309,7 +308,7 @@ pub(super) fn endpoint_called(ctx: &ExtractContext, flow: &UiFlow) -> Vec<Findin
     if flow.screens.is_empty() && flow.actions.is_empty() {
         return Vec::new();
     }
-    let base = base_href(ctx.root);
+    let base = base_href(&sources.root);
     let called: BTreeSet<*const EndpointAccess> = join_actions_to_endpoints(flow)
         .into_iter()
         .flat_map(|(_, hits)| hits)
@@ -319,7 +318,7 @@ pub(super) fn endpoint_called(ctx: &ExtractContext, flow: &UiFlow) -> Vec<Findin
         .transitions
         .iter()
         .filter_map(|t| match &t.target {
-            Target::Unresolved(text) => literal(ctx, &t.file, t.line, text, &base),
+            Target::Unresolved(text) => literal(sources, &t.file, t.line, text, &base),
             Target::Screen(_) => None,
         })
         .collect();
@@ -387,7 +386,8 @@ mod tests {
 mod file_symlink_tests {
     use std::os::unix::fs::symlink;
 
-    use super::{ExtractContext, base_href, generated_client_config, literal};
+    use super::{Sources, base_href, generated_client_config, literal};
+    use svelo_flow_common::extract_ctx::ExtractContext;
 
     /// A root whose file `name` is a symlink to one with `content` outside it.
     fn linked(name: &str, content: &str) -> (tempfile::TempDir, tempfile::TempDir) {
@@ -415,7 +415,7 @@ mod file_symlink_tests {
         let (root, _outside) = linked("Page.razor", "<a href=\"orders\">");
         let config = svelo_core::Config::default();
         let ctx = ExtractContext::new(root.path(), &config);
-        let found = literal(&ctx, "Page.razor", 1, "orders", "/");
+        let found = literal(&Sources::new(&ctx), "Page.razor", 1, "orders", "/");
         assert_eq!(found, None);
     }
 }

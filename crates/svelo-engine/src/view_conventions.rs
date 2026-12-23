@@ -118,11 +118,12 @@ fn ui_findings(ctx: &ExtractContext, flow: &UiFlow, on: &BTreeSet<&str>) -> Vec<
         .filter(|(rule, _)| on.contains(rule))
         .flat_map(|(_, check)| check(flow))
         .collect();
+    let sources = crate::ui_flow::Sources::new(ctx);
     if on.contains("navigation_resolves") {
-        out.extend(links::navigation_resolves(ctx, flow));
+        out.extend(links::navigation_resolves(&sources, flow));
     }
     if on.contains("endpoint_called") {
-        out.extend(links::endpoint_called(ctx, flow));
+        out.extend(links::endpoint_called(&sources, flow));
     }
     out
 }
