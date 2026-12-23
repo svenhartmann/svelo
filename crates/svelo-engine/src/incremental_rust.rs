@@ -5,7 +5,7 @@
 //! text, plus the module trees of those files: `mod` edges of the cached graph
 //! and `#[path]` targets of the changed text.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path};
 use std::time::Instant;
@@ -73,7 +73,10 @@ pub(crate) fn patch_rust(
     if changed.is_empty() {
         return Ok(Some(RustPatch::default()));
     }
-    let files: Vec<ScannedFile> = subset(root, entry, changed)
+    let Some(subset_files) = subset(root, entry, changed, deadline) else {
+        return Ok(None);
+    };
+    let files: Vec<ScannedFile> = subset_files
         .into_iter()
         .map(|rel| scanned(rel, source_roots))
         .collect();
@@ -236,7 +239,11 @@ fn subset<'a>(
     root: &Path,
     entry: &'a CacheEntry,
     changed: &[ChangedRust<'a>],
-) -> BTreeSet<&'a str> {
+    deadline: Option<Instant>,
+) -> Option<BTreeSet<&'a str>> {
+    if deadline.is_some_and(|d| Instant::now() >= d) {
+        return None;
+    }
     let all: BTreeSet<&'a str> = entry
         .source_names
         .keys()
@@ -255,7 +262,7 @@ fn subset<'a>(
             None => loose.extend(Path::new(file.rel_path).parent()),
         }
     }
-    crates.extend(dependency_crates(root, &all, &crates, changed));
+    crates.extend(dependency_crates(root, &all, &crates, changed, deadline)?);
     let mut selected: BTreeSet<&'a str> = all
         .iter()
         .copied()
@@ -270,7 +277,7 @@ fn subset<'a>(
     let links = mod_links(&entry.graph, names.map(|(r, n)| (r.as_str(), n.as_str())));
     module_closure(&mut selected, &all, &links);
     selected.retain(|rel| is_walked(root, rel));
-    selected
+    Some(selected)
 }
 
 /// Every directory of each package the changed text may depend on, so that a
@@ -280,21 +287,38 @@ fn dependency_crates<'a>(
     all: &BTreeSet<&'a str>,
     own: &BTreeSet<&Path>,
     changed: &[ChangedRust],
-) -> Vec<&'a Path> {
+    deadline: Option<Instant>,
+) -> Option<Vec<&'a Path>> {
+    let mut idents: HashSet<&str> = HashSet::new();
+    for file in changed {
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            return None;
+        }
+        idents.extend(
+            file.text
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .filter(|tok| !tok.is_empty()),
+        );
+    }
     let mut packages = BTreeSet::new();
     for manifest in own.iter().filter_map(|d| read_manifest(root, d)) {
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            return None;
+        }
         for (ident, package) in manifest.dependencies {
-            if changed.iter().any(|f| f.text.contains(&ident)) {
+            if idents.contains(ident.as_str()) {
                 packages.insert(package);
             }
         }
     }
     if packages.is_empty() {
-        return Vec::new();
+        return Some(Vec::new());
     }
     let directories: BTreeSet<&'a Path> = all.iter().filter_map(|f| crate_directory(f)).collect();
-    directories
-        .into_iter()
-        .filter(|d| read_manifest(root, d).is_some_and(|m| packages.contains(&m.package)))
-        .collect()
+    Some(
+        directories
+            .into_iter()
+            .filter(|d| read_manifest(root, d).is_some_and(|m| packages.contains(&m.package)))
+            .collect(),
+    )
 }
