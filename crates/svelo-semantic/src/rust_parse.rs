@@ -9,7 +9,7 @@ const MAX_NESTING: usize = 128;
 const MAX_WEIGHT: usize = 10_000;
 /// Segments and bytes of a path, enclosing modules and `use` groups included:
 /// every import copies its path.
-const MAX_SEGMENTS: usize = 128;
+pub(crate) const MAX_SEGMENTS: usize = 128;
 const MAX_PATH_BYTES: usize = 1024;
 /// Segments summed over all `use` leaves of a file, enclosing modules included.
 /// The largest real file seen has 9,360 (objc2-app-kit).
@@ -119,17 +119,43 @@ struct Path {
     outer: (usize, usize),
     current: (usize, usize),
     colons: usize,
+    /// Open `<` inside a turbofish or generic path segment (`a::<_,_>::b`).
+    angles: usize,
+    /// Previous token inside `<...>` was a joint `-` or `=`.
+    arrow: bool,
     /// The last one or two tokens are `mod` and its name.
     keyword: bool,
     name: bool,
 }
 
 impl Path {
+    fn step_angles(&mut self, token: &TokenTree, arrow: bool) {
+        let TokenTree::Punct(punct) = token else {
+            return;
+        };
+        match punct.as_char() {
+            ';' => (self.angles, self.current) = (0, self.outer),
+            '<' => self.angles += 1,
+            '>' if !arrow => self.angles -= 1,
+            '-' | '=' if punct.spacing() == Spacing::Joint => self.arrow = true,
+            _ => {}
+        }
+    }
+
+    fn opens_angle(&self, colons: usize) -> bool {
+        colons >= 2 || self.current.0 > self.outer.0
+    }
+
     /// Read `token`; returns what a group opened by it inherits.
     fn step(&mut self, token: &TokenTree) -> (usize, usize) {
         let colons = std::mem::take(&mut self.colons);
         let name = std::mem::take(&mut self.name);
         let keyword = std::mem::take(&mut self.keyword);
+        let arrow = std::mem::take(&mut self.arrow);
+        if self.angles > 0 {
+            self.step_angles(token, arrow);
+            return self.outer;
+        }
         match token {
             TokenTree::Ident(ident) => {
                 let text = ident.to_string();
@@ -147,6 +173,9 @@ impl Path {
                 if colons == 0 && punct.spacing() == Spacing::Alone {
                     self.current = self.outer;
                 }
+            }
+            TokenTree::Punct(punct) if punct.as_char() == '<' && self.opens_angle(colons) => {
+                self.angles = 1;
             }
             TokenTree::Group(group) => {
                 let module = name && group.delimiter() == Delimiter::Brace;
@@ -194,7 +223,7 @@ impl Level {
         match token {
             TokenTree::Punct(punct) => match punct.as_char() {
                 ';' => (self.run, self.angles, self.pipes) = (0, 0, 0),
-                ',' => self.run = 0,
+                ',' if self.angles == 0 => self.run = 0,
                 '<' => self.angles += 1,
                 '>' if arrow == Some('=') => self.pipes = 0,
                 '>' if arrow.is_none() => self.angles = self.angles.saturating_sub(1),

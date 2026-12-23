@@ -18,7 +18,7 @@ mod globs;
 mod manifest;
 #[path = "rust_imports_opaque.rs"]
 mod opaque;
-pub(crate) use globs::MAX_GLOB_ALIASES;
+pub(crate) use globs::{GlobLimits, MAX_GLOB_ALIASES, MAX_GLOB_STEPS};
 pub use manifest::{Manifest, crate_directory, hash_manifests, read_manifest};
 
 /// Longest evidence text; every edge carries its own copy.
@@ -509,7 +509,13 @@ fn absolute_path(unit: &Unit<'_>, import: &Import) -> Option<(Vec<String>, usize
     Some((base, scope))
 }
 fn resolve(unit: &Unit<'_>, import: &Import) -> Option<String> {
+    if import.path.len() > crate::rust_parse::MAX_SEGMENTS {
+        return None;
+    }
     let (base, scope) = absolute_path(unit, import)?;
+    if base.len() > crate::rust_parse::MAX_SEGMENTS {
+        return None;
+    }
     let matches = unit.names.get(&base).or_else(|| unit.modules.get(&base));
     if let Some(files) = matches {
         return (files.len() == 1).then(|| files.first().unwrap().clone());
@@ -553,7 +559,7 @@ pub struct CrateItems<'a> {
 }
 impl<'a> CrateItems<'a> {
     pub fn new(sources: &'a BTreeMap<String, (String, syn::File)>) -> Self {
-        let (units, _) = units(sources, None, MAX_GLOB_ALIASES).unwrap_or_default();
+        let (units, _) = units(sources, None, MAX_GLOB_ALIASES.into()).unwrap_or_default();
         let mut owner = BTreeMap::new();
         for (index, (_, unit)) in units.iter().enumerate() {
             for file in unit.roots.keys() {
@@ -770,14 +776,14 @@ fn workspace_edges(root: &Path, units: &[(String, Unit<'_>)]) -> Vec<Edge> {
     edges
 }
 
-type UnitsResult<'a> = (Vec<(String, Unit<'a>)>, Vec<Arc<str>>);
+type UnitsResult<'a> = (Vec<(String, Unit<'a>)>, Vec<globs::GlobLimitHit>);
 
 /// One unit per crate root: `lib.rs`/`main.rs` first, then every unattached
 /// source file as its own root rather than guessing another crate's scope.
 fn units<'a>(
     sources: &'a BTreeMap<String, (String, syn::File)>,
     deadline: Option<Instant>,
-    glob_limit: usize,
+    glob_limits: globs::GlobLimits,
 ) -> Option<UnitsResult<'a>> {
     let mut roots: Vec<_> = sources
         .keys()
@@ -814,16 +820,19 @@ fn units<'a>(
             modules: &unit.modules,
             aliases: &mut unit.aliases,
         };
-        match globs::propagate_globs(ctx, globs, deadline, glob_limit) {
+        match globs::propagate_globs(ctx, globs, deadline, glob_limits) {
             globs::GlobOutcome::Done => {}
-            globs::GlobOutcome::LimitReached(limited_file) => glob_limited.push(limited_file),
+            globs::GlobOutcome::LimitReached(hit) => glob_limited.push(hit),
             globs::GlobOutcome::BudgetExceeded => return None,
         }
         let pub_globs = std::mem::take(&mut unit.pub_globs);
         let mut opaque_modules = std::mem::take(&mut unit.opaque_modules);
-        opaque::propagate_opaque(&pub_globs, &mut opaque_modules, |module, first| {
-            unit.is_local_segment(module, first)
-        });
+        opaque::propagate_opaque(
+            &pub_globs,
+            &mut opaque_modules,
+            deadline,
+            |module, first| unit.is_local_segment(module, first),
+        )?;
         unit.opaque_modules = opaque_modules;
         visited.extend(unit.visited.iter().map(|(file, _)| file.clone()));
         units.push((file, unit));
@@ -899,15 +908,24 @@ pub(crate) fn resolve_files(
     files: &[ScannedFile],
     deadline: Option<Instant>,
 ) -> Result<Option<Resolved>, SveloError> {
-    resolve_files_with_glob_limit(root, files, deadline, MAX_GLOB_ALIASES)
+    resolve_files_with_glob_limit(
+        root,
+        files,
+        deadline,
+        GlobLimits {
+            aliases: MAX_GLOB_ALIASES,
+            steps: MAX_GLOB_STEPS,
+        },
+    )
 }
 
 pub(crate) fn resolve_files_with_glob_limit(
     root: &Path,
     files: &[ScannedFile],
     deadline: Option<Instant>,
-    glob_limit: usize,
+    glob_limits: impl Into<GlobLimits>,
 ) -> Result<Option<Resolved>, SveloError> {
+    let glob_limits = glob_limits.into();
     let rs_files: Vec<&ScannedFile> = files.iter().filter(|f| f.lang == "rs").collect();
     let read_chunks = svelo_flow_common::parallel::map_chunks(&rs_files, 16, |chunk| {
         let mut out = Vec::with_capacity(chunk.len());
@@ -940,11 +958,11 @@ pub(crate) fn resolve_files_with_glob_limit(
         .iter()
         .map(|f| (f.rel_path.clone(), f.stripped.clone()))
         .collect();
-    let Some((mut units, glob_limited)) = units(&sources, deadline, glob_limit) else {
+    let Some((mut units, glob_limited)) = units(&sources, deadline, glob_limits) else {
         return Ok(None);
     };
-    for file in glob_limited {
-        warnings.push(globs::limit_warning(&names, &file, glob_limit));
+    for hit in glob_limited {
+        warnings.push(globs::limit_warning(&names, &hit));
     }
     if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
         return Ok(None);

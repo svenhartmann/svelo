@@ -6,6 +6,25 @@ use std::time::Instant;
 /// Maximum newly inserted glob-expanded aliases per crate unit (>2x web-sys).
 pub(crate) const MAX_GLOB_ALIASES: usize = 6_000_000;
 
+/// Maximum inner-loop glob propagation steps per crate unit (bounds `Many` re-visits).
+pub(crate) const MAX_GLOB_STEPS: usize = 24_000_000;
+
+/// Limits bounding glob expansion for one crate unit.
+#[derive(Clone, Copy)]
+pub(crate) struct GlobLimits {
+    pub(crate) aliases: usize,
+    pub(crate) steps: usize,
+}
+
+impl From<usize> for GlobLimits {
+    fn from(aliases: usize) -> Self {
+        Self {
+            aliases,
+            steps: MAX_GLOB_STEPS,
+        }
+    }
+}
+
 /// Check deadline every 4,096 inner-loop steps during glob expansion.
 const DEADLINE_MASK: usize = 0xfff;
 
@@ -31,7 +50,7 @@ impl AliasMap {
             Some(bucket) => bucket,
             None => self.0.entry(module.clone()).or_default(),
         };
-        insert_into(bucket, &name, file)
+        insert_into(bucket, &name, file) != InsertEffect::Unchanged
     }
 
     pub(super) fn contains(&self, module: &[String], name: &str) -> bool {
@@ -61,26 +80,35 @@ pub(super) struct GlobContext<'a> {
     pub(super) aliases: &'a mut AliasMap,
 }
 
+/// Details of a glob expansion cap cutoff.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct GlobLimitHit {
+    pub(super) file: Arc<str>,
+    pub(super) limit: usize,
+    pub(super) kind: &'static str,
+}
+
 /// Outcome of expanding glob imports for one crate unit.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum GlobOutcome {
     Done,
-    LimitReached(Arc<str>),
+    LimitReached(GlobLimitHit),
     BudgetExceeded,
 }
 
-/// Format the visible warning emitted when glob expansion hits `limit`.
-pub(super) fn limit_warning(names: &BTreeMap<String, String>, file: &str, limit: usize) -> String {
-    let display = names.get(file).map_or(file, String::as_str);
+/// Format the visible warning emitted when glob expansion hits a limit.
+pub(super) fn limit_warning(names: &BTreeMap<String, String>, hit: &GlobLimitHit) -> String {
+    let display = names.get(&*hit.file).map_or(&*hit.file, String::as_str);
     format!(
-        "Rust import analysis stopped expanding glob imports in {display}: exceeded {limit} aliases"
+        "Rust import analysis stopped expanding glob imports in {display}: exceeded {} {}",
+        hit.limit, hit.kind
     )
 }
 
 struct GlobTracker {
     inserted: usize,
     steps: usize,
-    limit: usize,
+    limits: GlobLimits,
     deadline: Option<Instant>,
 }
 
@@ -90,10 +118,21 @@ impl GlobTracker {
         if self.steps & DEADLINE_MASK == 0 && expired(self.deadline) {
             return Some(GlobOutcome::BudgetExceeded);
         }
+        if self.steps > self.limits.steps {
+            return Some(GlobOutcome::LimitReached(GlobLimitHit {
+                file: file.clone(),
+                limit: self.limits.steps,
+                kind: "steps",
+            }));
+        }
         if changed {
             self.inserted += 1;
-            if self.inserted > self.limit {
-                return Some(GlobOutcome::LimitReached(file.clone()));
+            if self.inserted > self.limits.aliases {
+                return Some(GlobOutcome::LimitReached(GlobLimitHit {
+                    file: file.clone(),
+                    limit: self.limits.aliases,
+                    kind: "aliases",
+                }));
             }
         }
         None
@@ -115,6 +154,21 @@ struct PassTriple {
     is_new: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InsertEffect {
+    Unchanged,
+    Upgraded,
+    InsertedNew,
+}
+
+struct PassState<'a> {
+    base: &'a HashMap<Vec<String>, Vec<Arc<str>>>,
+    frontier: HashMap<Vec<String>, Vec<Arc<str>>>,
+    next_frontier: HashMap<Vec<String>, Vec<Arc<str>>>,
+    scratch: Vec<Arc<str>>,
+    tracker: GlobTracker,
+}
+
 fn expired(deadline: Option<Instant>) -> bool {
     deadline.is_some_and(|d| Instant::now() >= d)
 }
@@ -123,19 +177,19 @@ fn insert_into(
     bucket: &mut HashMap<Arc<str>, AliasTarget>,
     name: &Arc<str>,
     file: &Arc<str>,
-) -> bool {
+) -> InsertEffect {
     match bucket.get_mut(name.as_ref()) {
         Some(target @ AliasTarget::One(_)) => {
             if matches!(target, AliasTarget::One(existing) if **existing != **file) {
                 *target = AliasTarget::Many;
-                return true;
+                return InsertEffect::Upgraded;
             }
-            false
+            InsertEffect::Unchanged
         }
-        Some(AliasTarget::Many) => false,
+        Some(AliasTarget::Many) => InsertEffect::Unchanged,
         None => {
             bucket.insert(name.clone(), AliasTarget::One(file.clone()));
-            true
+            InsertEffect::InsertedNew
         }
     }
 }
@@ -145,78 +199,92 @@ fn apply_names(
     names: &[Arc<str>],
     file: &Arc<str>,
     tracker: &mut GlobTracker,
-) -> Result<bool, GlobOutcome> {
+    new_names: &mut Vec<Arc<str>>,
+) -> Result<(), GlobOutcome> {
     if bucket.is_empty() {
         let room = tracker
-            .limit
+            .limits
+            .aliases
             .saturating_sub(tracker.inserted)
             .saturating_add(1);
         bucket.reserve(names.len().min(room));
     }
-    let mut changed = false;
     for name in names {
-        let hit = insert_into(bucket, name, file);
-        changed |= hit;
-        if let Some(stop) = tracker.step(hit, file) {
+        let effect = insert_into(bucket, name, file);
+        if effect == InsertEffect::InsertedNew {
+            new_names.push(name.clone());
+        }
+        if let Some(stop) = tracker.step(effect != InsertEffect::Unchanged, file) {
             return Err(stop);
         }
     }
-    Ok(changed)
+    Ok(())
 }
 
 fn mark_self_aliases(
     bucket: &mut HashMap<Arc<str>, AliasTarget>,
     file: &Arc<str>,
     tracker: &mut GlobTracker,
-) -> Result<bool, GlobOutcome> {
-    let mut changed = false;
+) -> Result<(), GlobOutcome> {
     for target in bucket.values_mut() {
         let hit = matches!(target, AliasTarget::One(existing) if **existing != **file);
         if hit {
             *target = AliasTarget::Many;
-            changed = true;
         }
         if let Some(stop) = tracker.step(hit, file) {
             return Err(stop);
         }
     }
-    Ok(changed)
+    Ok(())
 }
 
 fn apply_triple(
     aliases: &mut AliasMap,
-    base: &HashMap<Vec<String>, Vec<Arc<str>>>,
     triple: &PassTriple,
-    scratch: &mut Vec<Arc<str>>,
-    tracker: &mut GlobTracker,
-) -> Result<bool, GlobOutcome> {
+    state: &mut PassState<'_>,
+) -> Result<(), GlobOutcome> {
     let self_glob = triple.target.as_slice() == &*triple.dst;
-    if !self_glob {
-        aliases.copy_names(&triple.target, scratch);
+    if !triple.is_new {
+        let Some(delta) = state.frontier.get(&triple.target) else {
+            return Ok(());
+        };
+        if delta.is_empty() {
+            return Ok(());
+        }
+        let bucket = aliases.0.entry(triple.dst.clone()).or_default();
+        let new_names = state.next_frontier.entry(triple.dst.to_vec()).or_default();
+        return apply_names(bucket, delta, &triple.file, &mut state.tracker, new_names);
     }
-    let base_names = triple.is_new.then(|| base.get(&triple.target)).flatten();
+    if !self_glob {
+        aliases.copy_names(&triple.target, &mut state.scratch);
+    }
+    let base_names = state.base.get(&triple.target);
     let has_aliases = if self_glob {
         aliases.0.contains_key(triple.dst.as_ref())
     } else {
-        !scratch.is_empty()
+        !state.scratch.is_empty()
     };
     if base_names.is_none() && !has_aliases {
-        return Ok(false);
+        return Ok(());
     }
-    let bucket = match aliases.0.get_mut(triple.dst.as_ref()) {
-        Some(bucket) => bucket,
-        None => aliases.0.entry(triple.dst.clone()).or_default(),
-    };
-    let mut changed = false;
-    if let Some(names) = base_names {
-        changed |= apply_names(bucket, names, &triple.file, tracker)?;
-    }
+    let bucket = aliases.0.entry(triple.dst.clone()).or_default();
+    let new_names = state.next_frontier.entry(triple.dst.to_vec()).or_default();
     if self_glob {
-        changed |= mark_self_aliases(bucket, &triple.file, tracker)?;
-    } else if !scratch.is_empty() {
-        changed |= apply_names(bucket, scratch, &triple.file, tracker)?;
+        mark_self_aliases(bucket, &triple.file, &mut state.tracker)?;
     }
-    Ok(changed)
+    if let Some(names) = base_names {
+        apply_names(bucket, names, &triple.file, &mut state.tracker, new_names)?;
+    }
+    if !self_glob && !state.scratch.is_empty() {
+        apply_names(
+            bucket,
+            &state.scratch,
+            &triple.file,
+            &mut state.tracker,
+            new_names,
+        )?;
+    }
+    Ok(())
 }
 
 fn unique_globs<'a>(
@@ -296,7 +364,7 @@ fn collect_pass_triples(
     ctx: &GlobContext<'_>,
     globs: &[GlobEntry<'_>],
     applied: &HashSet<GlobTriple>,
-    dirty: &HashSet<Vec<String>>,
+    frontier: &HashMap<Vec<String>, Vec<Arc<str>>>,
     deadline: Option<Instant>,
 ) -> Result<Vec<PassTriple>, GlobOutcome> {
     let mut seen = HashSet::new();
@@ -313,7 +381,7 @@ fn collect_pass_triples(
             continue;
         }
         let is_new = !applied.contains(&key);
-        if is_new || dirty.contains(&key.0) {
+        if is_new || frontier.contains_key(&key.0) {
             triples.push(PassTriple {
                 target: key.0,
                 dst: key.1,
@@ -325,12 +393,12 @@ fn collect_pass_triples(
     Ok(triples)
 }
 
-/// Bind glob imports until nothing changes, bounded by `limit` new aliases and `deadline`.
+/// Bind glob imports until nothing changes, bounded by `limits` and `deadline`.
 pub(super) fn propagate_globs<'a>(
     ctx: GlobContext<'_>,
     globs: impl IntoIterator<Item = (&'a Arc<[String]>, &'a [String], &'a Arc<str>)>,
     deadline: Option<Instant>,
-    limit: usize,
+    limits: GlobLimits,
 ) -> GlobOutcome {
     let globs = unique_globs(globs);
     if globs.is_empty() {
@@ -338,42 +406,42 @@ pub(super) fn propagate_globs<'a>(
     }
     let base = build_base_children(&ctx);
     let mut applied = HashSet::new();
-    let mut dirty = HashSet::new();
-    let mut scratch = Vec::new();
-    let mut tracker = GlobTracker {
-        inserted: 0,
-        steps: 0,
-        limit,
-        deadline,
+    let mut state = PassState {
+        base: &base,
+        frontier: HashMap::new(),
+        next_frontier: HashMap::new(),
+        scratch: Vec::new(),
+        tracker: GlobTracker {
+            inserted: 0,
+            steps: 0,
+            limits,
+            deadline,
+        },
     };
     for _ in 0..64 {
-        let triples = match collect_pass_triples(&ctx, &globs, &applied, &dirty, deadline) {
+        let triples = match collect_pass_triples(&ctx, &globs, &applied, &state.frontier, deadline)
+        {
             Ok(t) if t.is_empty() => break,
             Ok(t) => t,
             Err(stop) => return stop,
         };
-        let mut next_dirty = HashSet::new();
-        let mut changed = false;
+        state.next_frontier.clear();
         for triple in triples {
             if expired(deadline) {
                 return GlobOutcome::BudgetExceeded;
             }
-            let hit = match apply_triple(ctx.aliases, &base, &triple, &mut scratch, &mut tracker) {
-                Ok(hit) => hit,
-                Err(stop) => return stop,
-            };
-            if hit {
-                changed = true;
-                next_dirty.insert(triple.dst.to_vec());
+            if let Err(stop) = apply_triple(ctx.aliases, &triple, &mut state) {
+                return stop;
             }
             if triple.is_new {
                 applied.insert((triple.target, triple.dst, triple.file));
             }
         }
-        if !changed {
+        state.next_frontier.retain(|_, names| !names.is_empty());
+        if state.next_frontier.is_empty() {
             break;
         }
-        dirty = next_dirty;
+        std::mem::swap(&mut state.frontier, &mut state.next_frontier);
     }
     GlobOutcome::Done
 }
@@ -403,7 +471,7 @@ mod tests {
                 ctx,
                 [(&root, path.as_slice(), &file)],
                 Some(Instant::now()),
-                10
+                10.into()
             ),
             GlobOutcome::BudgetExceeded
         );
@@ -413,7 +481,7 @@ mod tests {
             aliases: &mut aliases,
         };
         assert_eq!(
-            propagate_globs(ctx, [(&root, path.as_slice(), &file)], None, 10),
+            propagate_globs(ctx, [(&root, path.as_slice(), &file)], None, 10.into()),
             GlobOutcome::Done
         );
         assert!(aliases.contains(&[], "f"));

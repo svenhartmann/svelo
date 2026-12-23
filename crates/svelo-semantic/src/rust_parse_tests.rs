@@ -179,9 +179,9 @@ fn the_most_expensive_shapes_just_below_the_limit_parse() {
     let references = "& ".repeat(9_900);
     let generics = "V<".repeat(3_300);
     let closed = ">".repeat(3_300);
-    // The deepest of all: across commas only the `<` count.
-    let keyed = "V<{1},".repeat(9_900);
-    let keyed_closed = ">".repeat(9_900);
+    // Inside `<...>`, commas no longer reset `run`: 4 tokens + `<` = 5 per link.
+    let keyed = "V<{1},".repeat(1_950);
+    let keyed_closed = ">".repeat(1_950);
     for body in [
         format!("type T = {keyed}u8{keyed_closed};"),
         format!("type T = {references}u8;"),

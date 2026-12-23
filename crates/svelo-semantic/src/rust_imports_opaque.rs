@@ -1,7 +1,10 @@
 //! Opaque Rust module detection (external glob re-exports and module-generating macros).
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::time::Instant;
 
 use syn::{UseTree, Visibility};
+
+const DEADLINE_MASK: usize = 0xfff;
 
 pub(super) struct PubGlob {
     pub(super) module: Vec<String>,
@@ -63,35 +66,97 @@ fn collect_globs_inner(
     }
 }
 
-/// Mark modules opaque when they re-export a non-local glob or glob-re-export an opaque module.
-pub(super) fn propagate_opaque<F>(
-    pub_globs: &[PubGlob],
+fn expired(deadline: Option<Instant>) -> bool {
+    deadline.is_some_and(|d| Instant::now() >= d)
+}
+
+fn mark_opaque(
     opaque_modules: &mut BTreeSet<Vec<String>>,
-    is_local_segment: F,
-) where
-    F: Fn(&[String], &str) -> bool,
-{
-    for _ in 0..64 {
-        let mut changed = false;
-        for glob in pub_globs {
-            if opaque_modules.contains(&glob.module) {
-                continue;
-            }
-            if is_external_glob(glob, &is_local_segment)
-                || local_glob_target(glob).is_some_and(|t| opaque_modules.contains(&t))
-            {
-                changed |= opaque_modules.insert(glob.module.clone());
-            }
-        }
-        if !changed {
-            break;
-        }
+    queue: &mut VecDeque<Vec<String>>,
+    module: &[String],
+) {
+    if opaque_modules.insert(module.to_vec()) {
+        queue.push_back(module.to_vec());
     }
 }
 
-fn is_external_glob<F>(glob: &PubGlob, is_local_segment: &F) -> bool
+/// Mark modules opaque when they re-export a non-local glob or glob-re-export an opaque module.
+/// Returns `None` if `deadline` passes before propagation finishes.
+pub(super) fn propagate_opaque<F>(
+    pub_globs: &[PubGlob],
+    opaque_modules: &mut BTreeSet<Vec<String>>,
+    deadline: Option<Instant>,
+    mut is_local_segment: F,
+) -> Option<()>
 where
-    F: Fn(&[String], &str) -> bool,
+    F: FnMut(&[String], &str) -> bool,
+{
+    if pub_globs.is_empty() {
+        return Some(());
+    }
+    let mut seen: HashSet<(&[String], &[String], bool)> = HashSet::new();
+    let mut local_cache: HashMap<(&[String], &str), bool> = HashMap::new();
+    let mut dependents: HashMap<Vec<String>, Vec<Vec<String>>> = HashMap::new();
+    let mut queue: VecDeque<Vec<String>> = opaque_modules.iter().cloned().collect();
+    for (step, glob) in pub_globs.iter().enumerate() {
+        if step & DEADLINE_MASK == 0 && expired(deadline) {
+            return None;
+        }
+        if !seen.insert((&glob.module, &glob.prefix, glob.leading_colon))
+            || opaque_modules.contains(&glob.module)
+        {
+            continue;
+        }
+        if is_external_glob(glob, &mut local_cache, &mut is_local_segment) {
+            mark_opaque(opaque_modules, &mut queue, &glob.module);
+            continue;
+        }
+        let Some(target) = local_glob_target(glob) else {
+            continue;
+        };
+        if opaque_modules.contains(&target) {
+            mark_opaque(opaque_modules, &mut queue, &glob.module);
+        } else {
+            dependents
+                .entry(target)
+                .or_default()
+                .push(glob.module.clone());
+        }
+    }
+    propagate_bfs(&mut dependents, opaque_modules, &mut queue, deadline)
+}
+
+fn propagate_bfs(
+    dependents: &mut HashMap<Vec<String>, Vec<Vec<String>>>,
+    opaque_modules: &mut BTreeSet<Vec<String>>,
+    queue: &mut VecDeque<Vec<String>>,
+    deadline: Option<Instant>,
+) -> Option<()> {
+    let mut steps = 0usize;
+    while let Some(module) = queue.pop_front() {
+        let Some(parents) = dependents.remove(&module) else {
+            continue;
+        };
+        for parent in parents {
+            steps += 1;
+            if steps & DEADLINE_MASK == 0 && expired(deadline) {
+                return None;
+            }
+            if opaque_modules.insert(parent.clone()) {
+                queue.push_back(parent);
+            }
+        }
+    }
+    Some(())
+}
+
+fn is_external_glob<'a, F>(
+    glob: &'a PubGlob,
+    local_cache: &mut HashMap<(&'a [String], &'a str), bool>,
+    is_local_segment: &mut F,
+) -> bool
+where
+    F: FnMut(&[String], &str) -> bool,
 {
     if glob.leading_colon {
         return true;
@@ -102,7 +167,11 @@ where
     if matches!(first.as_str(), "crate" | "self" | "super") {
         return false;
     }
-    !is_local_segment(&glob.module, first)
+    let key = (glob.module.as_slice(), first.as_str());
+    let local = *local_cache
+        .entry(key)
+        .or_insert_with(|| is_local_segment(key.0, key.1));
+    !local
 }
 
 fn local_glob_target(glob: &PubGlob) -> Option<Vec<String>> {
@@ -157,4 +226,25 @@ pub(super) fn resolve_opaque(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn propagate_opaque_honors_expired_deadline() {
+        let globs = vec![PubGlob {
+            module: vec!["m".into()],
+            prefix: vec!["ext".into()],
+            leading_colon: false,
+        }];
+        let mut opaque = BTreeSet::new();
+        assert!(
+            propagate_opaque(&globs, &mut opaque, Some(Instant::now()), |_, _| false).is_none()
+        );
+        assert!(opaque.is_empty());
+        assert!(propagate_opaque(&globs, &mut opaque, None, |_, _| false).is_some());
+        assert!(opaque.contains(&vec!["m".to_string()]));
+    }
 }
