@@ -10,7 +10,9 @@ use svelo_core::{
 };
 
 use crate::adr_drift::evaluate_adr_drift;
-use crate::fitness_deps::{fitness_finding_id, fitness_unmeasured_finding};
+use crate::fitness_deps::{
+    fitness_empty_scope_finding, fitness_finding_id, fitness_unmeasured_finding,
+};
 use crate::layers::{check_layer_pairs, check_layers};
 use crate::rules::check_dependency_rules;
 
@@ -734,4 +736,294 @@ fn finding_ids_per_guard_are_capped_with_exact_count_in_reason() {
             Some("50 violation finding(s) matched")
         );
     }
+}
+
+#[test]
+fn empty_scope_fitness_finding_marks_guard_unmeasured_with_reason_and_ignores_lookalike() {
+    let config = base_config();
+    let graph = graph_with_edges(&[]);
+    let findings = vec![
+        fitness_empty_scope_finding("domain-no-infra-strict", "from matched 0 nodes"),
+        fitness_empty_scope_finding("no-god-module-v2", "query matched 0 nodes"),
+    ];
+    let decisions = vec![
+        decision(
+            "ADR-0100",
+            "Strict rule with empty scope",
+            "accepted",
+            &["rule:domain-no-infra-strict"],
+        ),
+        decision(
+            "ADR-0101",
+            "Prefix lookalike custom rule",
+            "accepted",
+            &["rule:domain-no-infra"],
+        ),
+        decision(
+            "ADR-0102",
+            "Cypher rule with empty scope",
+            "accepted",
+            &["cypher:no-god-module-v2"],
+        ),
+        decision(
+            "ADR-0103",
+            "Prefix lookalike cypher rule",
+            "accepted",
+            &["cypher:no-god-module"],
+        ),
+        decision(
+            "ADR-0104",
+            "Mixed enforced and empty-scope guards",
+            "accepted",
+            &["layer:domain", "rule:domain-no-infra-strict"],
+        ),
+    ];
+
+    let report = evaluate_adr_drift(&decisions, &config, &graph, &findings);
+
+    assert_eq!(report.decisions[0].status, AdrDriftStatus::Unmeasured);
+    assert_eq!(
+        report.decisions[0].guards[0].status,
+        AdrGuardStatus::Unmeasured
+    );
+    assert_eq!(
+        report.decisions[0].guards[0].finding_ids,
+        vec!["fitness-empty-scope:domain-no-infra-strict".to_string()]
+    );
+    assert!(
+        report.decisions[0].guards[0]
+            .reason
+            .as_deref()
+            .is_some_and(|r| !r.trim().is_empty()),
+        "empty-scope guard must include a non-empty reason"
+    );
+
+    assert_eq!(
+        report.decisions[1].status,
+        AdrDriftStatus::Enforced,
+        "fitness-empty-scope:domain-no-infra-strict must not mark rule:domain-no-infra unmeasured"
+    );
+    assert_eq!(
+        report.decisions[1].guards[0].status,
+        AdrGuardStatus::Enforced
+    );
+    assert!(report.decisions[1].guards[0].finding_ids.is_empty());
+
+    assert_eq!(report.decisions[2].status, AdrDriftStatus::Unmeasured);
+    assert_eq!(
+        report.decisions[2].guards[0].status,
+        AdrGuardStatus::Unmeasured
+    );
+    assert_eq!(
+        report.decisions[2].guards[0].finding_ids,
+        vec!["fitness-empty-scope:no-god-module-v2".to_string()]
+    );
+    assert!(
+        report.decisions[2].guards[0]
+            .reason
+            .as_deref()
+            .is_some_and(|r| !r.trim().is_empty())
+    );
+
+    assert_eq!(
+        report.decisions[3].status,
+        AdrDriftStatus::Enforced,
+        "fitness-empty-scope:no-god-module-v2 must not mark cypher:no-god-module unmeasured"
+    );
+    assert_eq!(report.decisions[4].status, AdrDriftStatus::Unmeasured);
+    assert_eq!(
+        report.decisions[4].guards[0].status,
+        AdrGuardStatus::Enforced
+    );
+    assert_eq!(
+        report.decisions[4].guards[1].status,
+        AdrGuardStatus::Unmeasured
+    );
+    assert_eq!(report.summary.unmeasured, 3);
+    assert_eq!(report.summary.enforced, 2);
+}
+
+#[test]
+fn layer_guard_with_empty_contains_scope_is_unmeasured_with_reason() {
+    let mut config = base_config();
+    config.layers.push(layer("ghost", "ghost/**", &[]));
+    config.layers.push(LayerConfig {
+        name: "empty_globs".into(),
+        contains: vec![],
+        may_depend_on: vec![],
+        ..Default::default()
+    });
+    config.layers.push(LayerConfig {
+        name: "multi_glob".into(),
+        contains: vec!["ghost/**".into(), "extra/**".into()],
+        may_depend_on: vec![],
+        ..Default::default()
+    });
+    let graph = graph_with_edges(&[
+        ("ghost_other/mod.ts", "domain/order.ts"),
+        ("extra/mod.ts", "domain/order.ts"),
+    ]);
+    let decisions = vec![
+        decision("ADR-0110", "Ghost layer", "accepted", &["layer:ghost"]),
+        decision(
+            "ADR-0111",
+            "Layer without globs",
+            "accepted",
+            &["layer:empty_globs"],
+        ),
+        decision("ADR-0112", "Populated layer", "accepted", &["layer:domain"]),
+        decision(
+            "ADR-0113",
+            "Second glob matches",
+            "accepted",
+            &["layer:multi_glob"],
+        ),
+        decision(
+            "ADR-0114",
+            "Mixed enforced and empty layer",
+            "accepted",
+            &["layer:domain", "layer:ghost"],
+        ),
+    ];
+
+    let report = evaluate_adr_drift(&decisions, &config, &graph, &[]);
+
+    assert_eq!(report.decisions[0].status, AdrDriftStatus::Unmeasured);
+    assert_eq!(
+        report.decisions[0].guards[0].status,
+        AdrGuardStatus::Unmeasured
+    );
+    assert!(
+        report.decisions[0].guards[0]
+            .reason
+            .as_deref()
+            .is_some_and(|r| !r.trim().is_empty()),
+        "empty layer guard must include a non-empty reason"
+    );
+
+    assert_eq!(report.decisions[1].status, AdrDriftStatus::Unmeasured);
+    assert_eq!(
+        report.decisions[1].guards[0].status,
+        AdrGuardStatus::Unmeasured
+    );
+    assert!(
+        report.decisions[1].guards[0]
+            .reason
+            .as_deref()
+            .is_some_and(|r| !r.trim().is_empty())
+    );
+
+    assert_eq!(report.decisions[2].status, AdrDriftStatus::Enforced);
+    assert_eq!(report.decisions[3].status, AdrDriftStatus::Enforced);
+    assert_eq!(report.decisions[4].status, AdrDriftStatus::Unmeasured);
+    assert_eq!(
+        report.decisions[4].guards[0].status,
+        AdrGuardStatus::Enforced
+    );
+    assert_eq!(
+        report.decisions[4].guards[1].status,
+        AdrGuardStatus::Unmeasured
+    );
+}
+
+#[test]
+fn dep_guard_with_empty_from_is_unmeasured_while_empty_to_remains_enforced() {
+    let mut config = base_config();
+    config.dependency_rules.extend([
+        DependencyRule {
+            name: "no-ghost-to-infra".into(),
+            from: vec!["ghost/**".into()],
+            to: vec!["infra/**".into()],
+            severity: Severity::Error,
+            message: "Ghost must not access infra".into(),
+        },
+        DependencyRule {
+            name: "no-ui-to-ghost".into(),
+            from: vec!["ui/**".into()],
+            to: vec!["ghost_db/**".into()],
+            severity: Severity::Error,
+            message: "UI must not access forbidden future DB".into(),
+        },
+        DependencyRule {
+            name: "no-ghost-to-ghost".into(),
+            from: vec!["ghost/**".into()],
+            to: vec!["ghost_db/**".into()],
+            severity: Severity::Error,
+            message: "Neither side exists".into(),
+        },
+    ]);
+    let graph = graph_with_edges(&[("ghost_other/mod.ts", "domain/order.ts")]);
+    let decisions = vec![
+        decision(
+            "ADR-0120",
+            "Missing from scope",
+            "accepted",
+            &["dep:no-ghost-to-infra"],
+        ),
+        decision(
+            "ADR-0121",
+            "Forbidden target not yet present",
+            "accepted",
+            &["dep:no-ui-to-ghost"],
+        ),
+        decision(
+            "ADR-0122",
+            "Both sides missing",
+            "accepted",
+            &["dep:no-ghost-to-ghost"],
+        ),
+        decision(
+            "ADR-0123",
+            "Mixed valid and empty-from dep",
+            "accepted",
+            &["dep:no-ui-to-ghost", "dep:no-ghost-to-infra"],
+        ),
+    ];
+
+    let report = evaluate_adr_drift(&decisions, &config, &graph, &[]);
+
+    assert_eq!(report.decisions[0].status, AdrDriftStatus::Unmeasured);
+    assert_eq!(
+        report.decisions[0].guards[0].status,
+        AdrGuardStatus::Unmeasured
+    );
+    assert!(
+        report.decisions[0].guards[0]
+            .reason
+            .as_deref()
+            .is_some_and(|r| !r.trim().is_empty()),
+        "dep guard with empty from must include a non-empty reason"
+    );
+
+    assert_eq!(
+        report.decisions[1].status,
+        AdrDriftStatus::Enforced,
+        "dep guard whose `to` matches zero nodes must remain valid/enforced"
+    );
+    assert_eq!(
+        report.decisions[1].guards[0].status,
+        AdrGuardStatus::Enforced
+    );
+
+    assert_eq!(report.decisions[2].status, AdrDriftStatus::Unmeasured);
+    assert_eq!(
+        report.decisions[2].guards[0].status,
+        AdrGuardStatus::Unmeasured
+    );
+    assert!(
+        report.decisions[2].guards[0]
+            .reason
+            .as_deref()
+            .is_some_and(|r| !r.trim().is_empty())
+    );
+
+    assert_eq!(report.decisions[3].status, AdrDriftStatus::Unmeasured);
+    assert_eq!(
+        report.decisions[3].guards[0].status,
+        AdrGuardStatus::Enforced
+    );
+    assert_eq!(
+        report.decisions[3].guards[1].status,
+        AdrGuardStatus::Unmeasured
+    );
 }
