@@ -111,3 +111,54 @@ fn a_corrupt_legacy_file_is_an_error_and_stays_untouched() {
     );
     assert!(!root.path().join(".svelo/reviews.json").exists());
 }
+
+const EMPTY_REGISTER: &str = r#"{"version":1,"decisions":[]}"#;
+const REGISTER_FILES: [(&str, &str); 2] = [
+    ("reviews.json", EMPTY_REGISTER),
+    ("review-decisions.json", LEGACY),
+];
+
+#[cfg(unix)]
+#[test]
+fn a_register_symlinked_out_of_the_root_is_an_error() {
+    use std::os::unix::fs::symlink;
+    for (name, content) in REGISTER_FILES {
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join(name), content).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join(".svelo")).unwrap();
+        let link = root.path().join(".svelo").join(name);
+        symlink(outside.path().join(name), link).unwrap();
+        let loaded = load_register(root.path());
+        assert!(loaded.is_err(), "{name} read through a symlink: {loaded:?}");
+
+        let linked_dir = tempfile::tempdir().unwrap();
+        symlink(outside.path(), linked_dir.path().join(".svelo")).unwrap();
+        let loaded = load_register(linked_dir.path());
+        assert!(loaded.is_err(), "{name} read through .svelo: {loaded:?}");
+    }
+}
+
+#[test]
+fn a_missing_register_is_empty() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join(".svelo")).unwrap();
+    assert!(load_register(root.path()).unwrap().decisions.is_empty());
+}
+
+/// Valid JSON padded past the 32 MiB bound for decision-state reads.
+#[test]
+fn a_register_above_the_size_limit_is_an_error() {
+    const LIMIT: usize = 32 * 1024 * 1024;
+    for (name, content) in REGISTER_FILES {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join(".svelo")).unwrap();
+        let padded = format!("{content}{}", " ".repeat(LIMIT + 1 - content.len()));
+        fs::write(root.path().join(".svelo").join(name), padded).unwrap();
+        let decisions = load_register(root.path()).map(|r| r.decisions.len());
+        assert!(
+            decisions.is_err(),
+            "{name} above the limit was read: {decisions:?}"
+        );
+    }
+}

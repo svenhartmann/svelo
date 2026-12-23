@@ -82,7 +82,7 @@ pub fn convention_findings_in(
     ctx.allowed_root = allowed_root;
     if UI_RULES.iter().any(|r| on.contains(r)) {
         match crate::ui_flow::analyze_with(&ctx) {
-            Ok(flow) => out.extend(ui_findings(root, &flow, &on)),
+            Ok(flow) => out.extend(ui_findings(&ctx, &flow, &on)),
             Err(e) => out.push(unreadable("ui-flow", e)),
         }
     }
@@ -105,7 +105,7 @@ pub fn convention_findings_in(
 
 type UiRule = fn(&UiFlow) -> Vec<Finding>;
 
-fn ui_findings(root: &Path, flow: &UiFlow, on: &BTreeSet<&str>) -> Vec<Finding> {
+fn ui_findings(ctx: &ExtractContext, flow: &UiFlow, on: &BTreeSet<&str>) -> Vec<Finding> {
     let rules: [(&str, UiRule); 5] = [
         ("navigation_literal", navigation_literal),
         ("endpoint_access_declared", endpoint_access_declared),
@@ -118,11 +118,12 @@ fn ui_findings(root: &Path, flow: &UiFlow, on: &BTreeSet<&str>) -> Vec<Finding> 
         .filter(|(rule, _)| on.contains(rule))
         .flat_map(|(_, check)| check(flow))
         .collect();
+    let sources = crate::ui_flow::Sources::new(ctx);
     if on.contains("navigation_resolves") {
-        out.extend(links::navigation_resolves(root, flow));
+        out.extend(links::navigation_resolves(&sources, flow));
     }
     if on.contains("endpoint_called") {
-        out.extend(links::endpoint_called(root, flow));
+        out.extend(links::endpoint_called(&sources, flow));
     }
     out
 }
@@ -299,6 +300,7 @@ fn distinct_ids(mut findings: Vec<Finding>) -> Vec<Finding> {
 mod tests {
     use super::*;
     use svelo_core::{FindingKind, Severity};
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
 
     const RULES: [&str; 9] = [
         "navigation_literal",
@@ -1037,5 +1039,144 @@ public class ShipOrderCommandHandler
             blank("a(\"new X()\") // new Y()"),
             "a(\"       \")           "
         );
+    }
+
+    /// A project with `backends = ["../back"]` whose imported flow reports the
+    /// link in `file` as no route.
+    fn imported_link(dir: &Path, file: &str) -> std::path::PathBuf {
+        let flow = format!(
+            r#"{{"definition":"ui-flow/v1","complete":true,
+"screens":[{{"id":"home","name":"Home","kind":"page","route":"/","file":"Home.razor","line":1,"source":"x"}}],
+"diagnostics":[{{"file":"{file}","line":1,"message":"Navigation target nowhere is not a route of this application."}}]}}"#
+        );
+        let config = "[views]\nbackends = [\"../back\"]\nconventions = [\"navigation_resolves\"]\n";
+        write(
+            dir,
+            &[
+                ("front/.svelo/svelo.toml", config),
+                ("front/.svelo/ui-flow.json", &flow),
+                ("back/README.md", "x"),
+            ],
+        );
+        dir.join("front")
+    }
+
+    fn dead_links(front: &Path, allowed: Option<&Path>) -> usize {
+        let config = crate::config::load_config(None, front).unwrap().config;
+        let findings = convention_findings_in(front, &config, allowed);
+        let errors = findings.iter().filter(|f| f.severity == Severity::Error);
+        errors.count()
+    }
+
+    const DEAD_LINK: &str = "<a href=\"nowhere\">Go</a>\n";
+
+    /// Guard: below a backend no symlink is followed.
+    #[cfg(unix)]
+    #[test]
+    fn a_backend_file_symlinked_out_of_the_backend_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let front = imported_link(dir.path(), "../back/Link.razor");
+        write(dir.path(), &[("outside.razor", DEAD_LINK)]);
+        let link = dir.path().join("back/Link.razor");
+        std::os::unix::fs::symlink(dir.path().join("outside.razor"), link).unwrap();
+        assert_eq!(dead_links(&front, None), 0);
+    }
+
+    /// Guard: `..` without a matching backend stays forbidden.
+    #[test]
+    fn a_file_outside_the_root_and_every_backend_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let front = imported_link(dir.path(), "../andere/x.razor");
+        write(dir.path(), &[("andere/x.razor", DEAD_LINK)]);
+        assert_eq!(dead_links(&front, None), 0);
+    }
+
+    /// Guard: a backend the confined mode does not read stays unread.
+    #[test]
+    fn a_confined_check_reads_no_file_of_a_backend_outside_its_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let front = imported_link(dir.path(), "../back/x.razor");
+        write(dir.path(), &[("back/x.razor", DEAD_LINK)]);
+        let allowed = svelo_core::CanonicalPath::canonical(front.as_path()).unwrap();
+        assert_eq!(dead_links(&front, Some(&allowed)), 0);
+    }
+
+    /// `backends` entries and unquoted links into files that do not exist.
+    fn many_backends_and_links(backends: usize, links: usize) -> tempfile::TempDir {
+        let list: Vec<String> = (0..backends).map(|i| format!("\"../b{i}\"")).collect();
+        let config = format!(
+            "[views]\nbackends = [{}]\nconventions = [\"navigation_resolves\"]\n",
+            list.join(",")
+        );
+        let diagnostics: Vec<String> = (0..links)
+            .map(|i| format!(r#"{{"file":"x{i}.razor","line":1,"message":"Navigation target nowhere is not a route of this application."}}"#))
+            .collect();
+        let flow = format!(
+            r#"{{"definition":"ui-flow/v1","complete":true,"diagnostics":[{}]}}"#,
+            diagnostics.join(",")
+        );
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            &[
+                (".svelo/svelo.toml", &config),
+                (".svelo/ui-flow.json", &flow),
+            ],
+        );
+        dir
+    }
+
+    /// Both lists come from the checked repository: their product must not show.
+    #[test]
+    fn link_targets_cost_backends_plus_links_not_their_product() {
+        let (small, large) = (
+            many_backends_and_links(50, 4_000),
+            many_backends_and_links(100, 8_000),
+        );
+        let check = |dir: &Path| {
+            let config = crate::config::load_config(None, dir).unwrap().config;
+            std::hint::black_box(convention_findings(dir, &config));
+        };
+        let (s, l) = fastest_pair(3, || check(small.path()), || check(large.path()));
+        assert!(s >= MIN_SMALL_SECS, "small {s}s");
+        assert!(l / s < 3.0, "small {s}s, large {l}s, ratio {}", l / s);
+    }
+
+    /// A backend name of `len` bytes and 200 links from files as long as it.
+    fn long_backend_and_paths(len: usize) -> tempfile::TempDir {
+        let long = "a/".repeat(len / 2);
+        let config =
+            format!("[views]\nbackends = [\"{long}b\"]\nconventions = [\"navigation_resolves\"]\n");
+        let diagnostics: Vec<String> = (0..200)
+            .map(|i| format!(r#"{{"file":"{i}/{long}x.razor","line":1,"message":"Navigation target nowhere is not a route of this application."}}"#))
+            .collect();
+        let flow = format!(
+            r#"{{"definition":"ui-flow/v1","complete":true,"diagnostics":[{}]}}"#,
+            diagnostics.join(",")
+        );
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            &[
+                (".svelo/svelo.toml", &config),
+                (".svelo/ui-flow.json", &flow),
+            ],
+        );
+        dir
+    }
+
+    #[test]
+    fn link_targets_cost_is_linear_in_the_path_length() {
+        let (small, large) = (
+            long_backend_and_paths(5_000),
+            long_backend_and_paths(10_000),
+        );
+        let check = |dir: &Path| {
+            let config = crate::config::load_config(None, dir).unwrap().config;
+            std::hint::black_box(convention_findings(dir, &config));
+        };
+        let (s, l) = fastest_pair(3, || check(small.path()), || check(large.path()));
+        assert!(s >= MIN_SMALL_SECS, "small {s}s");
+        assert!(l / s < 3.0, "small {s}s, large {l}s, ratio {}", l / s);
     }
 }
