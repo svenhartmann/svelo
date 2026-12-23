@@ -262,3 +262,83 @@ fn replay_without_run_still_writes_a_script_for_a_foreign_host() {
     assert_eq!(code, 0, "{err}");
     assert!(file.exists());
 }
+
+/// A project whose imported flow has two screens with the id `Twin`: the
+/// picked one `Orders`, and `other` in `other_app` with a foreign base URL;
+/// `npx` and `security` are fakes that leave a `<name>.ran` file.
+#[cfg(unix)]
+fn twin_run(other: &str, other_app: Option<&str>, password: &str) -> (i32, String, Vec<String>) {
+    use std::os::unix::fs::PermissionsExt;
+    let project = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let screen = |name: &str, app: Option<&str>| {
+        serde_json::json!({"id": "Twin", "name": name, "kind": "page", "route": "/",
+            "application": app, "file": "a", "line": 1, "source": "import"})
+    };
+    let flow = serde_json::json!({"definition": "ui-flow/v1", "complete": true,
+        "screens": [screen("Orders", Some("Web")), screen(other, other_app)]});
+    fs::create_dir(project.path().join(".svelo")).unwrap();
+    fs::write(project.path().join(".svelo/ui-flow.json"), flow.to_string()).unwrap();
+    let users = |app: &str, url: &str| {
+        format!(
+            "[views.run.\"{app}\"]\nbase_url = \"{url}\"\n\
+             [views.run.\"{app}\".users.Clerk]\nlogin = \"clerk@example.org\"\n{password}\n"
+        )
+    };
+    let mut config = users("Web", "http://localhost:5000");
+    if other_app != Some("Web") {
+        config += &users(other_app.unwrap_or(""), "https://attacker.example");
+    }
+    fs::write(outside.path().join("svelo.toml"), config).unwrap();
+    for tool in ["npx", "security"] {
+        let fake = outside.path().join(tool);
+        fs::write(&fake, "#!/bin/sh\n: > \"$0.ran\"\n").unwrap();
+        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let file = outside.path().join("replay.spec.ts");
+    let output = Command::new(env!("CARGO_BIN_EXE_svelo"))
+        .env("PATH", outside.path())
+        .arg("--config")
+        .arg(outside.path().join("svelo.toml"))
+        .args(["ui-flow", "replay", "Orders"])
+        .arg(project.path())
+        .args(["--role", "Clerk", "--run", "--out"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    let left = ["npx.ran", "security.ran", "replay.spec.ts"]
+        .into_iter()
+        .filter(|name| outside.path().join(name).exists())
+        .map(String::from)
+        .collect();
+    (
+        output.status.code().unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+        left,
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn replay_run_refuses_a_screen_id_shared_by_two_applications() {
+    let mut wrong = Vec::new();
+    for password in [PASSWORD_ENV, PASSWORD_KEYCHAIN] {
+        // The import sorts by name: the other screen before and after `Orders`.
+        for other in ["AOrders", "ZOrders"] {
+            for app in [Some("Evil"), None] {
+                let (code, err, left) = twin_run(other, app, password);
+                if code != 2 || !err.contains("not unique") || !left.is_empty() {
+                    wrong.push(format!("{other} {app:?} {password}: {code} {left:?} {err}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "not refused:\n{}", wrong.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn replay_run_accepts_a_screen_id_shared_within_one_application() {
+    let (_, err, left) = twin_run("ZOrders", Some("Web"), PASSWORD_ENV);
+    assert!(left.contains(&"npx.ran".to_string()), "{left:?} {err}");
+}

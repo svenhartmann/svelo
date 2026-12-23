@@ -356,3 +356,47 @@ fn repo_text_never_leaves_a_comment_in_the_script() {
         assert_eq!(injected, None, "{terminator:?} ends a line:\n{script}");
     }
 }
+
+/// Two screens with the id `Home`, in the given applications and order.
+fn twins(first: Option<&str>, second: Option<&str>) -> UiFlow {
+    let twin = |name: &str, app: Option<&str>| {
+        let mut twin = screen("Home", "/", None);
+        twin.name = name.into();
+        twin.application = app.map(Into::into);
+        twin
+    };
+    UiFlow {
+        screens: vec![twin("First", first), twin("Second", second)],
+        ..UiFlow::default()
+    }
+}
+
+#[test]
+fn a_screen_id_shared_by_two_applications_is_refused() {
+    for (first, second) in [
+        (Some("Web"), Some("Evil")),
+        (Some("Evil"), Some("Web")),
+        (Some("Web"), None),
+        (None, Some("Web")),
+    ] {
+        let flow = twins(first, second);
+        let url = url_for(&flow, "Home", &config(), &Default::default());
+        let script = playwright_script(&flow, "Home", &[], &config(), Some("Admin"));
+        for (what, result) in [("url_for", url), ("playwright_script", script)] {
+            let named = [first, second].into_iter().flatten();
+            assert!(
+                result.as_ref().is_err_and(|why| why.contains("Home")
+                    && why.contains("not unique")
+                    && named.clone().all(|app| why.contains(app))),
+                "{what} {first:?} {second:?}: {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_screen_id_shared_within_one_application_works() {
+    let flow = twins(Some("Web"), Some("Web"));
+    url_for(&flow, "Home", &config(), &Default::default()).unwrap();
+    playwright_script(&flow, "Home", &[], &config(), Some("Admin")).unwrap();
+}
