@@ -912,4 +912,95 @@ mod layer_package_imports {
             assert!(found.is_empty(), "depth {depth}: {found:?}");
         }
     }
+
+    /// The graph names a file after its first namespace; imports of the others must still count.
+    fn second_namespace(lang: &str, x: (&str, &str), s: (&str, &str), first: &str) {
+        for (depth, pair) in [(0, "Ui -> App".to_string()), (5, first.to_string())] {
+            let dir = tempfile::tempdir().unwrap();
+            let loaded = setup(
+                dir.path(),
+                lang,
+                "\"src\"",
+                depth,
+                &[x, s],
+                "\"App\", \"App/**\"",
+            );
+            let found = hits(dir.path(), &loaded, x.0);
+            assert_eq!(found, [format!("[error] layer-1: {pair}")], "depth {depth}");
+        }
+    }
+
+    #[test]
+    fn a_csharp_using_of_a_second_namespace_touches_the_file() {
+        let using = ("src/S.cs", "namespace Ui;\nusing App.Second;\nclass S {}\n");
+        for (x, pair) in [
+            (
+                "namespace App.First\n{\n}\nnamespace App.Second\n{\n    class T {}\n}\n",
+                "Ui/S.cs -> App/Second/*",
+            ),
+            (
+                "namespace App\n{\n    namespace Second\n    {\n        class T {}\n    }\n}\n",
+                "Ui/S.cs -> App/Second/*",
+            ),
+        ] {
+            second_namespace("cs", ("src/x.cs", x), using, pair);
+        }
+    }
+
+    #[test]
+    fn a_php_use_of_a_second_namespace_touches_the_file() {
+        second_namespace(
+            "php",
+            (
+                "src/x.php",
+                "<?php\nnamespace App\\First {\n}\nnamespace App\\Second {\n    class T {}\n}\n",
+            ),
+            (
+                "src/S.php",
+                "<?php\nnamespace Ui;\nuse App\\Second\\T;\nclass S {}\n",
+            ),
+            "Ui/S.php -> App/Second/*",
+        );
+    }
+
+    /// Guards: an undeclared namespace, and the same namespaces in another project.
+    #[test]
+    fn a_second_namespace_counts_only_where_it_is_declared() {
+        const X: &str = "namespace App.First\n{\n}\nnamespace App.Second\n{\n    class T {}\n}\n";
+        let using = |ns: &str| format!("namespace Ui;\nusing {ns};\nclass S {{}}\n");
+        let globs = "\"App\", \"App/**\"";
+
+        let dir = tempfile::tempdir().unwrap();
+        let third = using("App.Third");
+        let files = [
+            ("src/x.cs", X),
+            ("src/y.cs", "namespace App.Third;\nclass Y {}\n"),
+            ("src/z.cs", "namespace App.Third;\nclass Z {}\n"),
+            ("src/S.cs", third.as_str()),
+        ];
+        let loaded = setup(dir.path(), "cs", "\"src\"", 5, &files, globs);
+        let found = hits(dir.path(), &loaded, "src/x.cs");
+        assert!(found.is_empty(), "{found:?}");
+
+        let dir = tempfile::tempdir().unwrap();
+        let second = using("App.Second");
+        let files = [
+            ("a/a.csproj", "<Project />\n"),
+            ("b/b.csproj", "<Project />\n"),
+            ("a/x.cs", X),
+            ("b/x.cs", X),
+            ("a/S.cs", second.as_str()),
+        ];
+        let globs = "\"*/App\", \"*/App/**\"";
+        setup(dir.path(), "cs", "", 5, &files, globs);
+        let config = std::fs::read_to_string(dir.path().join("svelo.toml"))
+            .unwrap()
+            .replace("\"Ui/**\"", "\"Ui/**\", \"*/Ui/**\"");
+        write(dir.path(), "svelo.toml", &config);
+        let loaded = load_config(None, dir.path()).unwrap();
+        let found = hits(dir.path(), &loaded, "a/x.cs");
+        assert_eq!(found, ["[error] layer-1: a/Ui/S.cs -> a/App/Second/*"]);
+        let found = hits(dir.path(), &loaded, "b/x.cs");
+        assert!(found.is_empty(), "{found:?}");
+    }
 }
