@@ -899,7 +899,7 @@ pub fn edges_until(
 }
 
 /// The work of [`edges_until`]; the trees live and die on its stack.
-fn resolve_files(
+pub(crate) fn resolve_files(
     root: &Path,
     files: &[ScannedFile],
     deadline: Option<Instant>,

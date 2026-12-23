@@ -33,7 +33,7 @@ pub(crate) fn scanned(root: &Path, source: &str) -> Vec<ScannedFile> {
     }]
 }
 
-fn warnings_of(source: &str) -> Vec<String> {
+pub(crate) fn warnings_of(source: &str) -> Vec<String> {
     let tmp = tempfile::tempdir().expect("tempdir");
     let files = scanned(tmp.path(), source);
     edges(tmp.path(), &files).expect("edges").1
@@ -129,7 +129,7 @@ fn the_call_analyses_survive_long_chains() {
 }
 
 /// `body` next to a `use` of a module: its edges and warnings.
-fn edges_beside(body: &str) -> (Vec<(String, String)>, Vec<String>) {
+pub(crate) fn edges_beside(body: &str) -> (Vec<(String, String)>, Vec<String>) {
     let tmp = tempfile::tempdir().expect("tempdir");
     let source = format!("mod b;\nuse crate::b::X;\n{body}");
     let mut files = scanned(tmp.path(), &source);
