@@ -208,18 +208,20 @@ plus those their text names as dependencies. Only the changed files' edges are
 replaced; a file that does not parse keeps its cached edges and is reported.
 
 The subset also follows module trees (`mod` edges of the cached graph and
-`#[path]` targets of the changed text). Sources nested deeper than 128 brackets
-are reported as unparsable instead of overflowing the stack.
+`#[path]` targets of the changed text). A source nested deeper than 128
+brackets or with an expression or type chain heavier than 10,000 tokens is
+reported as `incomplete_resolution` (in the full check: a warning) instead of
+overflowing the stack.
 
 Measured on this repository (release build, median of 5, warm cache, 16-core
-machine under load from other builds, load average 25–30):
+machine, load average 7–15):
 
 | One-file change in | Wall | CPU | 300 ms budget |
 |---|---|---|---|
-| `crates/svelo-core` | 87 ms | 86 ms | met |
-| `crates/svelo-cli` | 348 ms | 374 ms | missed |
-| `crates/svelo-engine` | 426 ms | 450 ms | missed |
-| `crates/svelo-desktop` | 674 ms | 741 ms | missed |
+| `crates/svelo-core` | 83 ms | 82 ms | met |
+| `crates/svelo-cli` | 328 ms | 353 ms | missed |
+| `crates/svelo-engine` | 410 ms | 460 ms | missed |
+| `crates/svelo-desktop` | 782 ms | 800 ms | missed |
 
 With `--budget-ms` the deadline is checked before each file is parsed. Once it
 has passed, the run returns `budget_exceeded` with a hint and no findings, and
