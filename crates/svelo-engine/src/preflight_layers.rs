@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter::once;
 
 use svelo_analysis::{check_layer_pairs, layer_assignment};
-use svelo_core::{Finding, FindingKind, Graph, NodeId, SveloError};
+use svelo_core::{Edge, Finding, FindingKind, Graph, NodeId, SveloError};
 
 use crate::effective::AnalysisRun;
 
@@ -39,27 +39,8 @@ pub(crate) fn violations(
     let ids: BTreeMap<_, _> = groups.into_iter().zip(1..).collect();
 
     let depth = run.config.modules.depth as usize;
-    // Package imports end at the `<pkg>/*` pseudo node, standing for the files directly in `pkg`.
-    let packages: BTreeSet<&str> = targets
-        .iter()
-        .filter_map(|&id| run.graph.node_name(id))
-        .map(|name| name.rsplit_once('/').map_or("", |(dir, _)| dir))
-        .collect();
-    let touches = |id: NodeId| {
-        once(id)
-            .chain(run.graph.ancestors_of(id))
-            .any(|node| targets.contains(&node))
-            || run
-                .graph
-                .node_name(id)
-                .and_then(|name| name.strip_suffix("/*"))
-                .is_some_and(|pkg| packages.contains(pkg))
-    };
     let mut hits = BTreeMap::new();
-    for edge in &run.graph.edges {
-        if !touches(edge.from) && !touches(edge.to) {
-            continue;
-        }
+    for edge in touching_edges(&run.graph, targets) {
         let (Some(from), Some(to)) = (
             visible_module_name(&run.graph, edge.from, depth),
             visible_module_name(&run.graph, edge.to, depth),
@@ -86,6 +67,63 @@ pub(crate) fn violations(
             suggested_cuts: Vec::new(),
         })
         .collect())
+}
+
+/// The edges with an end in `targets`, directly or through a package import.
+fn touching_edges<'g>(
+    graph: &'g Graph,
+    targets: &'g BTreeSet<NodeId>,
+) -> impl Iterator<Item = &'g Edge> {
+    // Package imports end at the `<pkg>/*` pseudo node, standing for the files directly in `pkg`.
+    let packages: BTreeSet<&str> = targets
+        .iter()
+        .filter_map(|&id| graph.node_name(id))
+        .map(|name| name.rsplit_once('/').map_or("", |(dir, _)| dir))
+        .collect();
+    let swift_packages = swift_target_packages(graph, targets);
+    let package = |id: NodeId| graph.node_name(id)?.strip_suffix("/*");
+    let touches = move |id: NodeId| {
+        once(id)
+            .chain(graph.ancestors_of(id))
+            .any(|node| targets.contains(&node))
+            || package(id).is_some_and(|pkg| packages.contains(pkg))
+    };
+    graph.edges.iter().filter(move |edge| {
+        touches(edge.from)
+            || touches(edge.to)
+            || (is_swift(graph, edge.from)
+                && package(edge.to).is_some_and(|pkg| swift_packages.contains(pkg)))
+    })
+}
+
+fn is_swift(graph: &Graph, id: NodeId) -> bool {
+    graph
+        .node_name(id)
+        .is_some_and(|name| name.ends_with(".swift"))
+}
+
+/// A Swift `import` covers the whole SPM target: for each `.swift` file in `targets`,
+/// the deepest directory above it which Swift files import.
+// shortcut: an SPM target nobody imports counts to the imported one around it
+// (SPM needs `exclude` for that); read the manifest targets if it matters.
+fn swift_target_packages<'g>(graph: &'g Graph, targets: &BTreeSet<NodeId>) -> BTreeSet<&'g str> {
+    let imported: BTreeSet<&str> = graph
+        .edges
+        .iter()
+        .filter(|edge| is_swift(graph, edge.from))
+        .filter_map(|edge| graph.node_name(edge.to)?.strip_suffix("/*"))
+        .collect();
+    targets
+        .iter()
+        .filter(|&&id| is_swift(graph, id))
+        .filter_map(|&id| graph.node_name(id))
+        .filter_map(|name| {
+            name.rmatch_indices('/')
+                .map(|(end, _)| &name[..end])
+                .chain(once(""))
+                .find(|dir| imported.contains(dir))
+        })
+        .collect()
 }
 
 pub(crate) fn visible_module_name(graph: &Graph, id: NodeId, depth: usize) -> Option<String> {
