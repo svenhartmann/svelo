@@ -93,6 +93,7 @@ mod fitness_ownership_tests;
 mod fitness_packs;
 #[cfg(test)]
 mod fitness_packs_tests;
+mod fitness_service_names;
 mod fitness_services;
 #[cfg(test)]
 mod fitness_services_tests;
