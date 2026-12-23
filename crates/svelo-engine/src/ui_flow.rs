@@ -211,6 +211,10 @@ impl Sources {
     /// [`prefix`] for the backends (longest name first), else the project
     /// root; `None` for a backend that is not read.
     pub(crate) fn source_of<'a>(&'a self, file: &'a str) -> Option<(&'a Path, &'a str)> {
+        // Past the system's path limit: nothing to read, and hashing every prefix is quadratic.
+        if file.len() > 4096 {
+            return None;
+        }
         let backend = (file.rmatch_indices('/'))
             .skip_while(|(at, _)| *at > self.longest)
             .find_map(|(at, _)| Some((self.backends.get(&file[..at])?, &file[at + 1..])));
