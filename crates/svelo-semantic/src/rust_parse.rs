@@ -1,7 +1,7 @@
 //! `syn` recurses with the depth of the tree it builds, and a stack overflow
 //! aborts the process. Every Rust file is parsed through here: sources past the
 //! limits are refused, and parsing, visiting and dropping run on a large stack.
-use proc_macro2::{Delimiter, Spacing, Span, TokenStream, TokenTree, token_stream};
+use proc_macro2::{Delimiter, Punct, Spacing, Span, TokenStream, TokenTree, token_stream};
 use syn::visit::Visit;
 
 const MAX_NESTING: usize = 128;
@@ -119,9 +119,9 @@ struct Path {
     outer: (usize, usize),
     current: (usize, usize),
     colons: usize,
-    /// Open `<` inside a turbofish or generic path segment (`a::<_,_>::b`).
-    angles: usize,
-    /// Previous token inside `<...>` was a joint `-` or `=`.
+    /// Saved path lengths before open `<` in turbofish or generic segments.
+    saved: Vec<(usize, usize)>,
+    /// Previous token was a joint `-` or `=`.
     arrow: bool,
     /// The last one or two tokens are `mod` and its name.
     keyword: bool,
@@ -129,21 +129,36 @@ struct Path {
 }
 
 impl Path {
-    fn step_angles(&mut self, token: &TokenTree, arrow: bool) {
-        let TokenTree::Punct(punct) = token else {
-            return;
-        };
-        match punct.as_char() {
-            ';' => (self.angles, self.current) = (0, self.outer),
-            '<' => self.angles += 1,
-            '>' if !arrow => self.angles -= 1,
-            '-' | '=' if punct.spacing() == Spacing::Joint => self.arrow = true,
-            _ => {}
-        }
-    }
-
     fn opens_angle(&self, colons: usize) -> bool {
         colons >= 2 || self.current.0 > self.outer.0
+    }
+
+    fn step_punct(&mut self, punct: &Punct, colons: usize, arrow: bool) {
+        match punct.as_char() {
+            ':' => {
+                self.colons = colons + 1;
+                // The `:` of `name: ::a::b` ends the path before it.
+                if colons == 0 && punct.spacing() == Spacing::Alone {
+                    self.current = self.outer;
+                }
+            }
+            '<' => {
+                if self.opens_angle(colons) && self.saved.len() < MAX_NESTING {
+                    self.saved.push(self.current);
+                }
+                self.current = self.outer;
+            }
+            '>' if !arrow => self.current = self.saved.pop().unwrap_or(self.outer),
+            ';' => {
+                self.saved.clear();
+                self.current = self.outer;
+            }
+            '-' | '=' if punct.spacing() == Spacing::Joint => {
+                self.arrow = true;
+                self.current = self.outer;
+            }
+            _ => self.current = self.outer,
+        }
     }
 
     /// Read `token`; returns what a group opened by it inherits.
@@ -152,10 +167,6 @@ impl Path {
         let name = std::mem::take(&mut self.name);
         let keyword = std::mem::take(&mut self.keyword);
         let arrow = std::mem::take(&mut self.arrow);
-        if self.angles > 0 {
-            self.step_angles(token, arrow);
-            return self.outer;
-        }
         match token {
             TokenTree::Ident(ident) => {
                 let text = ident.to_string();
@@ -167,16 +178,7 @@ impl Path {
                 self.current = (before.0 + 1, before.1 + text.len());
                 (self.name, self.keyword) = (keyword, text == "mod");
             }
-            TokenTree::Punct(punct) if punct.as_char() == ':' => {
-                self.colons = colons + 1;
-                // The `:` of `name: ::a::b` ends the path before it.
-                if colons == 0 && punct.spacing() == Spacing::Alone {
-                    self.current = self.outer;
-                }
-            }
-            TokenTree::Punct(punct) if punct.as_char() == '<' && self.opens_angle(colons) => {
-                self.angles = 1;
-            }
+            TokenTree::Punct(punct) => self.step_punct(punct, colons, arrow),
             TokenTree::Group(group) => {
                 let module = name && group.delimiter() == Delimiter::Brace;
                 if colons >= 2 || module {
