@@ -268,7 +268,9 @@ fn glob_chains_and_ambiguity_resolve_like_rust() {
 
 #[test]
 fn glob_alias_limit_emits_warning_and_keeps_explicit_edges() {
-    assert!(MAX_GLOB_ALIASES >= 6_000_000);
+    const {
+        assert!(MAX_GLOB_ALIASES >= 6_000_000);
+    }
     let tmp = tempfile::tempdir().expect("tempdir");
     let mut lib = String::from("mod b;\nuse crate::b::X;\nmod m {\n");
     for i in 0..10 {
