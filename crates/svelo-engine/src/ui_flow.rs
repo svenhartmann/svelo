@@ -804,4 +804,30 @@ public class OrdersController : ControllerBase
             assert!(err.to_string().contains(UI_FLOW_FILE), "{err}");
         }
     }
+
+    /// Guard: whole path components only, the longest name wins, the project
+    /// itself is no backend.
+    #[test]
+    fn a_flow_file_is_read_below_its_longest_backend() {
+        let dir = tempfile::tempdir().unwrap();
+        for below in ["front", "back/sub", "back2"] {
+            std::fs::create_dir_all(dir.path().join(below)).unwrap();
+        }
+        let config: svelo_core::Config = toml::from_str(
+            "[views]\nbackends = [\"../back\", \"./../back/\", \"../back/sub\", \".\", \"../gone\"]\n",
+        )
+        .unwrap();
+        let front = dir.path().join("front");
+        let sources = Sources::new(&ExtractContext::new(&front, &config));
+        let read = |file| {
+            let (dir, below) = sources.source_of(file)?;
+            Some((dir.strip_prefix(&front).unwrap().to_path_buf(), below))
+        };
+        let at = |dir: &str, below| Some((PathBuf::from(dir), below));
+        assert_eq!(read("../back/a/x.razor"), at("../back", "a/x.razor"));
+        assert_eq!(read("../back/sub/x.razor"), at("../back/sub", "x.razor"));
+        assert_eq!(read("../back2/x.razor"), at("", "../back2/x.razor"));
+        assert_eq!(read("Pages/x.razor"), at("", "Pages/x.razor"));
+        assert_eq!(read("../gone/x.razor"), None);
+    }
 }
