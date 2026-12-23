@@ -105,6 +105,11 @@ mod incremental_check;
 #[cfg(test)]
 mod incremental_check_tests;
 mod incremental_patch;
+mod incremental_rust;
+#[cfg(test)]
+mod incremental_rust_edge_tests;
+#[cfg(test)]
+mod incremental_rust_tests;
 mod lockfiles;
 pub mod loop_depth;
 #[cfg(test)]

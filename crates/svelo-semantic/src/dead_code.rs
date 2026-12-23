@@ -219,7 +219,11 @@ pub fn collect_rust_exclusions(
     config: &svelo_core::Config,
     entry_points: &mut DeadCodeEntryPoints,
 ) {
-    let found = crate::rust_calls::collect_rust_dead_code_exclusions(root, config);
+    // No thread means nothing scanned, which `scanned` already says.
+    let found = crate::rust_parse::on_large_stack(|| {
+        crate::rust_calls::collect_rust_dead_code_exclusions(root, config)
+    })
+    .unwrap_or_default();
     if !found.scanned {
         return;
     }
