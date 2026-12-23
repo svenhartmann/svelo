@@ -263,3 +263,140 @@ fn path_to_starts_at_a_marked_start_screen_without_a_root_route() {
         path_to(&flow, "Basket", &Assignment::default()).expect("path from the marked start");
     assert_eq!(path.len(), 1);
 }
+
+/// The script for `Home` signed in as `Admin`, with the given login path and
+/// start route.
+fn sign_in_script(
+    login_path: Option<&str>,
+    start_route: &str,
+    role: Option<&str>,
+) -> Result<String, String> {
+    let mut config = config();
+    config.views.run.get_mut("Web").unwrap().login_path = login_path.map(Into::into);
+    let flow = UiFlow {
+        screens: vec![screen("Home", start_route, None)],
+        ..UiFlow::default()
+    };
+    playwright_script(&flow, "Home", &[], &config, role)
+}
+
+#[test]
+fn sign_in_refuses_a_login_path_that_is_not_one_slash_on_the_base_url() {
+    let mut accepted = Vec::new();
+    for path in [
+        ".attacker.example",
+        "@attacker.example",
+        ":80@attacker.example",
+        "//attacker.example",
+        "/\\attacker.example",
+        "\\\\attacker.example",
+        "https://attacker.example",
+        "login",
+        "",
+        "/\t/attacker.example",
+        "/\n/attacker.example",
+        "/login\0",
+    ] {
+        // Configured, and taken from the start screen's route.
+        for (login_path, route) in [(Some(path), "/"), (None, path)] {
+            match sign_in_script(login_path, route, Some("Admin")) {
+                Err(why) if why.to_lowercase().contains("login") => {}
+                other => accepted.push(format!(
+                    "{path:?} (login_path {}): {}",
+                    login_path.is_some(),
+                    other.err().unwrap_or_else(|| "script written".into())
+                )),
+            }
+        }
+    }
+    assert!(accepted.is_empty(), "not refused:\n{}", accepted.join("\n"));
+}
+
+#[test]
+fn sign_in_keeps_a_login_path_with_a_query() {
+    let script = sign_in_script(Some("/login?x=1"), "/", Some("Admin")).unwrap();
+    assert!(script.contains("password, \"/login?x=1\");"), "{script}");
+    let script = sign_in_script(None, "/", Some("Admin")).unwrap();
+    assert!(script.contains("password, \"/\");"), "{script}");
+}
+
+#[test]
+fn a_script_without_a_role_ignores_the_login_path() {
+    let script = sign_in_script(Some("//attacker.example"), "/", None).unwrap();
+    assert!(!script.contains("attacker.example"), "{script}");
+}
+
+#[test]
+fn a_signed_in_script_refuses_a_start_route_that_leaves_the_base_url() {
+    for route in ["@attacker.example", ".attacker.example"] {
+        let result = sign_in_script(Some("/login"), route, Some("Admin"));
+        assert!(result.is_err(), "not refused: {route:?}");
+    }
+}
+
+#[test]
+fn repo_text_never_leaves_a_comment_in_the_script() {
+    for terminator in ['\n', '\r', '\u{2028}', '\u{2029}'] {
+        let evil = |what: &str| format!("{what}{terminator}MARKER();");
+        // No route: the screen id is written into a comment too.
+        let mut target = screen("Home", "/", None);
+        target.id = evil("id");
+        target.name = evil("name");
+        target.file = evil("file");
+        target.route = None;
+        let id = target.id.clone();
+        let flow = UiFlow {
+            screens: vec![target],
+            ..UiFlow::default()
+        };
+        let script = playwright_script(&flow, &id, &[], &config(), None).unwrap();
+        let injected = script
+            .split(['\n', '\r', '\u{2028}', '\u{2029}'])
+            .find(|line| line.trim_start().starts_with("MARKER"));
+        assert_eq!(injected, None, "{terminator:?} ends a line:\n{script}");
+    }
+}
+
+/// Two screens with the id `Home`, in the given applications and order.
+fn twins(first: Option<&str>, second: Option<&str>) -> UiFlow {
+    let twin = |name: &str, app: Option<&str>| {
+        let mut twin = screen("Home", "/", None);
+        twin.name = name.into();
+        twin.application = app.map(Into::into);
+        twin
+    };
+    UiFlow {
+        screens: vec![twin("First", first), twin("Second", second)],
+        ..UiFlow::default()
+    }
+}
+
+#[test]
+fn a_screen_id_shared_by_two_applications_is_refused() {
+    for (first, second) in [
+        (Some("Web"), Some("Evil")),
+        (Some("Evil"), Some("Web")),
+        (Some("Web"), None),
+        (None, Some("Web")),
+    ] {
+        let flow = twins(first, second);
+        let url = url_for(&flow, "Home", &config(), &Default::default());
+        let script = playwright_script(&flow, "Home", &[], &config(), Some("Admin"));
+        for (what, result) in [("url_for", url), ("playwright_script", script)] {
+            let named = [first, second].into_iter().flatten();
+            assert!(
+                result.as_ref().is_err_and(|why| why.contains("Home")
+                    && why.contains("not unique")
+                    && named.clone().all(|app| why.contains(app))),
+                "{what} {first:?} {second:?}: {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_screen_id_shared_within_one_application_works() {
+    let flow = twins(Some("Web"), Some("Web"));
+    url_for(&flow, "Home", &config(), &Default::default()).unwrap();
+    playwright_script(&flow, "Home", &[], &config(), Some("Admin")).unwrap();
+}

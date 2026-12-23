@@ -10,7 +10,7 @@ use clap::Subcommand;
 use serde_json::Value;
 use svelo_engine::core::{Assignment, Config, Screen, UiFlow};
 use svelo_engine::ui_flow_replay::{
-    KEYCHAIN_PASSWORD_ENV, find_screens, path_to, playwright_script, url_for,
+    KEYCHAIN_PASSWORD_ENV, base_url_is_loopback, find_screens, path_to, playwright_script, url_for,
 };
 
 use crate::output::{EXIT_FOUND, EXIT_OK, EXIT_USAGE, analysis_error, usage};
@@ -252,6 +252,17 @@ fn replay(
     );
     if !run {
         return EXIT_OK;
+    }
+    run_as(file, config, screen, role)
+}
+
+/// `--run`: signs in on this machine only, the base URL may come from an untrusted repository.
+fn run_as(file: &Path, config: &Config, screen: &Screen, role: Option<&str>) -> i32 {
+    if role.is_some() && !base_url_is_loopback(config, screen) {
+        return usage(
+            "--run signs in on a loopback base_url only (localhost, 127.x.x.x, [::1]); \
+             the script is written and can be run by hand",
+        );
     }
     let keychain = role
         .and_then(|r| {
