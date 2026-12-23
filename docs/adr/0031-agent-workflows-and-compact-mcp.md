@@ -211,7 +211,8 @@ The subset also follows module trees (`mod` edges of the cached graph and
 `#[path]` targets of the changed text). A source nested deeper than 128
 brackets, with an expression or type chain heavier than 10,000 tokens, or with
 a path (enclosing modules and `use` groups included) over 128 segments or
-1 KiB is reported as `incomplete_resolution` (in the full check: a warning). A
+1 KiB, or with more than 50,000 path segments summed over its `use` leaves is
+reported as `incomplete_resolution` (in the full check: a warning). A
 `{}` group ends a chain only when a statement, item or arm follows. Edge
 evidence is cut to 1 KiB per import.
 
