@@ -3,7 +3,10 @@
 
 use std::fmt::Write as _;
 
-use crate::rust_imports::{MAX_GLOB_ALIASES, edges, resolve_files, resolve_files_with_glob_limit};
+use crate::rust_imports::{
+    GlobLimits, MAX_GLOB_ALIASES, MAX_GLOB_STEPS, edges, resolve_files,
+    resolve_files_with_glob_limit,
+};
 use crate::rust_parse_tests::{edges_beside, scanned, warnings_of};
 
 /// Chain links that carry a `{}` group and can prefix any expression.
@@ -318,4 +321,146 @@ fn glob_alias_limit_emits_warning_and_keeps_explicit_edges() {
             .iter()
             .any(|(f, t, _)| f == "lib.rs" && t == "b.rs")
     );
+}
+
+#[test]
+fn commas_inside_generics_do_not_reset_chain_weight() {
+    let assign = format!("fn f() {{ {}1; }}", "a::<_,_> = ".repeat(1_500));
+    let hrtb = format!("type T = {}();", "for<'a,'b> fn() -> ".repeat(1_500));
+    for (name, source) in [("turbofish assign", assign), ("hrtb fn chain", hrtb)] {
+        let warnings = warnings_of(&source);
+        assert!(
+            warnings.iter().any(|w| w.contains("nesting")),
+            "{name}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn turbofish_paths_past_the_limit_are_a_warning() {
+    let source = format!("fn f() {{ let _ = crate::{}a; }}", "a::<_,_>::".repeat(200));
+    let warnings = warnings_of(&source);
+    assert!(
+        warnings.iter().any(|w| w.contains("nesting")),
+        "turbofish path: {warnings:?}"
+    );
+    let ok = "fn f() { let _ = Box::<dyn Fn() -> i32>::new; }";
+    assert_eq!(warnings_of(ok), Vec::<String>::new());
+}
+
+fn opaque_chain_source(n: usize) -> String {
+    let mut src = String::from("mod target {}\nmod m0 { pub use ext_crate::*; }\n");
+    for i in 1..12 {
+        let prev = i - 1;
+        let _ = writeln!(src, "mod m{i} {{ pub use super::m{prev}::*; }}");
+    }
+    src.push_str("mod holder {\n");
+    for _ in 0..n {
+        src.push_str("    use ext::bar;\n");
+    }
+    src.push_str("    use crate::target as bar;\n");
+    for _ in 0..n {
+        src.push_str("    pub use bar::*;\n");
+    }
+    src.push_str("}\n");
+    src
+}
+
+#[test]
+fn opaque_glob_propagation_is_not_quadratic() {
+    let small_tmp = tempfile::tempdir().expect("tempdir");
+    let small_files = scanned(small_tmp.path(), &opaque_chain_source(400));
+    let large_tmp = tempfile::tempdir().expect("tempdir");
+    let large_files = scanned(large_tmp.path(), &opaque_chain_source(1_600));
+    let (small, large) = crate::rust_parse::on_large_stack(|| {
+        svelo_test_support::test_clock::fastest_pair(
+            3,
+            || {
+                resolve_files(small_tmp.path(), &small_files, None).expect("edges");
+            },
+            || {
+                resolve_files(large_tmp.path(), &large_files, None).expect("edges");
+            },
+        )
+    })
+    .expect("thread");
+    assert!(
+        small >= svelo_test_support::test_clock::MIN_SMALL_SECS,
+        "small {small:.4}s"
+    );
+    let ratio = large / small;
+    assert!(
+        ratio < 8.0,
+        "ratio {ratio:.1} (small {small:.4}s, large {large:.4}s)"
+    );
+}
+
+fn glob_step_fixture(root: &std::path::Path) -> Vec<crate::scanned_file::ScannedFile> {
+    let mut m_src = String::from("pub use crate::c7::*;\n");
+    for i in 0..20 {
+        let _ = writeln!(m_src, "pub fn f{i}() {{}}");
+    }
+    let mut lib = String::from("mod m;\nmod b;\nuse crate::b::X;\nmod c0 { pub fn k0() {} }\n");
+    for i in 1..8 {
+        let _ = writeln!(
+            lib,
+            "mod c{i} {{ pub fn k{i}() {{}} pub use super::c{}::*; }}",
+            i - 1
+        );
+    }
+    let mut extra = vec![
+        ("src/m.rs".into(), "m.rs".into(), m_src),
+        ("src/b.rs".into(), "b.rs".into(), "pub struct X;\n".into()),
+    ];
+    for i in 0..6 {
+        let _ = writeln!(lib, "#[path = \"g{i}.rs\"]\nmod dst;");
+        extra.push((
+            format!("src/g{i}.rs"),
+            format!("g{i}.rs"),
+            "pub use crate::m::*;\n".into(),
+        ));
+    }
+    let mut files = scanned(root, &lib);
+    for (rel, stripped, body) in extra {
+        std::fs::write(root.join(&rel), body).expect("write");
+        files.push(crate::scanned_file::ScannedFile {
+            rel_path: rel,
+            node_name: stripped.clone(),
+            stripped,
+            prefix: String::new(),
+            lang: "rs",
+            extraction: svelo_extract::Extraction::default(),
+        });
+    }
+    files
+}
+
+#[test]
+fn glob_step_limit_emits_warning_when_many_targets_stay_below_alias_cap() {
+    const {
+        assert!(MAX_GLOB_STEPS >= 24_000_000);
+    }
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let files = glob_step_fixture(tmp.path());
+    let run = |steps| {
+        let limits = GlobLimits {
+            aliases: 1_000,
+            steps,
+        };
+        crate::rust_parse::on_large_stack(|| {
+            resolve_files_with_glob_limit(tmp.path(), &files, None, limits)
+        })
+        .expect("thread")
+        .expect("resolve")
+        .expect("no deadline")
+    };
+    let (found, warnings) = run(60);
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("stopped expanding glob imports") && w.contains("60")),
+        "expected glob-step-limit warning: {warnings:?}"
+    );
+    assert!(found.iter().any(|(f, t, _)| f == "lib.rs" && t == "b.rs"));
+    assert_eq!(run(450).1, Vec::<String>::new());
 }
