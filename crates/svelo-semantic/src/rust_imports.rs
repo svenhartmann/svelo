@@ -905,7 +905,8 @@ pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<Resolved, SveloError>
     Ok(edges_until(root, files, None)?.unwrap_or_default())
 }
 
-/// [`edges`], giving up with `None` once `deadline` passes before a file is parsed.
+/// [`edges`], giving up with `None` once `deadline` passes before a file is
+/// parsed or before the imports are resolved.
 #[tracing::instrument(skip_all)]
 pub fn edges_until(
     root: &Path,
@@ -954,6 +955,9 @@ pub(crate) fn resolve_files(
         .map(|f| (f.rel_path.clone(), f.stripped.clone()))
         .collect();
     let mut units = units(&sources);
+    if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        return Ok(None);
+    }
     let mut edges = Vec::new();
     for (_, unit) in &mut units {
         edges.append(&mut unit.edges);
