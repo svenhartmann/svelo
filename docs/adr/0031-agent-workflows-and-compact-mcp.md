@@ -209,9 +209,11 @@ replaced; a file that does not parse keeps its cached edges and is reported.
 
 The subset also follows module trees (`mod` edges of the cached graph and
 `#[path]` targets of the changed text). A source nested deeper than 128
-brackets or with an expression or type chain heavier than 10,000 tokens is
-reported as `incomplete_resolution` (in the full check: a warning) instead of
-overflowing the stack.
+brackets, with an expression or type chain heavier than 10,000 tokens, or with
+a path (enclosing modules and `use` groups included) over 128 segments or
+1 KiB is reported as `incomplete_resolution` (in the full check: a warning). A
+`{}` group ends a chain only when a statement, item or arm follows. Edge
+evidence is cut to 1 KiB per import.
 
 Measured on this repository (release build, median of 5, warm cache, 16-core
 machine, load average 7–15):
@@ -223,7 +225,8 @@ machine, load average 7–15):
 | `crates/svelo-engine` | 410 ms | 460 ms | missed |
 | `crates/svelo-desktop` | 782 ms | 800 ms | missed |
 
-With `--budget-ms` the deadline is checked before each file is parsed. Once it
+With `--budget-ms` the deadline is checked before each file is parsed and before
+the imports are resolved; one very large file can still overrun it. Once it
 has passed, the run returns `budget_exceeded` with a hint and no findings, and
 exits 0: the hook does not block the edit, and the change is unchecked until the
 next full check. Without `--budget-ms` the check always completes. A cached
