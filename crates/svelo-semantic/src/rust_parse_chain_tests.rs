@@ -1,7 +1,9 @@
 //! A `{}` group ends no chain: only the start of a statement, item or arm does.
 //! Paths and `raw` evidence are bounded, so imports cost no square of the file.
 
-use crate::rust_imports::resolve_files;
+use std::fmt::Write as _;
+
+use crate::rust_imports::{MAX_GLOB_ALIASES, edges, resolve_files, resolve_files_with_glob_limit};
 use crate::rust_parse_tests::{edges_beside, scanned, warnings_of};
 
 /// Chain links that carry a `{}` group and can prefix any expression.
@@ -169,4 +171,149 @@ fn use_segments_below_the_limit_parse() {
     let (edges, warnings) = edges_beside(&body);
     assert_eq!(warnings, Vec::<String>::new());
     assert!(!edges.is_empty());
+}
+
+fn repeated_glob_source(n: usize) -> String {
+    let mut source = String::from("mod m {\n");
+    for i in 0..n {
+        let _ = writeln!(source, "    pub fn f{i}() {{}}");
+    }
+    source.push_str("}\n");
+    for _ in 0..n {
+        source.push_str("use m::*;\n");
+    }
+    source
+}
+
+#[test]
+fn repeated_glob_imports_are_not_quadratic() {
+    let small_tmp = tempfile::tempdir().expect("tempdir");
+    let small_files = scanned(small_tmp.path(), &repeated_glob_source(150));
+    let large_tmp = tempfile::tempdir().expect("tempdir");
+    let large_files = scanned(large_tmp.path(), &repeated_glob_source(600));
+    let (small, large) = crate::rust_parse::on_large_stack(|| {
+        svelo_test_support::test_clock::fastest_pair(
+            3,
+            || {
+                resolve_files(small_tmp.path(), &small_files, None).expect("edges");
+            },
+            || {
+                resolve_files(large_tmp.path(), &large_files, None).expect("edges");
+            },
+        )
+    })
+    .expect("thread");
+    assert!(
+        small >= svelo_test_support::test_clock::MIN_SMALL_SECS,
+        "small {small:.4}s"
+    );
+    // 4x the definitions and 4x the repeated globs: linear is ~4, quadratic ~16.
+    let ratio = large / small;
+    assert!(
+        ratio < 8.0,
+        "ratio {ratio:.1} (small {small:.4}s, large {large:.4}s)"
+    );
+}
+
+#[test]
+fn glob_chains_and_ambiguity_resolve_like_rust() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let files = [
+        (
+            "src/lib.rs",
+            "lib.rs",
+            "mod a;\nmod b;\nmod c;\nmod d;\n#[path = \"x1.rs\"]\nmod dup;\n#[path = \"x2.rs\"]\nmod dup;\nmod consumer;\n",
+        ),
+        ("src/c.rs", "c.rs", "pub struct X;\n"),
+        ("src/b.rs", "b.rs", "pub use crate::c::*;\n"),
+        ("src/a.rs", "a.rs", "pub use crate::b::*;\nuse self::*;\n"),
+        ("src/d.rs", "d.rs", "use crate::a::X;\n"),
+        ("src/x1.rs", "x1.rs", "pub use crate::c::*;\n"),
+        ("src/x2.rs", "x2.rs", "pub use crate::c::*;\n"),
+        ("src/consumer.rs", "consumer.rs", "use crate::dup::X;\n"),
+    ];
+    std::fs::create_dir_all(tmp.path().join("src")).expect("mkdir");
+    let scanned_files: Vec<_> = files
+        .iter()
+        .map(|(rel, stripped, content)| {
+            std::fs::write(tmp.path().join(rel), content).expect("write");
+            crate::scanned_file::ScannedFile {
+                rel_path: (*rel).into(),
+                stripped: (*stripped).into(),
+                prefix: String::new(),
+                node_name: (*stripped).into(),
+                lang: "rs",
+                extraction: svelo_extract::Extraction::default(),
+            }
+        })
+        .collect();
+    let (found, warnings) = edges(tmp.path(), &scanned_files).expect("edges");
+    let pairs: Vec<_> = found
+        .iter()
+        .map(|(f, t, _)| (f.as_str(), t.as_str()))
+        .collect();
+    assert!(
+        pairs.contains(&("d.rs", "a.rs")),
+        "missing chained glob edge: {pairs:?}"
+    );
+    assert!(
+        !pairs.iter().any(|(f, _)| *f == "consumer.rs"),
+        "ambiguous two-file glob alias must not resolve: {pairs:?}"
+    );
+    assert!(
+        warnings.iter().any(|w| w.contains("crate::dup::X")),
+        "expected unresolved warning for ambiguous alias: {warnings:?}"
+    );
+}
+
+#[test]
+fn glob_alias_limit_emits_warning_and_keeps_explicit_edges() {
+    assert!(MAX_GLOB_ALIASES >= 6_000_000);
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut lib = String::from("mod b;\nuse crate::b::X;\nmod m {\n");
+    for i in 0..10 {
+        let _ = writeln!(lib, "    pub fn f{i}() {{}}");
+    }
+    lib.push_str("}\n");
+    for i in 0..3 {
+        let _ = writeln!(lib, "mod a{i} {{ use super::m::*; }}");
+    }
+    let mut files = scanned(tmp.path(), &lib);
+    std::fs::write(tmp.path().join("src/b.rs"), "pub struct X;\n").expect("write");
+    files.push(crate::scanned_file::ScannedFile {
+        rel_path: "src/b.rs".into(),
+        stripped: "b.rs".into(),
+        prefix: String::new(),
+        node_name: "b.rs".into(),
+        lang: "rs",
+        extraction: svelo_extract::Extraction::default(),
+    });
+    let (found, warnings) = crate::rust_parse::on_large_stack(|| {
+        resolve_files_with_glob_limit(tmp.path(), &files, None, 20)
+    })
+    .expect("thread")
+    .expect("resolve")
+    .expect("no deadline");
+    assert!(
+        warnings.iter().any(|w| w
+            .contains("Rust import analysis stopped expanding glob imports in lib.rs")
+            && w.contains("20")),
+        "expected glob-limit warning: {warnings:?}"
+    );
+    assert!(
+        found.iter().any(|(f, t, _)| f == "lib.rs" && t == "b.rs"),
+        "explicit edge must survive glob limit: {found:?}"
+    );
+    let (at_cap_edges, at_cap_warnings) = crate::rust_parse::on_large_stack(|| {
+        resolve_files_with_glob_limit(tmp.path(), &files, None, 30)
+    })
+    .expect("thread")
+    .expect("resolve")
+    .expect("no deadline");
+    assert_eq!(at_cap_warnings, Vec::<String>::new());
+    assert!(
+        at_cap_edges
+            .iter()
+            .any(|(f, t, _)| f == "lib.rs" && t == "b.rs")
+    );
 }

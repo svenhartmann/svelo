@@ -171,3 +171,46 @@ fn an_expired_deadline_gives_no_patched_graph() {
     assert!(!patch(Some(Instant::now())));
     assert!(patch(None));
 }
+
+#[test]
+fn glob_limit_warning_reports_incomplete_resolution_and_keeps_edges() {
+    use std::collections::HashMap;
+    use svelo_core::NodeId;
+    use svelo_semantic::scanned_file::ScannedFile;
+
+    use crate::incremental_rust::{ChangedRust, RustPatch, report};
+
+    let files = [ScannedFile {
+        rel_path: A.into(),
+        stripped: "app/src/a.rs".into(),
+        prefix: String::new(),
+        node_name: "app/src/a.rs".into(),
+        lang: "rs",
+        extraction: Default::default(),
+    }];
+    let changed = [ChangedRust {
+        node_id: NodeId(1),
+        rel_path: A,
+        stripped: "app/src/a.rs",
+        text: "use crate::b::X;\n",
+    }];
+    let node_of = HashMap::from([("app/src/a.rs".to_string(), NodeId(1))]);
+    let warnings = [
+        "Rust import analysis stopped expanding glob imports in app/src/a.rs: exceeded 6000000 aliases"
+            .to_string(),
+    ];
+    let mut patch = RustPatch::default();
+    report(&files, &changed, &warnings, &node_of, &mut patch);
+    assert!(
+        patch.unparsed.is_empty(),
+        "glob limit must keep explicit edges instead of marking the file unparsed"
+    );
+    assert_eq!(patch.diagnostics.len(), 1, "{:?}", patch.diagnostics);
+    assert_eq!(patch.diagnostics[0].file, A);
+    assert_eq!(patch.diagnostics[0].line, None);
+    assert!(
+        patch.diagnostics[0]
+            .message
+            .contains("stopped expanding glob imports")
+    );
+}
