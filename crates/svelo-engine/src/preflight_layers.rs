@@ -3,17 +3,56 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter::once;
+use std::path::Path;
 
 use svelo_analysis::{check_layer_pairs, layer_assignment};
 use svelo_core::{Edge, Finding, FindingKind, Graph, NodeId, SveloError};
+use svelo_extract::{SourceFile, extractor_for, project_prefix, strip_root};
+use svelo_flow_common::project_files::read_repo_file;
+use svelo_flow_common::text_decode::{Decoded, decode_text};
 
 use crate::effective::AnalysisRun;
+
+/// A larger target file keeps the package of its node name only.
+const MAX_TARGET_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Every package `files` declare, spelled like the graph's `<pkg>/*` nodes. The node
+/// name carries only the first namespace of a file.
+pub(crate) fn declared_packages<'a>(
+    root: &Path,
+    run: &AnalysisRun,
+    files: impl Iterator<Item = &'a SourceFile>,
+) -> BTreeSet<String> {
+    let mut packages = BTreeSet::new();
+    for file in files {
+        let Some(extractor) = extractor_for(file.lang) else {
+            continue;
+        };
+        let Ok(bytes) = read_repo_file(root, Path::new(&file.rel_path), MAX_TARGET_BYTES) else {
+            continue;
+        };
+        let (Decoded::Clean(content) | Decoded::Lossy(content)) = decode_text(&bytes) else {
+            continue;
+        };
+        let stripped = strip_root(&file.rel_path, &run.config.project.source_roots);
+        let prefix = project_prefix(file, &stripped);
+        for declaration in extractor.extract(&stripped, &content).declarations {
+            let module = declaration.module_path;
+            packages.insert(match prefix {
+                "" => module,
+                prefix => format!("{prefix}/{module}"),
+            });
+        }
+    }
+    packages
+}
 
 /// One finding per violating visible pair with a source edge touching `targets`,
 /// errors first, then by pair; `id` is the full check's `layer-<n>`.
 pub(crate) fn violations(
     run: &AnalysisRun,
     targets: &BTreeSet<NodeId>,
+    declared: &BTreeSet<String>,
 ) -> Result<Vec<Finding>, SveloError> {
     let layers = &run.config.layers;
     let assignment = layer_assignment(&run.view, layers)?;
@@ -40,7 +79,7 @@ pub(crate) fn violations(
 
     let depth = run.config.modules.depth as usize;
     let mut hits = BTreeMap::new();
-    for edge in touching_edges(&run.graph, targets) {
+    for edge in touching_edges(&run.graph, targets, declared) {
         let (Some(from), Some(to)) = (
             visible_module_name(&run.graph, edge.from, depth),
             visible_module_name(&run.graph, edge.to, depth),
@@ -73,6 +112,7 @@ pub(crate) fn violations(
 fn touching_edges<'g>(
     graph: &'g Graph,
     targets: &'g BTreeSet<NodeId>,
+    declared: &'g BTreeSet<String>,
 ) -> impl Iterator<Item = &'g Edge> {
     // Package imports end at the `<pkg>/*` pseudo node, standing for the files directly in `pkg`.
     let packages: BTreeSet<&str> = targets
@@ -86,7 +126,7 @@ fn touching_edges<'g>(
         once(id)
             .chain(graph.ancestors_of(id))
             .any(|node| targets.contains(&node))
-            || package(id).is_some_and(|pkg| packages.contains(pkg))
+            || package(id).is_some_and(|pkg| packages.contains(pkg) || declared.contains(pkg))
     };
     graph.edges.iter().filter(move |edge| {
         touches(edge.from)

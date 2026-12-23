@@ -24,7 +24,7 @@ use svelo_core::{
     PreflightEvidenceStatus, PreflightReport, PreflightRiskLevel, PreflightScope, PreflightSection,
     ReviewSources, Severity, SveloError, aggregate,
 };
-use svelo_extract::strip_root;
+use svelo_extract::{Lang, SourceFile, strip_root};
 
 use crate::config::LoadedConfig;
 use crate::effective::{AnalysisRun, analyze_run_quiet};
@@ -34,7 +34,7 @@ use crate::impact::{ImpactOptions, analyze_impact};
 use crate::knowledge_metrics::knowledge_metrics;
 use crate::ownership::{OwnershipStatus, analyze_ownership};
 use crate::pipeline::{Level, NamedGraph, source_node_name, walk_files};
-use crate::preflight_layers::visible_module_name;
+use crate::preflight_layers::{declared_packages, visible_module_name};
 use crate::review_sources::collect_review_sources;
 use crate::security::{SecurityReport, read_security};
 use crate::test_evidence::{TestEvidenceReport, read_test_evidence, test_impact};
@@ -351,6 +351,8 @@ struct GraphFileIndex<'a> {
     by_name: BTreeMap<&'a str, NodeId>,
     file_to_node: BTreeMap<String, NodeId>,
     node_to_file: BTreeMap<NodeId, String>,
+    /// Files whose language allows several namespaces per file.
+    namespaced: Vec<(NodeId, SourceFile)>,
 }
 
 impl<'a> GraphFileIndex<'a> {
@@ -363,11 +365,15 @@ impl<'a> GraphFileIndex<'a> {
             .map(|n| (n.name.as_str(), n.id))
             .collect();
         let (mut file_to_node, mut node_to_file) = (BTreeMap::new(), BTreeMap::new());
+        let mut namespaced = Vec::new();
         for file in walk_files(root, &run.config)? {
             let stripped = strip_root(&file.rel_path, &run.config.project.source_roots);
             if let Some(name) = source_node_name(&file, &stripped, Some(&run.source_names), None)?
                 && let Some(&id) = by_name.get(name.as_str())
             {
+                if matches!(file.lang, Lang::CSharp | Lang::Php) {
+                    namespaced.push((id, file.clone()));
+                }
                 file_to_node.insert(file.rel_path.clone(), id);
                 node_to_file.entry(id).or_insert(file.rel_path);
             }
@@ -376,6 +382,7 @@ impl<'a> GraphFileIndex<'a> {
             by_name,
             file_to_node,
             node_to_file,
+            namespaced,
         })
     }
 
@@ -393,6 +400,7 @@ struct TargetSet {
     node_names: BTreeSet<String>,
     test_targets: BTreeSet<String>,
     view_nodes: BTreeSet<String>,
+    declared_packages: BTreeSet<String>,
     files: BTreeSet<String>,
     node_to_file: BTreeMap<NodeId, String>,
 }
@@ -412,12 +420,18 @@ impl TargetSet {
             node_names: BTreeSet::new(),
             test_targets: BTreeSet::new(),
             view_nodes: BTreeSet::new(),
+            declared_packages: BTreeSet::new(),
             files: BTreeSet::new(),
             node_to_file: index.node_to_file.clone(),
         };
         for target in &raw.targets {
             set.register_target(target, root, run, &index);
         }
+        let namespaced = index
+            .namespaced
+            .iter()
+            .filter(|(id, _)| set.node_ids.contains(id));
+        set.declared_packages = declared_packages(root, run, namespaced.map(|(_, file)| file));
         set.scope.unresolved_targets.sort();
         set.scope.unresolved_targets.dedup();
         Ok(set)
@@ -612,7 +626,11 @@ impl<'a> PreflightBuilder<'a> {
             self.risk.record_severity(finding.severity);
             items.insert(format_finding(finding));
         }
-        let layer = crate::preflight_layers::violations(self.run, &self.targets.node_ids)?;
+        let layer = crate::preflight_layers::violations(
+            self.run,
+            &self.targets.node_ids,
+            &self.targets.declared_packages,
+        )?;
         for (index, finding) in layer.iter().enumerate() {
             count += 1;
             self.risk.record_severity(finding.severity);
