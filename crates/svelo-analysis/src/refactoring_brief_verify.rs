@@ -166,14 +166,21 @@ fn check_resolved_cycles(
     current_sccs: &[CurrentScc],
     checks: &mut Vec<BriefCheckItem>,
 ) {
+    // Moving a target cycle does not break it: also compare under the old names.
+    let moves = moved_back(inv);
+    let before_moves: Vec<HashSet<String>> = current_sccs
+        .iter()
+        .map(|scc| original_members(&moves, &scc.members).into_iter().collect())
+        .collect();
     for target in &inv.resolved_cycles {
-        let hit = current_sccs.iter().find(|scc| {
+        let hit = current_sccs.iter().zip(&before_moves).find(|(scc, old)| {
             scc.hash == target.cycle_hash
+                || (!target.members.is_empty() && target.members.iter().all(|m| old.contains(m)))
                 || (!target.members.is_empty()
                     && target.members.iter().all(|m| scc.members.contains(m)))
         });
         match hit {
-            Some(scc) => checks.push(BriefCheckItem {
+            Some((scc, _)) => checks.push(BriefCheckItem {
                 check: "resolved_cycle".into(),
                 status: BriefCheckStatus::Fail,
                 message: format!(
@@ -415,6 +422,47 @@ fn check_added_edges(inv: &TargetInvariants, file_graph: &Graph, checks: &mut Ve
     }
 }
 
+/// `new_name -> old_name` of the brief's moves; a merge has no unique way back.
+struct Moves<'a> {
+    names: BTreeMap<&'a str, &'a str>,
+    /// Lengths of the new names: the only prefixes of a name worth looking up.
+    lengths: BTreeSet<usize>,
+}
+
+fn moved_back(inv: &TargetInvariants) -> Moves<'_> {
+    let names: BTreeMap<_, _> = inv
+        .relocated_nodes
+        .iter()
+        .map(|r| (r.new_name.as_str(), r.old_name.as_str()))
+        .collect();
+    let lengths = names.keys().map(|name| name.len()).collect();
+    Moves { names, lengths }
+}
+
+/// `name` as it was before the moves, matching whole path segments only.
+fn original_name(moves: &Moves<'_>, name: &str) -> String {
+    let mut name = name.to_string();
+    // shortcut: at most 8 stacked moves of one subtree, raise if a brief needs more.
+    for _ in 0..8 {
+        // Longest first, and only where a path segment ends.
+        let ends = moves.lengths.range(..=name.len()).rev().copied();
+        let mapped = ends
+            .filter(|&end| end == name.len() || name.as_bytes()[end] == b'/')
+            .filter_map(|end| moves.names.get(&name[..end]).map(|old| (end, *old)))
+            .next()
+            .map(|(end, old)| format!("{old}{}", &name[end..]));
+        match mapped {
+            Some(mapped) => name = mapped,
+            None => break,
+        }
+    }
+    name
+}
+
+fn original_members(moves: &Moves<'_>, members: &BTreeSet<String>) -> Vec<String> {
+    members.iter().map(|m| original_name(moves, m)).collect()
+}
+
 fn check_no_new_cycles(
     inv: &TargetInvariants,
     current_sccs: &[CurrentScc],
@@ -433,12 +481,14 @@ fn check_no_new_cycles(
         .iter()
         .map(|c| c.members.iter().map(String::as_str).collect())
         .collect();
+    let moves = moved_back(inv);
     let mut new_found = false;
     for scc in current_sccs {
-        let is_known = baseline.contains(scc.hash.as_str())
+        let members = original_members(&moves, &scc.members);
+        let is_known = baseline.contains(cycle_hash(&members).as_str())
             || resolved_sets
                 .iter()
-                .any(|base| scc.members.iter().all(|m| base.contains(m.as_str())));
+                .any(|base| members.iter().all(|m| base.contains(m.as_str())));
         if !is_known {
             new_found = true;
             checks.push(BriefCheckItem {
@@ -482,15 +532,17 @@ fn check_no_new_file_cycles(
         .iter()
         .map(|c| c.members.iter().map(String::as_str).collect())
         .collect();
+    let moves = moved_back(inv);
     let mut new_found = false;
     for scc in &current_file_sccs {
         if mod_hashes.contains(scc.hash.as_str()) {
             continue;
         }
-        let is_known = baseline_hashes.contains(scc.hash.as_str())
+        let members = original_members(&moves, &scc.members);
+        let is_known = baseline_hashes.contains(cycle_hash(&members).as_str())
             || baseline_sets
                 .iter()
-                .any(|base| scc.members.iter().all(|m| base.contains(m.as_str())));
+                .any(|base| members.iter().all(|m| base.contains(m.as_str())));
         if !is_known {
             new_found = true;
             checks.push(BriefCheckItem {
@@ -568,9 +620,12 @@ fn check_no_new_dep_rules(
         .map(|v| (v.rule.as_str(), v.from.as_str(), v.to.as_str()))
         .collect();
     let current = dependency_rule_violations(file_graph, dependency_rules)?;
+    let moves = moved_back(inv);
     let mut new_found = false;
     for (rule, from, to, evidence) in current {
-        if !baseline.contains(&(rule.as_str(), from.as_str(), to.as_str())) {
+        let was_from = original_name(&moves, &from);
+        let was_to = original_name(&moves, &to);
+        if !baseline.contains(&(rule.as_str(), was_from.as_str(), was_to.as_str())) {
             new_found = true;
             checks.push(BriefCheckItem {
                 check: "no_new_dependency_violations".into(),
@@ -589,4 +644,53 @@ fn check_no_new_dep_rules(
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan_validation_tests::build;
+    use crate::refactoring_brief::{BriefMeta, build_refactoring_brief};
+    use crate::simulate::SimOp;
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
+
+    #[test]
+    fn mapping_a_name_back_does_not_look_up_every_folder_level() {
+        let module = NodeKind::Module;
+        let g = build(
+            &[
+                ("p", module, None),
+                ("p/a", module, Some("p")),
+                ("r", module, None),
+            ],
+            &[],
+        );
+        let ops = [SimOp::MoveNode {
+            node: "p/a".into(),
+            new_parent: "r".into(),
+        }];
+        let cut = Cut::at_depth(&g, 1);
+        let inv = build_refactoring_brief(&g, &cut, &ops, &[], &[], BriefMeta::default())
+            .expect("brief")
+            .target_invariants;
+        let moves = moved_back(&inv);
+        let names = |depth: usize| -> Vec<String> {
+            (0..2000)
+                .map(|i| format!("r/a/{}f{i}.ts", "d/".repeat(depth)))
+                .collect()
+        };
+        let (shallow, deep) = (names(8), names(320));
+        let map = |names: &[String]| {
+            for name in names {
+                std::hint::black_box(original_name(&moves, name));
+            }
+        };
+        let (small, large) = fastest_pair(3, || map(&shallow), || map(&deep));
+        assert!(small >= MIN_SMALL_SECS, "small run too short: {small}s");
+        assert!(
+            large / small < 8.0,
+            "40x depth took {:.1}x CPU ({small}s -> {large}s)",
+            large / small
+        );
+    }
 }

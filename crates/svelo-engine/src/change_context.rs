@@ -281,10 +281,7 @@ pub(crate) fn changed_files(root: &Path, base: &str) -> Result<DiffSelection, Sv
             &format!("{base}^{{commit}}"),
         ],
     )?;
-    let commit = std::str::from_utf8(&commit)
-        .map_err(invalid)?
-        .trim()
-        .to_owned();
+    let commit = std::str::from_utf8(&commit).map_err(invalid)?.trim();
     if !matches!(commit.len(), 40 | 64) || !commit.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err(invalid("Invalid Git commit identity."));
     }
@@ -293,20 +290,20 @@ pub(crate) fn changed_files(root: &Path, base: &str) -> Result<DiffSelection, Sv
         .ok_or_else(|| invalid("Project path is not UTF-8."))?;
     let pathspec = if relative.is_empty() { "." } else { relative };
     let names = git(&repository, &["config", "--null", "--list", "--name-only"])?;
-    let overrides = crate::quality_gate::filter_driver_overrides(&names)
-        .map_err(|_| invalid("Invalid Git configuration key."))?;
+    let overrides = crate::quality_gate::filter_driver_overrides(&names).map_err(invalid)?;
     let mut arguments: Vec<&str> = overrides
         .iter()
         .flat_map(|value| ["-c", value.as_str()])
         .collect();
     arguments.extend([
         "diff",
+        "--ignore-submodules=dirty",
         "--no-ext-diff",
         "--no-textconv",
         "--name-status",
         "-z",
         "--no-renames",
-        &commit,
+        commit,
         "--",
         pathspec,
     ]);
@@ -355,6 +352,7 @@ pub(crate) fn changed_files(root: &Path, base: &str) -> Result<DiffSelection, Sv
     for file in nul_fields(&untracked)? {
         insert(file, "?")?;
     }
+    let commit = commit.to_owned();
     Ok(DiffSelection { commit, files })
 }
 
@@ -553,6 +551,70 @@ mod tests {
         )
         .unwrap();
         assert!(!marker.exists(), "git diff ran a repository filter driver");
+    }
+
+    #[test]
+    fn git_diff_refuses_a_filter_driver_that_cannot_be_overridden() {
+        // `git -c` splits at the first `=`, so no override reaches driver `a=b`.
+        for variable in ["clean", "process"] {
+            let root = fixture();
+            fs::write(root.path().join(".gitignore"), ".svelo/\n").unwrap();
+            git(root.path(), &["init", "--quiet", "--template="]);
+            git(root.path(), &["add", "src", "svelo.toml", ".gitignore"]);
+            git(root.path(), &["commit", "--quiet", "-m", "baseline"]);
+            let marker = root.path().join("filter-ran");
+            fs::write(root.path().join(".gitattributes"), "*.ts filter=a=b\n").unwrap();
+            let key = format!("filter.a=b.{variable}");
+            let command = format!("touch '{}'; cat", marker.display());
+            git(root.path(), &["config", &key, &command]);
+            fs::write(root.path().join("src/b.ts"), "export const b = 2;\n").unwrap();
+            let result = build_change_context(
+                root.path(),
+                &ChangeContextOptions {
+                    base: Some("HEAD".into()),
+                    ..Default::default()
+                },
+            );
+            assert!(!marker.exists(), "git diff ran filter driver {key}");
+            let message = result
+                .map(|_| ())
+                .expect_err("must fail closed")
+                .to_string();
+            assert!(message.contains(&key), "{message}");
+        }
+    }
+
+    #[test]
+    fn submodule_commits_are_reported_without_running_submodule_filters() {
+        let root = fixture();
+        let library = tempfile::tempdir().unwrap();
+        git(library.path(), &["init", "--quiet", "--template="]);
+        fs::write(library.path().join("data.txt"), "one\n").unwrap();
+        git(library.path(), &["add", "data.txt"]);
+        git(library.path(), &["commit", "--quiet", "-m", "library"]);
+        git(root.path(), &["init", "--quiet", "--template="]);
+        let url = library.path().to_str().unwrap();
+        let add = ["-c", "protocol.file.allow=always", "submodule", "--quiet"];
+        git(root.path(), &[&add[..], &["add", url, "sub"]].concat());
+        git(root.path(), &["add", "src", "svelo.toml"]);
+        git(root.path(), &["commit", "--quiet", "-m", "baseline"]);
+        let canonical = root.path().canonical().unwrap();
+        let sub = root.path().join("sub");
+        fs::write(sub.join("data.txt"), "two\n").unwrap();
+        git(&sub, &["commit", "--quiet", "-am", "moved"]);
+        let selection = changed_files(&canonical, "HEAD").unwrap();
+        assert_eq!(selection.files.get("sub").map(String::as_str), Some("M"));
+        // Unmoved gitlink: only now Git has to look inside the submodule for dirt.
+        git(root.path(), &["commit", "--quiet", "-am", "moved"]);
+
+        let marker = library.path().join("filter-ran");
+        let filter = format!("touch '{}'; cat", marker.display());
+        git(&sub, &["config", "filter.planted.clean", &filter]);
+        fs::write(sub.join(".gitattributes"), "*.txt filter=planted\n").unwrap();
+        // Same size, new content: Git must look at the file to compare it.
+        fs::write(sub.join("data.txt"), "six\n").unwrap();
+        changed_files(&canonical, "HEAD").unwrap();
+        assert!(!marker.exists(), "git diff ran a submodule filter driver");
     }
 
     #[test]

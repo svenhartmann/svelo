@@ -645,7 +645,14 @@ pub(crate) fn analyze_rust_calls(root: &Path, config: &Config) -> CallAnalysis {
     let trusted = crate::compiler_trust::trusted();
     let executable =
         svelo_core::env::var_os("RUST_ANALYZER").unwrap_or_else(|| "rust-analyzer".into());
-    analyze_with(root, config, trusted.then_some(executable.as_os_str()))
+    let analyzer = trusted.then_some(executable.as_os_str());
+    crate::rust_parse::on_large_stack(|| analyze_with(root, config, analyzer)).unwrap_or_else(
+        |error| CallAnalysis {
+            status: "unavailable".into(),
+            diagnostics: vec![error.to_string()],
+            ..Default::default()
+        },
+    )
 }
 
 /// What the syntax pass collects for the resolution passes.
@@ -683,7 +690,7 @@ fn collect(
         .map_err(|error| error.to_string())
         .and_then(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()));
         let parsed = text.and_then(|text| {
-            syn::parse_file(&text)
+            crate::rust_parse::parse_file(&text)
                 .map(|syntax| (syntax, text))
                 .map_err(|error| error.to_string())
         });
@@ -905,7 +912,7 @@ impl RustExclusionScanner<'_> {
         let Ok(text) = String::from_utf8(bytes) else {
             return;
         };
-        let Ok(syntax) = syn::parse_file(&text) else {
+        let Ok(syntax) = crate::rust_parse::parse_file(&text) else {
             return;
         };
         let norm_rel = normalize_rel(rel_path);

@@ -7,10 +7,12 @@ use std::fs;
 use std::path::Path;
 
 use svelo_core::{
-    AdrDriftStatus, AdrGuardStatus, ArchitectureDecision, Config, CustomRule, CypherRule,
-    DependencyRule, DocLang, Finding, FindingKind, FitnessRuleKind, FitnessSeverity, Graph,
-    GraphBuilder, LayerConfig, LayerOrigin, Ref, Report, Severity, Status, StringOrList, Summary,
+    AdrDriftStatus, AdrGuardKind, AdrGuardStatus, ArchitectureDecision, Config, CustomRule,
+    CypherRule, DependencyRule, DocLang, Finding, FindingKind, FitnessRuleKind, FitnessSeverity,
+    Graph, GraphBuilder, LayerConfig, LayerOrigin, Ref, Report, Severity, Status, StringOrList,
+    Summary,
 };
+use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
 
 use crate::adr_drift::analyze_adr_drift;
 use crate::arc42::arc42_document;
@@ -656,4 +658,297 @@ fn caps_guards_per_adr_and_deduplicates_500_colliding_files_in_linear_time() {
     assert_eq!(by_id("ADR-0001").guards.len(), 64);
     assert_eq!(by_id("ADR-0002").guards.len(), 64);
     assert_eq!(by_id("ADR-0003").guards.len(), 64);
+}
+
+#[test]
+fn parses_frontmatter_column_zero_lists_and_ignores_other_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    write_file(
+        dir.path(),
+        "docs/adr/0001-col0.md",
+        concat!(
+            "---\n",
+            "guards:\n",
+            "- layer:domain\n",
+            "- dep:no-ui-to-db\n",
+            "tags:\n",
+            "- layer:ui\n",
+            "---\n",
+            "# ADR 0001: Column zero list\n\n",
+            "- **Status:** accepted\n",
+        ),
+    );
+    write_file(
+        dir.path(),
+        "docs/adr/0002-svelo-rules-col0.md",
+        concat!(
+            "---\n",
+            "other:\n",
+            "- layer:ui\n",
+            "svelo_rules:\n",
+            "- rule:domain-no-infra\n",
+            "- cypher:no-god-module\n",
+            "---\n",
+            "# ADR 0002: Column zero svelo_rules\n\n",
+            "- **Status:** accepted\n",
+        ),
+    );
+
+    let cfg = base_config(Some("docs/adr"));
+    let report = analyze_adr_drift(dir.path(), &cfg, &base_graph(dir.path()), &[]);
+    assert_eq!(report.decisions.len(), 2);
+
+    let g1: Vec<&str> = report.decisions[0]
+        .guards
+        .iter()
+        .map(|g| g.guard.as_str())
+        .collect();
+    assert_eq!(g1, vec!["layer:domain", "dep:no-ui-to-db"]);
+    assert_eq!(report.decisions[0].status, AdrDriftStatus::Enforced);
+
+    let g2: Vec<&str> = report.decisions[1]
+        .guards
+        .iter()
+        .map(|g| g.guard.as_str())
+        .collect();
+    assert_eq!(g2, vec!["rule:domain-no-infra", "cypher:no-god-module"]);
+    assert_eq!(report.decisions[1].status, AdrDriftStatus::Enforced);
+}
+
+#[test]
+fn parses_frontmatter_trailing_comments_single_scalars_and_quoted_hashes() {
+    let dir = tempfile::tempdir().unwrap();
+    write_file(
+        dir.path(),
+        "docs/adr/0001-block-comments.md",
+        concat!(
+            "---\n",
+            "guards:\n",
+            "  - layer:domain # main domain guard\n",
+            "- dep:no-ui-to-db # column-0 trailing comment\n",
+            "  - \"rule:rule#1\" # double quoted hash stays intact\n",
+            "  - 'rule:rule#2' # single quoted hash stays intact\n",
+            "---\n",
+            "# ADR 0001: Block comments and quoted hashes\n\n",
+            "- **Status:** accepted\n",
+        ),
+    );
+    write_file(
+        dir.path(),
+        "docs/adr/0002-flow-comments.md",
+        concat!(
+            "---\n",
+            "guards: [layer:domain, dep:no-ui-to-db] # inline flow comment\n",
+            "---\n",
+            "# ADR 0002: Flow list with trailing comment\n\n",
+            "- **Status:** accepted\n",
+        ),
+    );
+    write_file(
+        dir.path(),
+        "docs/adr/0003-flow-quoted-hashes.md",
+        concat!(
+            "---\n",
+            "guards: [\"rule:rule#1\", 'rule:rule#2'] # trailing comment after quoted flow\n",
+            "---\n",
+            "# ADR 0003: Flow list with quoted hashes\n\n",
+            "- **Status:** accepted\n",
+        ),
+    );
+    write_file(
+        dir.path(),
+        "docs/adr/0004-single-scalar.md",
+        concat!(
+            "---\n",
+            "guards: layer:domain # single scalar comment\n",
+            "---\n",
+            "# ADR 0004: Single unquoted scalar\n\n",
+            "- **Status:** accepted\n",
+        ),
+    );
+    write_file(
+        dir.path(),
+        "docs/adr/0005-single-quoted-scalar.md",
+        concat!(
+            "---\n",
+            "guards: \"rule:rule#1\" # quoted scalar with hash\n",
+            "---\n",
+            "# ADR 0005: Single quoted scalar with hash\n\n",
+            "- **Status:** accepted\n",
+        ),
+    );
+    write_file(
+        dir.path(),
+        "docs/adr/0006-single-uncommented-scalar.md",
+        concat!(
+            "---\n",
+            "svelo_rules: cypher:no-god-module\n",
+            "---\n",
+            "# ADR 0006: Single scalar svelo_rules\n\n",
+            "- **Status:** accepted\n",
+        ),
+    );
+
+    let mut cfg = base_config(Some("docs/adr"));
+    for id in ["rule#1", "rule#2"] {
+        cfg.rules.custom.push(CustomRule {
+            id: id.into(),
+            kind: Some(FitnessRuleKind::ForbidDependency),
+            severity: FitnessSeverity::Error,
+            from: Some(StringOrList::from("domain/**")),
+            to: Some(StringOrList::from("infra/**")),
+            ..Default::default()
+        });
+    }
+    let report = analyze_adr_drift(dir.path(), &cfg, &base_graph(dir.path()), &[]);
+    assert_eq!(report.decisions.len(), 6);
+
+    let expected: [(&str, &[&str]); 6] = [
+        (
+            "ADR-0001",
+            &[
+                "layer:domain",
+                "dep:no-ui-to-db",
+                "rule:rule#1",
+                "rule:rule#2",
+            ],
+        ),
+        ("ADR-0002", &["layer:domain", "dep:no-ui-to-db"]),
+        ("ADR-0003", &["rule:rule#1", "rule:rule#2"]),
+        ("ADR-0004", &["layer:domain"]),
+        ("ADR-0005", &["rule:rule#1"]),
+        ("ADR-0006", &["cypher:no-god-module"]),
+    ];
+    for (decision, (id, want_guards)) in report.decisions.iter().zip(expected) {
+        assert_eq!(decision.id, id);
+        let got: Vec<&str> = decision.guards.iter().map(|g| g.guard.as_str()).collect();
+        assert_eq!(got, want_guards, "{id}");
+        assert_eq!(decision.status, AdrDriftStatus::Enforced, "{id}");
+    }
+}
+
+#[test]
+fn surfaces_invalid_frontmatter_guard_values_instead_of_silently_dropping() {
+    let dir = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            "docs/adr/0001-flow-map.md",
+            "---\nguards: { bad: value }\n---\n# ADR 0001: Flow map\n\n- **Status:** accepted\n",
+        ),
+        (
+            "docs/adr/0002-unclosed-flow.md",
+            "---\nguards: [layer:domain\n---\n# ADR 0002: Unclosed flow\n\n- **Status:** accepted\n",
+        ),
+        (
+            "docs/adr/0003-block-map.md",
+            "---\nguards:\n  nested: value\n---\n# ADR 0003: Block map\n\n- **Status:** accepted\n",
+        ),
+        (
+            "docs/adr/0004-bool-scalar.md",
+            "---\nguards: true\n---\n# ADR 0004: Bool scalar\n\n- **Status:** accepted\n",
+        ),
+        (
+            "docs/adr/0005-number-scalar.md",
+            "---\nguards: 42\n---\n# ADR 0005: Number scalar\n\n- **Status:** accepted\n",
+        ),
+        (
+            "docs/adr/0006-non-string-items.md",
+            "---\nguards:\n  - key: val\n  - 42\n  - true\n---\n# ADR 0006: Non-string list items\n\n- **Status:** accepted\n",
+        ),
+    ];
+    for (rel, contents) in cases {
+        write_file(dir.path(), rel, contents);
+    }
+
+    let cfg = base_config(Some("docs/adr"));
+    let report = analyze_adr_drift(dir.path(), &cfg, &base_graph(dir.path()), &[]);
+    assert_eq!(report.decisions.len(), 6);
+
+    for item in &report.decisions {
+        assert_eq!(
+            item.status,
+            AdrDriftStatus::Drifted,
+            "{} must surface invalid frontmatter guard instead of silently dropping it: {:?}",
+            item.id,
+            item.guards
+        );
+        assert!(
+            !item.guards.is_empty(),
+            "{} must have at least one visible invalid guard",
+            item.id
+        );
+        assert!(
+            item.guards.iter().any(|g| g.kind == AdrGuardKind::Invalid
+                && g.status == AdrGuardStatus::MissingRule
+                && g.reason.as_deref().is_some_and(|r| !r.trim().is_empty())),
+            "{} must contain an Invalid/MissingRule guard with reason: {:?}",
+            item.id,
+            item.guards
+        );
+    }
+    assert_eq!(
+        report.decisions[5].guards.len(),
+        3,
+        "all three non-string list items must remain visible: {:?}",
+        report.decisions[5].guards
+    );
+}
+
+#[test]
+fn parses_large_frontmatter_guard_lists_in_linear_cpu_time() {
+    let build = |n: usize| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut block = String::from("---\nguards:\n");
+        for i in 0..n {
+            block.push_str(&format!("- \"rule:r#{i:04}\" # comment # {i:04}\n"));
+        }
+        block.push_str("---\n# ADR 0001: Large block\n\n- **Status:** accepted\n");
+        assert!(block.len() < 256 * 1024, "block fixture must fit 256 KiB");
+        write_file(dir.path(), "docs/adr/0001-large-block.md", &block);
+
+        let items: Vec<String> = (0..n).map(|i| format!("\"rule:f#{i:04}\"")).collect();
+        let flow = format!(
+            "---\nguards: [{}] # trailing flow comment\n---\n# ADR 0002: Large flow\n\n- **Status:** accepted\n",
+            items.join(", ")
+        );
+        assert!(flow.len() < 256 * 1024, "flow fixture must fit 256 KiB");
+        write_file(dir.path(), "docs/adr/0002-large-flow.md", &flow);
+        dir
+    };
+
+    let (small_dir, large_dir) = (build(500), build(2_000));
+    let cfg = base_config(Some("docs/adr"));
+    let (small_graph, large_graph) = (base_graph(small_dir.path()), base_graph(large_dir.path()));
+
+    let run = |root: &Path, graph: &Graph| {
+        let report = analyze_adr_drift(root, &cfg, graph, &[]);
+        assert_eq!(report.decisions.len(), 2);
+        assert_eq!(
+            report.decisions[0].guards.len(),
+            64,
+            "large column-0 frontmatter must retain 64 capped guards"
+        );
+        assert_eq!(report.decisions[0].guards[0].guard, "rule:r#0000");
+        assert_eq!(report.decisions[0].guards[63].guard, "rule:r#0063");
+        assert_eq!(
+            report.decisions[1].guards.len(),
+            64,
+            "large flow-list frontmatter with comments must retain 64 capped guards"
+        );
+        assert_eq!(report.decisions[1].guards[0].guard, "rule:f#0000");
+        assert_eq!(report.decisions[1].guards[63].guard, "rule:f#0063");
+    };
+
+    run(small_dir.path(), &small_graph);
+    let (small_cpu, large_cpu) = fastest_pair(
+        3,
+        || run(small_dir.path(), &small_graph),
+        || run(large_dir.path(), &large_graph),
+    );
+    assert!(small_cpu >= MIN_SMALL_SECS, "small_cpu={small_cpu:.4}s");
+    let ratio = large_cpu / small_cpu;
+    assert!(
+        ratio < 8.0,
+        "4x frontmatter guard list took {ratio:.2}x CPU ({small_cpu:.4}s vs {large_cpu:.4}s)"
+    );
 }

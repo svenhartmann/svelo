@@ -3,34 +3,62 @@
 //! crates, macro expansion and cfg evaluation are intentionally outside this index.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
 
 use proc_macro2::{Spacing, TokenStream, TokenTree};
-use sha2::{Digest, Sha256};
 use svelo_core::{Ref, SveloError};
 use syn::{Item, UseTree, spanned::Spanned, visit::Visit};
 
 use crate::scanned_file::ScannedFile;
 
+#[path = "rust_imports_globs.rs"]
+mod globs;
+#[path = "rust_imports_manifest.rs"]
+mod manifest;
 #[path = "rust_imports_opaque.rs"]
 mod opaque;
+pub(crate) use globs::{GlobLimits, MAX_GLOB_ALIASES, MAX_GLOB_STEPS};
+pub use manifest::{Manifest, crate_directory, hash_manifests, read_manifest};
+
+/// Longest evidence text; every edge carries its own copy.
+const RAW_BYTES: usize = 1024;
+
+/// `lines` joined and cut to [`RAW_BYTES`] without copying the rest.
+fn excerpt(lines: &[&str]) -> String {
+    let mut raw = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        if index > 0 {
+            raw.push('\n');
+        }
+        let room = RAW_BYTES.saturating_sub(raw.len());
+        raw.push_str(&line[..line.floor_char_boundary(room)]);
+        if raw.len() >= RAW_BYTES {
+            break;
+        }
+    }
+    raw
+}
 
 type Edge = (String, String, Ref);
-const MANIFEST_LIMIT: u64 = 1024 * 1024;
+/// Edges plus warnings.
+type Resolved = (Vec<Edge>, Vec<String>);
 #[derive(Clone)]
 struct Import {
-    file: String,
-    module: Vec<String>,
+    // Shared: one line can hold thousands of imports.
+    file: Arc<str>,
+    module: Arc<[String]>,
     path: Vec<String>,
     line: u32,
-    raw: String,
+    raw: Arc<str>,
 }
 struct Unit<'a> {
     sources: &'a BTreeMap<String, (String, syn::File)>,
     names: BTreeMap<Vec<String>, BTreeSet<String>>,
     modules: BTreeMap<Vec<String>, BTreeSet<String>>,
-    aliases: BTreeMap<Vec<String>, BTreeSet<String>>,
-    /// `use` bindings: module path plus bound name → the imports binding it.
-    bindings: BTreeMap<Vec<String>, Vec<Import>>,
+    aliases: globs::AliasMap,
+    /// `use` bindings: module path plus bound name → indices into `imports`.
+    bindings: BTreeMap<Vec<String>, Vec<usize>>,
     /// File → the module path its top level is declared at.
     roots: BTreeMap<String, Vec<String>>,
     active: BTreeSet<String>,
@@ -44,6 +72,23 @@ struct Unit<'a> {
     edges: Vec<Edge>,
 }
 impl<'a> Unit<'a> {
+    fn new(sources: &'a BTreeMap<String, (String, syn::File)>) -> Self {
+        Self {
+            sources,
+            names: BTreeMap::new(),
+            modules: BTreeMap::new(),
+            aliases: globs::AliasMap::default(),
+            bindings: BTreeMap::new(),
+            roots: BTreeMap::new(),
+            active: BTreeSet::new(),
+            visited: BTreeSet::new(),
+            imports: Vec::new(),
+            crate_paths: Vec::new(),
+            opaque_modules: BTreeSet::new(),
+            pub_globs: Vec::new(),
+            edges: Vec::new(),
+        }
+    }
     fn file(&mut self, file: &str, module: Vec<String>, directory: PathBuf) {
         if module.len() > 64
             || self.active.contains(file)
@@ -66,8 +111,10 @@ impl<'a> Unit<'a> {
         let mut visitor = Scanner {
             unit: self,
             file: file.into(),
+            last_line: (0, Arc::from("")),
+            trimmed: lines.iter().map(|line| line.trim()).collect(),
             lines,
-            module,
+            module: module.into(),
             directory,
         };
         visitor.visit_file(syntax);
@@ -79,14 +126,14 @@ impl<'a> Unit<'a> {
         if self.modules.contains_key(&scoped) || self.names.contains_key(&scoped) {
             return true;
         }
-        if !self.aliases.contains_key(&scoped) {
+        if !self.aliases.contains(module, first) {
             return false;
         }
         // Aliases without an explicit `use` binding came from `propagate_globs` (local).
         self.bindings.get(&scoped).is_none_or(|imports| {
             imports
                 .iter()
-                .any(|imp| self.is_local_import_root(module, &imp.path))
+                .any(|&imp| self.is_local_import_root(module, &self.imports[imp].path))
         })
     }
     fn is_local_import_root(&self, module: &[String], path: &[String]) -> bool {
@@ -103,31 +150,31 @@ impl<'a> Unit<'a> {
 }
 struct Scanner<'a, 'b> {
     unit: &'a mut Unit<'b>,
-    file: String,
+    file: Arc<str>,
+    /// The line of the last qualified path and its shared evidence.
+    last_line: (usize, Arc<str>),
     lines: Vec<&'b str>,
-    module: Vec<String>,
+    /// `lines` without surrounding blanks, so no path trims its line again.
+    trimmed: Vec<&'b str>,
+    module: Arc<[String]>,
     directory: PathBuf,
 }
 impl Scanner<'_, '_> {
     fn definition(&mut self, name: String) {
-        let mut path = self.module.clone();
+        let mut path = self.module.to_vec();
         path.push(name);
         self.unit
             .names
             .entry(path)
             .or_default()
-            .insert(self.file.clone());
+            .insert(self.file.to_string());
     }
     fn alias(&mut self, name: String) {
-        let mut path = self.module.clone();
-        path.push(name);
         self.unit
             .aliases
-            .entry(path)
-            .or_default()
-            .insert(self.file.clone());
+            .insert(&self.module, Arc::from(name), &self.file);
     }
-    fn use_tree(&mut self, tree: &UseTree, prefix: Vec<String>, line: u32, raw: &str) {
+    fn use_tree(&mut self, tree: &UseTree, prefix: Vec<String>, line: u32, raw: &Arc<str>) {
         match tree {
             UseTree::Path(path) => {
                 let mut next = prefix;
@@ -165,36 +212,30 @@ impl Scanner<'_, '_> {
                     module: self.module.clone(),
                     path,
                     line,
-                    raw: raw.into(),
+                    raw: raw.clone(),
                 };
                 if let Some(name) = bound {
                     self.alias(name.clone());
-                    let mut key = self.module.clone();
+                    let mut key = self.module.to_vec();
                     key.push(name);
-                    self.unit
-                        .bindings
-                        .entry(key)
-                        .or_default()
-                        .push(import.clone());
+                    let index = self.unit.imports.len();
+                    self.unit.bindings.entry(key).or_default().push(index);
                 }
                 self.unit.imports.push(import);
             }
         }
     }
     fn record_path(&mut self, path: Vec<String>, line: usize) {
-        let raw = self
-            .lines
-            .get(line.saturating_sub(1))
-            .copied()
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
+        if self.last_line.0 != line {
+            let text = self.trimmed.get(line.saturating_sub(1));
+            self.last_line = (line, excerpt(&[text.copied().unwrap_or_default()]).into());
+        }
         self.unit.crate_paths.push(Import {
             file: self.file.clone(),
             module: self.module.clone(),
             path,
             line: line as u32,
-            raw,
+            raw: self.last_line.1.clone(),
         });
     }
     fn scan_macro_tokens(&mut self, tokens: TokenStream) {
@@ -301,7 +342,7 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
     }
     fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
         if item.ident.is_none() && opaque::is_opaque_macro(&item.mac.path) {
-            self.unit.opaque_modules.insert(self.module.clone());
+            self.unit.opaque_modules.insert(self.module.to_vec());
         }
         syn::visit::visit_item_macro(self, item);
     }
@@ -319,7 +360,7 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
         let to = from
             .saturating_add(end.saturating_sub(start) + 1)
             .min(self.lines.len());
-        let raw = self.lines[from..to].join("\n");
+        let raw = excerpt(&self.lines[from..to]).into();
         if opaque::is_reexport_vis(&item.vis) {
             opaque::collect_pub_globs(
                 &item.tree,
@@ -332,15 +373,15 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
     }
     fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
         let name = item.ident.to_string();
-        let mut module = self.module.clone();
+        let mut module = self.module.to_vec();
         module.push(name.clone());
         if let Some((_, items)) = &item.content {
             self.unit
                 .modules
                 .entry(module.clone())
                 .or_default()
-                .insert(self.file.clone());
-            let previous = std::mem::replace(&mut self.module, module);
+                .insert(self.file.to_string());
+            let previous = std::mem::replace(&mut self.module, module.into());
             let directory = self.directory.clone();
             self.directory.push(&name);
             for item in items {
@@ -364,7 +405,7 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
             let candidates = if let Some(path) = explicit {
                 // #[path] in an out-of-line module is relative to its source directory.
                 vec![
-                    Path::new(&self.file)
+                    Path::new(&*self.file)
                         .parent()
                         .unwrap_or(Path::new(""))
                         .join(path),
@@ -384,10 +425,10 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
                 let target = &targets[0];
                 let line = item.span().start().line as u32;
                 self.unit.edges.push((
-                    self.file.clone(),
+                    self.file.to_string(),
                     target.clone(),
                     Ref {
-                        file: self.file.clone(),
+                        file: self.file.to_string(),
                         line,
                         raw: format!("mod {name};"),
                     },
@@ -434,10 +475,10 @@ fn absolute_path(unit: &Unit<'_>, import: &Import) -> Option<(Vec<String>, usize
         }
         Some("self") => {
             path.remove(0);
-            base = import.module.clone();
+            base = import.module.to_vec();
         }
         Some("super") => {
-            base = import.module.clone();
+            base = import.module.to_vec();
             while path.first().is_some_and(|p| p == "super") {
                 path.remove(0);
                 base.pop()?;
@@ -447,15 +488,15 @@ fn absolute_path(unit: &Unit<'_>, import: &Import) -> Option<(Vec<String>, usize
         // first segment is declared or imported there; otherwise it names an
         // external crate (`std`, `serde`, …), which this index never links.
         Some(first) => {
-            let mut scoped = import.module.clone();
+            let mut scoped = import.module.to_vec();
             scoped.push(first.to_owned());
             if !(unit.names.contains_key(&scoped)
                 || unit.modules.contains_key(&scoped)
-                || unit.aliases.contains_key(&scoped))
+                || unit.aliases.contains(&import.module, first))
             {
                 return None;
             }
-            base = import.module.clone();
+            base = import.module.to_vec();
         }
         None => {}
     }
@@ -468,16 +509,19 @@ fn absolute_path(unit: &Unit<'_>, import: &Import) -> Option<(Vec<String>, usize
     Some((base, scope))
 }
 fn resolve(unit: &Unit<'_>, import: &Import) -> Option<String> {
+    if import.path.len() > crate::rust_parse::MAX_SEGMENTS {
+        return None;
+    }
     let (base, scope) = absolute_path(unit, import)?;
+    if base.len() > crate::rust_parse::MAX_SEGMENTS {
+        return None;
+    }
     let matches = unit.names.get(&base).or_else(|| unit.modules.get(&base));
     if let Some(files) = matches {
         return (files.len() == 1).then(|| files.first().unwrap().clone());
     }
-    if let Some(files) = unit.aliases.get(&base)
-        && files.len() == 1
-        && !files.contains(&import.file)
-    {
-        return files.first().cloned();
+    if let Some(file) = unit.aliases.other_file(&base, &import.file) {
+        return Some(file);
     }
     // Associated items and enum variants belong to their declared type's file;
     // the walk keeps the first written segment, never the bare scope module.
@@ -485,11 +529,8 @@ fn resolve(unit: &Unit<'_>, import: &Import) -> Option<String> {
     while len > (scope + 1).max(1) {
         len -= 1;
         let prefix = &base[..len];
-        if let Some(files) = unit.aliases.get(prefix)
-            && files.len() == 1
-            && !files.contains(&import.file)
-        {
-            return files.first().cloned();
+        if let Some(file) = unit.aliases.other_file(prefix, &import.file) {
+            return Some(file);
         }
         if let Some(files) = unit.names.get(prefix) {
             return (files.len() == 1).then(|| files.first().unwrap().clone());
@@ -518,7 +559,7 @@ pub struct CrateItems<'a> {
 }
 impl<'a> CrateItems<'a> {
     pub fn new(sources: &'a BTreeMap<String, (String, syn::File)>) -> Self {
-        let units = units(sources);
+        let (units, _) = units(sources, None, MAX_GLOB_ALIASES.into()).unwrap_or_default();
         let mut owner = BTreeMap::new();
         for (index, (_, unit)) in units.iter().enumerate() {
             for file in unit.roots.keys() {
@@ -561,7 +602,7 @@ fn binding<'u>(unit: &'u Unit<'_>, module: &[String], name: &str) -> Option<&'u 
     let mut key = module.to_vec();
     key.push(name.to_owned());
     match unit.bindings.get(&key)?.as_slice() {
-        [import] => Some(import),
+        [import] => unit.imports.get(*import),
         _ => None,
     }
 }
@@ -605,7 +646,7 @@ fn start<'p>(
         _ => {
             if let Some(import) = binding(unit, &module, first) {
                 let target = [&import.path[..], &path[1..]].concat();
-                return Err(item(unit, import.module.clone(), &target, depth + 1));
+                return Err(item(unit, import.module.to_vec(), &target, depth + 1));
             }
             let scoped = [&module[..], std::slice::from_ref(first)].concat();
             if unit.names.contains_key(&scoped) || unit.modules.contains_key(&scoped) {
@@ -638,7 +679,7 @@ fn item(unit: &Unit<'_>, module: Vec<String>, path: &[String], depth: u8) -> Fou
         let (name, parent) = absolute.split_last()?;
         let import = binding(unit, parent, name)?;
         let target = [&import.path[..], &rest[index + 1..]].concat();
-        return item(unit, import.module.clone(), &target, depth + 1);
+        return item(unit, import.module.to_vec(), &target, depth + 1);
     }
     match unit
         .names
@@ -656,12 +697,12 @@ fn glob(unit: &Unit<'_>, module: &[String], path: &[String], depth: u8) -> Found
     let found: BTreeSet<_> = unit
         .imports
         .iter()
-        .filter(|import| import.module == module && import.path.last().is_some_and(|p| p == "*"))
+        .filter(|import| *import.module == *module && import.path.last().is_some_and(|p| p == "*"))
         .filter_map(|import| {
             let base = &import.path[..import.path.len() - 1];
             item(
                 unit,
-                import.module.clone(),
+                import.module.to_vec(),
                 &[base, path].concat(),
                 depth + 1,
             )
@@ -671,58 +712,6 @@ fn glob(unit: &Unit<'_>, module: &[String], path: &[String], depth: u8) -> Found
     Some(only)
 }
 
-pub struct Manifest {
-    pub package: String,
-    /// Identifier used in code → local package it names.
-    pub dependencies: BTreeMap<String, String>,
-}
-/// The package directory of a source file: the parent of its `src` ancestor.
-pub fn crate_directory(file: &str) -> Option<&Path> {
-    Path::new(file)
-        .ancestors()
-        .skip(1)
-        .find(|dir| dir.file_name().is_some_and(|name| name == "src"))?
-        .parent()
-}
-pub fn read_manifest(root: &Path, directory: &Path) -> Option<Manifest> {
-    let path = directory.join("Cargo.toml");
-    let bytes =
-        svelo_flow_common::project_files::read_repo_file(root, &path, MANIFEST_LIMIT).ok()?;
-    let table: toml::Table = std::str::from_utf8(&bytes).ok()?.parse().ok()?;
-    let package = table.get("package")?.get("name")?.as_str()?.to_owned();
-    // A binary reaches its own library under the package name.
-    let mut dependencies = BTreeMap::from([(package.replace('-', "_"), package.clone())]);
-    let declared = table.get("dependencies").and_then(|d| d.as_table());
-    for (key, value) in declared.into_iter().flatten() {
-        let workspace = value.get("workspace").and_then(|w| w.as_bool()) == Some(true);
-        if workspace || value.get("path").is_some() {
-            let target = value.get("package").and_then(|p| p.as_str()).unwrap_or(key);
-            dependencies.insert(key.replace('-', "_"), target.to_owned());
-        }
-    }
-    Some(Manifest {
-        package,
-        dependencies,
-    })
-}
-/// Hash the manifests that decide crate edges for these Rust sources.
-pub fn hash_manifests<'a>(
-    root: &Path,
-    rust_files: impl Iterator<Item = &'a str>,
-    hash: &mut Sha256,
-) {
-    let directories: BTreeSet<_> = rust_files.filter_map(crate_directory).collect();
-    for directory in directories {
-        let path = directory.join("Cargo.toml");
-        if let Ok(bytes) =
-            svelo_flow_common::project_files::read_repo_file(root, &path, MANIFEST_LIMIT)
-        {
-            hash.update(path.to_string_lossy().as_bytes());
-            hash.update((bytes.len() as u64).to_le_bytes());
-            hash.update(bytes);
-        }
-    }
-}
 /// Edges from imports and paths rooted at a declared workspace crate. A package
 /// name found in two directories is ambiguous and links nowhere.
 fn workspace_edges(root: &Path, units: &[(String, Unit<'_>)]) -> Vec<Edge> {
@@ -768,18 +757,17 @@ fn workspace_edges(root: &Path, units: &[(String, Unit<'_>)]) -> Vec<Edge> {
             };
             let mut inner = import.clone();
             inner.path[0] = "crate".into();
-            inner.module = Vec::new();
+            inner.module = Arc::from([]);
             let target = resolve(target_unit, &inner).unwrap_or(library);
-            if target != import.file
-                && seen.insert((import.file.clone(), target.clone(), import.line))
-            {
+            let file = import.file.to_string();
+            if target != file && seen.insert((file.clone(), target.clone(), import.line)) {
                 edges.push((
-                    import.file.clone(),
+                    file.clone(),
                     target,
                     Ref {
-                        file: import.file.clone(),
+                        file,
                         line: import.line,
-                        raw: import.raw.clone(),
+                        raw: import.raw.to_string(),
                     },
                 ));
             }
@@ -788,51 +776,15 @@ fn workspace_edges(root: &Path, units: &[(String, Unit<'_>)]) -> Vec<Edge> {
     edges
 }
 
-/// Names that globs of known local modules bind, never external wildcards.
-fn glob_additions(unit: &Unit<'_>) -> Vec<(Vec<String>, String)> {
-    let mut additions = Vec::new();
-    for import in &unit.imports {
-        if !import.path.last().is_some_and(|p| p == "*") {
-            continue;
-        }
-        let Some((module, _)) = absolute_path(unit, import) else {
-            continue;
-        };
-        if !unit.modules.contains_key(&module) {
-            continue;
-        }
-        for name in unit
-            .names
-            .keys()
-            .chain(unit.aliases.keys())
-            .chain(unit.modules.keys())
-        {
-            if name.len() == module.len() + 1 && name.starts_with(&module) {
-                let mut alias = import.module.clone();
-                alias.push(name.last().unwrap().clone());
-                additions.push((alias, import.file.clone()));
-            }
-        }
-    }
-    additions
-}
-/// Bind glob imports until nothing changes. The finite symbol inventory
-/// bounds propagation even for cyclic re-exports.
-fn propagate_globs(unit: &mut Unit<'_>) {
-    for _ in 0..64 {
-        let mut changed = false;
-        for (alias, file) in glob_additions(unit) {
-            changed |= unit.aliases.entry(alias).or_default().insert(file);
-        }
-        if !changed {
-            break;
-        }
-    }
-}
+type UnitsResult<'a> = (Vec<(String, Unit<'a>)>, Vec<globs::GlobLimitHit>);
 
 /// One unit per crate root: `lib.rs`/`main.rs` first, then every unattached
 /// source file as its own root rather than guessing another crate's scope.
-fn units(sources: &BTreeMap<String, (String, syn::File)>) -> Vec<(String, Unit<'_>)> {
+fn units<'a>(
+    sources: &'a BTreeMap<String, (String, syn::File)>,
+    deadline: Option<Instant>,
+    glob_limits: globs::GlobLimits,
+) -> Option<UnitsResult<'a>> {
     let mut roots: Vec<_> = sources
         .keys()
         .filter(|p| {
@@ -852,37 +804,40 @@ fn units(sources: &BTreeMap<String, (String, syn::File)>) -> Vec<(String, Unit<'
     );
     let mut visited = BTreeSet::new();
     let mut units = Vec::new();
+    let mut glob_limited = Vec::new();
     for file in roots {
         if visited.contains(&file) {
             continue;
         }
-        let mut unit = Unit {
-            sources,
-            names: BTreeMap::new(),
-            modules: BTreeMap::new(),
-            aliases: BTreeMap::new(),
-            bindings: BTreeMap::new(),
-            roots: BTreeMap::new(),
-            active: BTreeSet::new(),
-            visited: BTreeSet::new(),
-            imports: Vec::new(),
-            crate_paths: Vec::new(),
-            opaque_modules: BTreeSet::new(),
-            pub_globs: Vec::new(),
-            edges: Vec::new(),
-        };
+        let mut unit = Unit::new(sources);
         unit.file(&file, Vec::new(), module_directory(&file));
-        propagate_globs(&mut unit);
+        let globs = unit
+            .imports
+            .iter()
+            .map(|imp| (&imp.module, imp.path.as_slice(), &imp.file));
+        let ctx = globs::GlobContext {
+            names: &unit.names,
+            modules: &unit.modules,
+            aliases: &mut unit.aliases,
+        };
+        match globs::propagate_globs(ctx, globs, deadline, glob_limits) {
+            globs::GlobOutcome::Done => {}
+            globs::GlobOutcome::LimitReached(hit) => glob_limited.push(hit),
+            globs::GlobOutcome::BudgetExceeded => return None,
+        }
         let pub_globs = std::mem::take(&mut unit.pub_globs);
         let mut opaque_modules = std::mem::take(&mut unit.opaque_modules);
-        opaque::propagate_opaque(&pub_globs, &mut opaque_modules, |module, first| {
-            unit.is_local_segment(module, first)
-        });
+        opaque::propagate_opaque(
+            &pub_globs,
+            &mut opaque_modules,
+            deadline,
+            |module, first| unit.is_local_segment(module, first),
+        )?;
         unit.opaque_modules = opaque_modules;
         visited.extend(unit.visited.iter().map(|(file, _)| file.clone()));
         units.push((file, unit));
     }
-    units
+    Some((units, glob_limited))
 }
 
 /// Edges of one unit from its `use` imports and qualified paths in code.
@@ -902,7 +857,7 @@ fn import_edges(
     let mut edges = Vec::new();
     for import in &unit.imports {
         if let Some(target) = resolve(unit, import) {
-            if target != import.file {
+            if *target != *import.file {
                 edges.push(edge(&import.file, target, import.line, &import.raw));
             }
         } else if matches!(
@@ -912,7 +867,7 @@ fn import_edges(
             warnings.push(format!(
                 "unresolved Rust-local import `{}` in {} (line {}): {}",
                 import.path.join("::"),
-                names[&import.file],
+                names[&*import.file],
                 import.line,
                 import.raw
             ));
@@ -923,7 +878,7 @@ fn import_edges(
     let mut seen = BTreeSet::new();
     for path in &unit.crate_paths {
         if let Some(target) = resolve(unit, path)
-            && target != path.file
+            && *target != *path.file
             && seen.insert((path.file.clone(), target.clone(), path.line))
         {
             edges.push(edge(&path.file, target, path.line, &path.raw));
@@ -932,8 +887,45 @@ fn import_edges(
     edges
 }
 
+pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<Resolved, SveloError> {
+    Ok(edges_until(root, files, None)?.unwrap_or_default())
+}
+
+/// [`edges`], giving up with `None` once `deadline` passes before a file is
+/// parsed or before the imports are resolved.
 #[tracing::instrument(skip_all)]
-pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<(Vec<Edge>, Vec<String>), SveloError> {
+pub fn edges_until(
+    root: &Path,
+    files: &[ScannedFile],
+    deadline: Option<Instant>,
+) -> Result<Option<Resolved>, SveloError> {
+    crate::rust_parse::on_large_stack(|| resolve_files(root, files, deadline))?
+}
+
+/// The work of [`edges_until`]; the trees live and die on its stack.
+pub(crate) fn resolve_files(
+    root: &Path,
+    files: &[ScannedFile],
+    deadline: Option<Instant>,
+) -> Result<Option<Resolved>, SveloError> {
+    resolve_files_with_glob_limit(
+        root,
+        files,
+        deadline,
+        GlobLimits {
+            aliases: MAX_GLOB_ALIASES,
+            steps: MAX_GLOB_STEPS,
+        },
+    )
+}
+
+pub(crate) fn resolve_files_with_glob_limit(
+    root: &Path,
+    files: &[ScannedFile],
+    deadline: Option<Instant>,
+    glob_limits: impl Into<GlobLimits>,
+) -> Result<Option<Resolved>, SveloError> {
+    let glob_limits = glob_limits.into();
     let rs_files: Vec<&ScannedFile> = files.iter().filter(|f| f.lang == "rs").collect();
     let read_chunks = svelo_flow_common::parallel::map_chunks(&rs_files, 16, |chunk| {
         let mut out = Vec::with_capacity(chunk.len());
@@ -948,7 +940,10 @@ pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<(Vec<Edge>, Vec<Strin
     let mut warnings = Vec::new();
     for chunk in read_chunks {
         for (file, source) in chunk? {
-            match syn::parse_file(&source) {
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return Ok(None);
+            }
+            match crate::rust_parse::parse_file(&source) {
                 Ok(syntax) => {
                     sources.insert(file.rel_path.clone(), (source, syntax));
                 }
@@ -963,7 +958,15 @@ pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<(Vec<Edge>, Vec<Strin
         .iter()
         .map(|f| (f.rel_path.clone(), f.stripped.clone()))
         .collect();
-    let mut units = units(&sources);
+    let Some((mut units, glob_limited)) = units(&sources, deadline, glob_limits) else {
+        return Ok(None);
+    };
+    for hit in glob_limited {
+        warnings.push(globs::limit_warning(&names, &hit));
+    }
+    if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        return Ok(None);
+    }
     let mut edges = Vec::new();
     for (_, unit) in &mut units {
         edges.append(&mut unit.edges);
@@ -978,5 +981,5 @@ pub fn edges(root: &Path, files: &[ScannedFile]) -> Result<(Vec<Edge>, Vec<Strin
             (names[&from].clone(), names[&to].clone(), evidence)
         })
         .collect();
-    Ok((edges, warnings))
+    Ok(Some((edges, warnings)))
 }

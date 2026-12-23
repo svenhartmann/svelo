@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 use svelo_core::{
     AccessState, Assignment, Config, Origin, Outcome, Screen, Target, Transition, UiFlow,
@@ -33,7 +34,18 @@ pub fn find_screens<'a>(flow: &'a UiFlow, query: &str) -> Vec<&'a Screen> {
 }
 
 fn screen<'a>(flow: &'a UiFlow, id: &str) -> Result<&'a Screen, String> {
-    (flow.screens.iter().find(|s| s.id == id)).ok_or_else(|| format!("no screen with id {id}"))
+    let mut same = flow.screens.iter().filter(|s| s.id == id);
+    let first = same
+        .next()
+        .ok_or_else(|| format!("no screen with id {id}"))?;
+    // Base URL, test user and keychain hang on the application: it must not depend on the pick.
+    if let Some(other) = same.find(|s| application(s) != application(first)) {
+        let (a, b) = (application(first), application(other));
+        return Err(format!(
+            "screen id {id} is not unique: applications {a:?} and {b:?}"
+        ));
+    }
+    Ok(first)
 }
 
 fn application(screen: &Screen) -> &str {
@@ -47,6 +59,38 @@ fn base_url<'a>(config: &'a Config, screen: &Screen) -> Result<&'a str, String> 
         .and_then(|run| run.base_url.as_deref())
         .map(|base| base.trim_end_matches('/'))
         .ok_or_else(|| format!("no base URL for application {app}: set [views.run.{app}] base_url"))
+}
+
+/// Whether the screen's `base_url` names this machine: `localhost`, a
+/// loopback IPv4 address or `[::1]`. Anything unclear is not.
+pub fn base_url_is_loopback(config: &Config, screen: &Screen) -> bool {
+    let Some(url) = base_url(config, screen).ok().filter(|url| {
+        // Browsers drop tabs and newlines and read `user@host`.
+        !url.contains(|c: char| c == '@' || c.is_whitespace() || c.is_control())
+    }) else {
+        return false;
+    };
+    let Some(rest) = (url.strip_prefix("http://")).or_else(|| url.strip_prefix("https://")) else {
+        return false;
+    };
+    // Browsers read `\` as `/`.
+    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
+    let (host, port) = match authority.rfind(':') {
+        Some(at) if !authority[at..].contains(']') => {
+            (&authority[..at], Some(&authority[at + 1..]))
+        }
+        _ => (authority, None),
+    };
+    if port.is_some_and(|p| p.parse::<u16>().is_err()) {
+        return false;
+    }
+    match host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+        Some(v6) => v6.parse::<Ipv6Addr>().is_ok_and(|ip| ip.is_loopback()),
+        None => {
+            host.eq_ignore_ascii_case("localhost")
+                || host.parse::<Ipv4Addr>().is_ok_and(|ip| ip.is_loopback())
+        }
+    }
 }
 
 /// Name of a route parameter segment (`:id`, `{id}`, `{id:int}`, `{*rest}`, `{id?}`).
@@ -158,7 +202,19 @@ pub fn path_to<'a>(
 
 /// JavaScript string literal.
 fn js(text: &str) -> String {
-    serde_json::to_string(text).expect("a string serializes")
+    let literal = serde_json::to_string(text).expect("a string serializes");
+    // serde_json keeps these two raw; escaped, no repo text ever starts a script line.
+    literal
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029")
+}
+
+/// Repo text for a `//` comment: nothing in it ends the line.
+fn comment(text: &str) -> String {
+    text.replace(
+        |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'),
+        " ",
+    )
 }
 
 /// Regex source of a route's path, anchored at the end, query and hash allowed.
@@ -231,7 +287,7 @@ fn url_check(out: &mut String, screen: &Screen) {
         None => writeln!(
             out,
             "    // screen {} has no route: URL not checked",
-            screen.id
+            comment(&screen.id)
         ),
     }
     .expect("write to string");
@@ -282,9 +338,15 @@ fn sign_in(
         .password_env
         .as_deref()
         .unwrap_or(KEYCHAIN_PASSWORD_ENV);
-    let login_path = (run.and_then(|r| r.login_path.as_deref()))
-        .or(start.route.as_deref())
-        .unwrap_or("/");
+    let start_route = start.route.as_deref().unwrap_or("/");
+    let login_path = (run.and_then(|r| r.login_path.as_deref())).unwrap_or(start_route);
+    // Both are appended to the base URL, where `.host` or `@host` would change the host.
+    for (what, path) in [("login path", login_path), ("start route", start_route)] {
+        let one_slash = (path.strip_prefix('/')).is_some_and(|rest| !rest.starts_with(['/', '\\']));
+        if !one_slash || path.contains(char::is_control) {
+            return Err(format!("{what} {path:?} must start with exactly one `/`"));
+        }
+    }
     writeln!(out, "  const password = process.env[{}];", js(variable)).expect("write");
     let missing = format!("set {variable} to the password of {}", user.login);
     writeln!(out, "  if (!password) throw new Error({});", js(&missing)).expect("write");
@@ -329,7 +391,9 @@ pub fn playwright_script(
     let mut out = format!(
         "// Generated by `svelo ui-flow replay` (ADR 0021, decision 7).\n\
          // Replays the view's path to {} ({}:{}); a failing step means view and application disagree.\n",
-        target.name, target.file, target.line
+        comment(&target.name),
+        comment(&target.file),
+        target.line
     );
     out.push_str(PRELUDE);
     writeln!(out, "\nconst BASE = {};", js(base_url(config, target)?)).expect("write");

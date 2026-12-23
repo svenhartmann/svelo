@@ -375,3 +375,72 @@ fn git_clean_filters_are_not_executed_by_quality_diff() {
         "long-running process filters must also remain disabled"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn submodule_clean_filters_are_not_executed_by_quality_diff() {
+    let (root, config, graph) = project();
+    let (library, _, _) = project();
+    let url = library.path().to_str().unwrap();
+    let add = ["-c", "protocol.file.allow=always", "submodule", "--quiet"];
+    git(root.path(), &[&add[..], &["add", url, "sub"]].concat());
+    git(root.path(), &["commit", "--quiet", "-m", "submodule"]);
+    let sub = root.path().join("sub");
+    let marker = library.path().join("filter-ran");
+    let filter = format!("touch '{}'; cat", marker.display());
+    git(&sub, &["config", "filter.planted.clean", &filter]);
+    fs::write(sub.join(".gitattributes"), "*.py filter=planted\n").unwrap();
+    // Same size, new content: Git must look at the file to compare it.
+    fs::write(sub.join("src/a.py"), "def answer():\n    return 2\n").unwrap();
+    evaluate_quality_gate(
+        root.path(),
+        &config,
+        &graph,
+        "HEAD",
+        &QualityGateOptions {
+            min_changed_coverage: Some(80.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        !marker.exists(),
+        "quality comparison ran a submodule filter driver"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn quality_diff_refuses_a_filter_driver_that_cannot_be_overridden() {
+    // `git -c` splits at the first `=`, so no override reaches driver `a=b`.
+    for variable in ["clean", "process"] {
+        let (root, config, graph) = project();
+        fs::write(root.path().join(".gitattributes"), "*.py filter=a=b\n").unwrap();
+        let key = format!("filter.a=b.{variable}");
+        git(root.path(), &["config", &key, "touch gate-filter-ran; cat"]);
+        fs::write(
+            root.path().join("src/a.py"),
+            "def answer():\n    return 2\n",
+        )
+        .unwrap();
+        let result = evaluate_quality_gate(
+            root.path(),
+            &config,
+            &graph,
+            "HEAD",
+            &QualityGateOptions {
+                min_changed_coverage: Some(80.0),
+                ..Default::default()
+            },
+        );
+        assert!(
+            !root.path().join("gate-filter-ran").exists(),
+            "quality comparison ran filter driver {key}"
+        );
+        let message = result
+            .map(|_| ())
+            .expect_err("must fail closed")
+            .to_string();
+        assert!(message.contains(&key), "{message}");
+    }
+}

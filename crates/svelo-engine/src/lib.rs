@@ -21,6 +21,7 @@ pub use world::{ArchitectureWorld, WorldCoverage, WorldEntity, architecture_worl
 mod adr_drift;
 #[cfg(test)]
 mod adr_drift_tests;
+mod adr_frontmatter;
 mod agent_init;
 #[cfg(test)]
 mod agent_init_tests;
@@ -93,6 +94,7 @@ mod fitness_ownership_tests;
 mod fitness_packs;
 #[cfg(test)]
 mod fitness_packs_tests;
+mod fitness_service_names;
 mod fitness_services;
 #[cfg(test)]
 mod fitness_services_tests;
@@ -105,6 +107,11 @@ mod incremental_check;
 #[cfg(test)]
 mod incremental_check_tests;
 mod incremental_patch;
+mod incremental_rust;
+#[cfg(test)]
+mod incremental_rust_edge_tests;
+#[cfg(test)]
+mod incremental_rust_tests;
 mod lockfiles;
 pub mod loop_depth;
 #[cfg(test)]
@@ -130,6 +137,7 @@ mod plan_validation;
 #[cfg(test)]
 mod plan_validation_tests;
 mod preflight;
+mod preflight_layers;
 #[cfg(test)]
 mod preflight_tests;
 mod project_set;

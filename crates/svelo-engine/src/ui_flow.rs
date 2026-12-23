@@ -1,6 +1,7 @@
 //! Import of `.svelo/ui-flow.json` (ADR 0021): the way in for frameworks
 //! without an extractor.
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use svelo_core::CanonicalPath;
 
 use svelo_flow_common::extract_ctx::{
@@ -174,6 +175,53 @@ fn prefix(name: &str, file: &str) -> String {
     match file {
         "" => name.to_string(),
         file => format!("{name}/{file}"),
+    }
+}
+
+/// Where the files of a flow are read from, built once per run.
+pub(crate) struct Sources {
+    pub(crate) root: PathBuf,
+    /// Normalised backend name to its directory, `None` when it is not read.
+    backends: HashMap<String, Option<PathBuf>>,
+    /// Length of the longest name: no longer prefix of a file can match.
+    longest: usize,
+}
+
+impl Sources {
+    /// The configured backends, each once, without the project itself.
+    pub(crate) fn new(ctx: &ExtractContext) -> Self {
+        let own = absolute(ctx.root, ".");
+        let mut backends = HashMap::new();
+        for name in ctx.config.views.backends.iter().map(|b| normalise(b)) {
+            if backends.contains_key(&name) || absolute(ctx.root, &name) == own {
+                continue;
+            }
+            let dir = ctx.root.join(&name);
+            let dir = not_read(ctx, &dir, false).is_none().then_some(dir);
+            backends.insert(name, dir);
+        }
+        Self {
+            root: ctx.root.to_path_buf(),
+            longest: backends.keys().map(String::len).max().unwrap_or(0),
+            backends,
+        }
+    }
+
+    /// The directory and path below it of the flow file `file`. The inverse of
+    /// [`prefix`] for the backends (longest name first), else the project
+    /// root; `None` for a backend that is not read.
+    pub(crate) fn source_of<'a>(&'a self, file: &'a str) -> Option<(&'a Path, &'a str)> {
+        // Past the system's path limit: nothing to read, and hashing every prefix is quadratic.
+        if file.len() > 4096 {
+            return None;
+        }
+        let backend = (file.rmatch_indices('/'))
+            .skip_while(|(at, _)| *at > self.longest)
+            .find_map(|(at, _)| Some((self.backends.get(&file[..at])?, &file[at + 1..])));
+        match backend {
+            Some((dir, below)) => Some((dir.as_deref()?, below)),
+            None => Some((&self.root, file)),
+        }
     }
 }
 
@@ -759,5 +807,47 @@ public class OrdersController : ControllerBase
             let err = read_ui_flow(project(Some(json)).path()).unwrap_err();
             assert!(err.to_string().contains(UI_FLOW_FILE), "{err}");
         }
+    }
+
+    /// Guard: whole path components only, the longest name wins, the project
+    /// itself is no backend.
+    #[test]
+    fn a_flow_file_is_read_below_its_longest_backend() {
+        let dir = tempfile::tempdir().unwrap();
+        for below in ["front", "back/sub", "back2"] {
+            std::fs::create_dir_all(dir.path().join(below)).unwrap();
+        }
+        let config: svelo_core::Config = toml::from_str(
+            "[views]\nbackends = [\"../back\", \"./../back/\", \"../back/sub\", \".\", \"../gone\"]\n",
+        )
+        .unwrap();
+        let front = dir.path().join("front");
+        let sources = Sources::new(&ExtractContext::new(&front, &config));
+        let read = |file| {
+            let (dir, below) = sources.source_of(file)?;
+            Some((dir.strip_prefix(&front).unwrap().to_path_buf(), below))
+        };
+        let at = |dir: &str, below| Some((PathBuf::from(dir), below));
+        assert_eq!(read("../back/a/x.razor"), at("../back", "a/x.razor"));
+        assert_eq!(read("../back/sub/x.razor"), at("../back/sub", "x.razor"));
+        assert_eq!(read("../back2/x.razor"), at("", "../back2/x.razor"));
+        assert_eq!(read("Pages/x.razor"), at("", "Pages/x.razor"));
+        assert_eq!(read("../gone/x.razor"), None);
+    }
+
+    /// Guard: the path length limit does not cut off a path the system reads.
+    #[test]
+    fn a_flow_file_at_the_path_limit_is_read_below_its_backend() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("front")).unwrap();
+        std::fs::create_dir_all(dir.path().join("back")).unwrap();
+        let config: svelo_core::Config =
+            toml::from_str("[views]\nbackends = [\"../back\"]\n").unwrap();
+        let front = dir.path().join("front");
+        let sources = Sources::new(&ExtractContext::new(&front, &config));
+        let file = format!("../back/{}", "x".repeat(4096 - "../back/".len()));
+        let (dir, below) = sources.source_of(&file).unwrap();
+        assert_eq!(dir, front.join("../back"));
+        assert_eq!(below.len(), 4096 - "../back/".len());
     }
 }

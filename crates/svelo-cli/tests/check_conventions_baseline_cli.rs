@@ -222,3 +222,59 @@ fn link_conventions_honour_baseline_and_accept_risk() {
     let (code, text) = svelo(dir.path(), &["check"]);
     assert_eq!(code, Some(0), "{text}");
 }
+
+const NOWHERE: &str = "@page \"/x\"\n<a href=\"nowhere\">Go</a>\n";
+
+/// `front/` and `back/` side by side; the backend page links to no route.
+fn two_repos(backend: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let config =
+        format!("[views]\nbackends = [{backend:?}]\nconventions = [\"navigation_resolves\"]\n");
+    write(dir.path(), "front/.svelo/svelo.toml", &config);
+    write(dir.path(), "front/Pages/Home.razor", "@page \"/\"\n");
+    write(dir.path(), "front/Program.cs", "class Program { }\n");
+    write(dir.path(), "back/App/Pages/Index.razor", NOWHERE);
+    dir
+}
+
+fn assert_backend_link_fails(dir: &Path, backend: &str) {
+    let (code, text) = svelo(&dir.join("front"), &["check"]);
+    assert_eq!(code, Some(1), "{text}");
+    let id = format!("view-navigation_resolves:{backend}/App/Pages/Index.razor:/nowhere");
+    assert!(text.contains(&id), "{text}");
+}
+
+#[test]
+fn a_dead_link_in_a_backend_beside_the_project_fails_the_check() {
+    let dir = two_repos("../back");
+    assert_backend_link_fails(dir.path(), "../back");
+}
+
+#[test]
+fn a_dead_link_in_an_absolute_backend_fails_the_check() {
+    let dir = two_repos("../back");
+    let back =
+        svelo_engine::core::CanonicalPath::canonical(dir.path().join("back").as_path()).unwrap();
+    let back = back.to_str().unwrap();
+    let config =
+        format!("[views]\nbackends = [{back:?}]\nconventions = [\"navigation_resolves\"]\n");
+    write(dir.path(), "front/.svelo/svelo.toml", &config);
+    assert_backend_link_fails(dir.path(), back);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dead_link_in_a_backend_behind_a_project_symlink_fails_the_check() {
+    let dir = two_repos("linked");
+    std::os::unix::fs::symlink(dir.path().join("back"), dir.path().join("front/linked")).unwrap();
+    assert_backend_link_fails(dir.path(), "linked");
+}
+
+#[test]
+fn an_unchecked_link_in_a_backend_is_noted() {
+    let dir = two_repos("../back");
+    write(dir.path(), "front/Front.csproj", "<Project />");
+    let (code, text) = svelo(&dir.path().join("front"), &["check"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("1 literal target unchecked"), "{text}");
+}

@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use svelo_analysis::{
@@ -174,7 +174,13 @@ fn check_against_cache(
     if loaded.sources.get("modules") != Some(&ConfigSource::Declared) {
         cfg.modules.depth = suggest_depth(&entry.graph, 10, 100);
     }
-    let patched = patch_cached_graph(root, entry, &source_roots, &rel_paths)?;
+    let deadline = options
+        .budget_ms
+        .map(|ms| started + Duration::from_millis(ms));
+    let Some(patched) = patch_cached_graph(root, entry, &source_roots, &rel_paths, deadline)?
+    else {
+        return Ok(budget_exceeded_result(rel_paths, started));
+    };
     if exceeded_budget(started, options.budget_ms) {
         return Ok(budget_exceeded_result(rel_paths, started));
     }

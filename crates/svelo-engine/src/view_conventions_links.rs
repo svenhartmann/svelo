@@ -4,6 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use svelo_flow_common::project_files::read_repo_file;
+
+use crate::ui_flow::Sources;
 use svelo_core::{
     ANY_METHOD, Call, DiagnosticSeverity, EndpointAccess, Finding, FindingKind, Origin, Ref,
     Severity, Target, UiFlow, UiFlowDiagnostic, join_actions_to_endpoints, path_patterns_match,
@@ -99,6 +102,14 @@ fn gaps<'a>(
     })
 }
 
+const MAX_SOURCE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The text of a repository file; `None` for symlinks and unreadable files.
+fn source_text(root: &Path, relative: &Path) -> Option<String> {
+    let bytes = read_repo_file(root, relative, MAX_SOURCE_BYTES).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
 /// `<base href>` of the Blazor host page, else the documented default `/`.
 fn base_href(root: &Path) -> String {
     const HOSTS: [&str; 3] = ["App.razor", "index.html", "_Host.cshtml"];
@@ -112,12 +123,13 @@ fn base_href(root: &Path) -> String {
         for entry in entries {
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = entry.path();
-            if path.is_dir() {
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 if !["bin", "obj", "node_modules", ".git", "target"].contains(&name.as_str()) {
                     stack.push(path);
                 }
             } else if HOSTS.contains(&name.as_str())
-                && let Ok(text) = std::fs::read_to_string(&path)
+                && let Ok(relative) = path.strip_prefix(root)
+                && let Some(text) = source_text(root, relative)
                 && let Some(at) = text.find("<base href=\"")
                 && let Some(href) = text[at + 12..].split('"').next()
             {
@@ -131,13 +143,14 @@ fn base_href(root: &Path) -> String {
 /// The path of a navigation target text that is a literal, else `None`: a
 /// quoted string, or an unquoted attribute value of that source line; a
 /// base-relative path gets `base`.
-fn literal(root: &Path, file: &str, line: u32, text: &str, base: &str) -> Option<String> {
+fn literal(sources: &Sources, file: &str, line: u32, text: &str, base: &str) -> Option<String> {
     let quoted = text.strip_prefix('"').and_then(|t| t.strip_suffix('"'));
     let path = match quoted {
         Some(inner) if !inner.contains('"') => inner,
         Some(_) => return None,
         None => {
-            let source = std::fs::read_to_string(root.join(file)).ok()?;
+            let (dir, below) = sources.source_of(file)?;
+            let source = source_text(dir, Path::new(below))?;
             let at = source.lines().nth(line.checked_sub(1)? as usize)?;
             at.contains(&format!("=\"{text}\"")).then_some(text)?
         }
@@ -165,7 +178,8 @@ fn generated_client_config(root: &Path) -> Option<String> {
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
-            if path.is_dir() {
+            let kind = entry.file_type();
+            if kind.as_ref().is_ok_and(|t| t.is_dir()) {
                 if !["bin", "obj", "node_modules", ".git", "target"].contains(&name.as_str()) {
                     stack.push(path);
                 }
@@ -175,7 +189,9 @@ fn generated_client_config(root: &Path) -> Option<String> {
             if seen > CAP {
                 return Some(format!("(more than {CAP} files, config search incomplete)"));
             }
-            if name == "nswag.json" || name == "openapitools.json" || name.ends_with(".nswag") {
+            if kind.is_ok_and(|t| t.is_file())
+                && (name == "nswag.json" || name == "openapitools.json" || name.ends_with(".nswag"))
+            {
                 return Some(
                     path.strip_prefix(root)
                         .unwrap_or(&path)
@@ -196,8 +212,8 @@ fn link_reaches(e: &EndpointAccess, path: &str) -> bool {
 type Misses<'a> = BTreeMap<String, Vec<(&'a UiFlowDiagnostic, String)>>;
 
 /// The literal navigation targets that match no route, by application.
-fn misses<'a>(root: &Path, flow: &'a UiFlow) -> Misses<'a> {
-    let base = base_href(root);
+fn misses<'a>(sources: &Sources, flow: &'a UiFlow) -> Misses<'a> {
+    let base = base_href(&sources.root);
     let mut misses = Misses::new();
     for d in &flow.diagnostics {
         let Some(rest) = d.message.strip_prefix("Navigation target ") else {
@@ -207,7 +223,7 @@ fn misses<'a>(root: &Path, flow: &'a UiFlow) -> Misses<'a> {
             if let Some((t, app)) = rest.split_once(" matches no route of application ") {
                 (app.trim_end_matches('.').to_string(), t.to_string())
             } else if let Some((t, _)) = rest.split_once(" is not a route") {
-                let Some(path) = literal(root, &d.file, d.line, t, &base) else {
+                let Some(path) = literal(sources, &d.file, d.line, t, &base) else {
                     continue;
                 };
                 let from = (flow.transitions.iter())
@@ -224,8 +240,8 @@ fn misses<'a>(root: &Path, flow: &'a UiFlow) -> Misses<'a> {
     misses
 }
 
-pub(super) fn navigation_resolves(root: &Path, flow: &UiFlow) -> Vec<Finding> {
-    let misses = misses(root, flow);
+pub(super) fn navigation_resolves(sources: &Sources, flow: &UiFlow) -> Vec<Finding> {
+    let misses = misses(sources, flow);
     let mut out = Vec::new();
     for (app, found) in misses {
         let routed = (flow.screens.iter())
@@ -247,7 +263,7 @@ pub(super) fn navigation_resolves(root: &Path, flow: &UiFlow) -> Vec<Finding> {
     out
 }
 
-pub(super) fn endpoint_called(root: &Path, flow: &UiFlow) -> Vec<Finding> {
+pub(super) fn endpoint_called(sources: &Sources, flow: &UiFlow) -> Vec<Finding> {
     let frontends: BTreeSet<&str> = (flow.screens.iter())
         .map(|s| s.application.as_deref().unwrap_or(UNKNOWN))
         .chain(flow.actions.iter().map(|a| application_of(flow, &a.screen)))
@@ -275,7 +291,7 @@ pub(super) fn endpoint_called(root: &Path, flow: &UiFlow) -> Vec<Finding> {
         .actions
         .iter()
         .any(|a| matches!(a.call, Call::Http { .. }));
-    if let (true, Some(marker)) = (!any_http, generated_client_config(root)) {
+    if let (true, Some(marker)) = (!any_http, generated_client_config(&sources.root)) {
         unread.push(format!(
             "{marker} may configure a generated client whose calls were not read"
         ));
@@ -292,7 +308,7 @@ pub(super) fn endpoint_called(root: &Path, flow: &UiFlow) -> Vec<Finding> {
     if flow.screens.is_empty() && flow.actions.is_empty() {
         return Vec::new();
     }
-    let base = base_href(root);
+    let base = base_href(&sources.root);
     let called: BTreeSet<*const EndpointAccess> = join_actions_to_endpoints(flow)
         .into_iter()
         .flat_map(|(_, hits)| hits)
@@ -302,7 +318,7 @@ pub(super) fn endpoint_called(root: &Path, flow: &UiFlow) -> Vec<Finding> {
         .transitions
         .iter()
         .filter_map(|t| match &t.target {
-            Target::Unresolved(text) => literal(root, &t.file, t.line, text, &base),
+            Target::Unresolved(text) => literal(sources, &t.file, t.line, text, &base),
             Target::Screen(_) => None,
         })
         .collect();
@@ -315,4 +331,91 @@ pub(super) fn endpoint_called(root: &Path, flow: &UiFlow) -> Vec<Finding> {
             "Endpoint {subject} is called by no action of the frontend. Fix: no reader found a caller; check generated clients, redirects and external callers before removing it."
         ))
     }).collect()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::symlink;
+    use std::path::Path;
+
+    use super::{base_href, generated_client_config};
+
+    fn write(root: &Path, path: &str, text: &str) {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn base_href_ignores_a_directory_symlink_out_of_the_root() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        write(outside.path(), "index.html", "<base href=\"/evil/\" />");
+        symlink(outside.path(), root.path().join("linked")).unwrap();
+        assert_eq!(base_href(root.path()), "/");
+    }
+
+    #[test]
+    fn client_config_search_ignores_a_directory_symlink_out_of_the_root() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        write(outside.path(), "nswag.json", "{}");
+        symlink(outside.path(), root.path().join("linked")).unwrap();
+        assert_eq!(generated_client_config(root.path()), None);
+    }
+
+    /// Entering the link reads the root's files once per level until the OS
+    /// refuses the path (32 or 40 links), which passes the 20 000 file cap.
+    /// One link per tree only: two would make the walk exponential.
+    #[test]
+    fn a_directory_symlink_to_itself_or_its_parent_is_not_entered() {
+        for (link, target) in [("loop", "."), ("sub/up", "..")] {
+            let root = tempfile::tempdir().unwrap();
+            for i in 0..1_000 {
+                write(root.path(), &format!("f{i}.txt"), "");
+            }
+            std::fs::create_dir_all(root.path().join("sub")).unwrap();
+            symlink(target, root.path().join(link)).unwrap();
+            let found = generated_client_config(root.path());
+            assert_eq!(found, None, "{link} -> {target} was entered");
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod file_symlink_tests {
+    use std::os::unix::fs::symlink;
+
+    use super::{Sources, base_href, generated_client_config, literal};
+    use svelo_flow_common::extract_ctx::ExtractContext;
+
+    /// A root whose file `name` is a symlink to one with `content` outside it.
+    fn linked(name: &str, content: &str) -> (tempfile::TempDir, tempfile::TempDir) {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join(name), content).unwrap();
+        symlink(outside.path().join(name), root.path().join(name)).unwrap();
+        (root, outside)
+    }
+
+    #[test]
+    fn base_href_ignores_a_file_symlink_out_of_the_root() {
+        let (root, _outside) = linked("index.html", "<base href=\"/evil/\" />");
+        assert_eq!(base_href(root.path()), "/");
+    }
+
+    #[test]
+    fn client_config_search_ignores_a_file_symlink() {
+        let (root, _outside) = linked("nswag.json", "{}");
+        assert_eq!(generated_client_config(root.path()), None);
+    }
+
+    #[test]
+    fn literal_does_not_read_a_source_symlinked_out_of_the_root() {
+        let (root, _outside) = linked("Page.razor", "<a href=\"orders\">");
+        let config = svelo_core::Config::default();
+        let ctx = ExtractContext::new(root.path(), &config);
+        let found = literal(&Sources::new(&ctx), "Page.razor", 1, "orders", "/");
+        assert_eq!(found, None);
+    }
 }

@@ -200,6 +200,46 @@ warm repositories without losing soundness on the edited file:
   `status: "cold_cache_skipped"` / `"budget_exceeded"` with a one-line hint to
   run `archguard scan` — never stalling the editor and never pretending to pass.
 
+**2026-12-22:** Rust files no longer use a single-file `use`/`mod` scanner,
+which missed cross-crate, grouped and inline-path edges and let `--changed`
+pass where the full check failed. The full check's resolver
+(`rust_imports::edges`) now runs on a subset: the crates of the changed files
+plus those their text names as dependencies. Only the changed files' edges are
+replaced; a file that does not parse keeps its cached edges and is reported.
+
+The subset also follows module trees (`mod` edges of the cached graph and
+`#[path]` targets of the changed text). A source nested deeper than 128
+brackets, with an expression or type chain heavier than 10,000 tokens, or with
+a path (enclosing modules and `use` groups included) over 128 segments or
+1 KiB, or with more than 50,000 path segments summed over its `use` leaves is
+reported as `incomplete_resolution` (in the full check: a warning). A
+`{}` group ends a chain only when a statement, item or arm follows. Edge
+evidence is cut to 1 KiB per import. Glob expansion deduplicates repeated globs
+per crate unit and stops once a unit exceeds 6,000,000 newly inserted glob
+aliases, reporting `incomplete_resolution` (full check: a warning) while keeping
+explicit edges. Glob expansion uses delta propagation per pass and also caps
+total propagation steps at 24,000,000 per unit (emitting the same
+`incomplete_resolution` / warning cutoff).
+
+Measured on this repository (release build, median of 5, warm cache, 16-core
+machine, load average 7–15):
+
+| One-file change in | Wall | CPU | 300 ms budget |
+|---|---|---|---|
+| `crates/svelo-core` | 83 ms | 82 ms | met |
+| `crates/svelo-cli` | 328 ms | 353 ms | missed |
+| `crates/svelo-engine` | 410 ms | 460 ms | missed |
+| `crates/svelo-desktop` | 782 ms | 800 ms | missed |
+
+With `--budget-ms` the deadline is checked during subset selection, before each
+file is parsed, during glob and opaque-module propagation, and before the
+imports are resolved; one very large file can
+still overrun it. Once it has passed, the run returns `budget_exceeded` with a
+hint and no findings, and exits 0: the hook does not block the edit, and the
+change is unchecked until the next full check. Without `--budget-ms` the check
+always completes. A cached symbol table that would avoid the re-parsing is a
+follow-up.
+
 #### 3.2 Native Rust hook runner (`archguard agent hook`)
 
 Instead of generating fragile shell scripts with `jq` and `$FILE` interpolation,

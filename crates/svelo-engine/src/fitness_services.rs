@@ -12,9 +12,12 @@ use svelo_analysis::{
 };
 use svelo_core::{
     AccessMode, CustomRule, DataContractObject, Finding, FindingKind, FitnessRuleKind, NodeId, Ref,
-    ServiceDependencyKind, ServiceEvidence, ServiceSelfCall, ServiceTopology, SharedDatastore,
-    SharedDatastoreScope, StringOrList, SveloError, TableRuleMode, schemas_match,
+    RouteStep, ServiceDependencyKind, ServiceEvidence, ServiceRoute, ServiceSelfCall,
+    ServiceTopology, SharedDatastore, SharedDatastoreScope, StringOrList, SveloError,
+    TableRuleMode, schemas_match,
 };
+
+use crate::fitness_service_names::{ServiceNameIndex, is_bare_compose_id};
 
 const MAX_EVIDENCE_REFS: usize = 10;
 
@@ -23,6 +26,11 @@ pub struct ServiceEvalContext<'a> {
     pub root: &'a Path,
     pub attrs: &'a NodeAttributes,
     pub source_paths: &'a BTreeMap<String, String>,
+}
+
+struct EvalLookup<'a> {
+    rev_paths: &'a HashMap<&'a str, NodeId>,
+    service_names: &'a ServiceNameIndex<'a>,
 }
 
 struct SharedTableException {
@@ -73,6 +81,7 @@ where
         return Ok(Vec::new());
     }
     let topology = load_topology()?;
+    let service_names = ServiceNameIndex::build(&topology);
     let by_path: HashMap<&str, NodeId> = ctx
         .attrs
         .nodes
@@ -82,27 +91,27 @@ where
     let rev_paths: HashMap<&str, NodeId> = ctx
         .source_paths
         .iter()
-        .filter_map(|(node_name, rel)| {
-            by_path
-                .get(node_name.as_str())
-                .map(|&id| (rel.as_str(), id))
-        })
+        .filter_map(|(n, rel)| by_path.get(n.as_str()).map(|&id| (rel.as_str(), id)))
         .collect();
+    let lookup = EvalLookup {
+        rev_paths: &rev_paths,
+        service_names: &service_names,
+    };
 
     let mut findings = Vec::new();
     for rule in active {
         match rule.kind {
             Some(FitnessRuleKind::ForbidSharedTable) => {
-                evaluate_shared_table_rule(&topology, rule, &mut findings)?;
+                evaluate_shared_table_rule(&topology, &service_names, rule, &mut findings)?;
             }
             Some(FitnessRuleKind::ForbidDirectTableAccess) => {
-                evaluate_direct_table_access_rule(ctx, &topology, &rev_paths, rule, &mut findings)?;
+                evaluate_direct_table_access_rule(ctx, &topology, &lookup, rule, &mut findings)?;
             }
             Some(FitnessRuleKind::ForbidSyncCallFromEventHandler) => {
-                evaluate_sync_from_event_rule(ctx, &topology, &rev_paths, rule, &mut findings)?;
+                evaluate_sync_from_event_rule(ctx, &topology, &lookup, rule, &mut findings)?;
             }
             Some(FitnessRuleKind::ForbidServiceSelfCall) => {
-                SelfCallEvaluator::evaluate(&topology, rule, &mut findings)?;
+                SelfCallEvaluator::evaluate(&topology, &service_names, rule, &mut findings)?;
             }
             _ => {}
         }
@@ -117,6 +126,7 @@ where
 
 fn evaluate_shared_table_rule(
     topology: &ServiceTopology,
+    service_names: &ServiceNameIndex<'_>,
     rule: &CustomRule,
     out: &mut Vec<Finding>,
 ) -> Result<(), SveloError> {
@@ -126,32 +136,50 @@ fn evaluate_shared_table_rule(
         Some(list) => Some(CompiledFilter::compile(list.as_slice(), true)?),
         None => None,
     };
+    if let Some(filter) = &scope_filter {
+        let any_table = filter
+            .table
+            .as_ref()
+            .is_some_and(|g| service_names.any_table_matches(g));
+        let any_svc = filter
+            .raw_service
+            .as_ref()
+            .is_some_and(|g| service_names.any_service_matches(g));
+        if !any_table && !any_svc {
+            out.push(fitness_empty_scope_finding(
+                &rule.id,
+                "shared table scope selector",
+            ));
+            return Ok(());
+        }
+    }
     let exceptions = compile_shared_table_unless(rule.unless.as_ref())?;
+    let opts = SharedRuleOpts {
+        mode,
+        unless_contracted,
+        scope_filter: scope_filter.as_ref(),
+        exceptions: &exceptions,
+        service_names,
+    };
 
     for shared in &topology.datastores.shared {
         if shared.scope != SharedDatastoreScope::Table {
             continue;
         }
         for table in &shared.tables {
-            check_one_shared_table(
-                topology,
-                shared,
-                table,
-                rule,
-                &(mode, unless_contracted, scope_filter.as_ref(), &exceptions),
-                out,
-            );
+            check_one_shared_table(topology, shared, table, rule, &opts, out);
         }
     }
     Ok(())
 }
 
-type SharedRuleOpts<'a> = (
-    TableRuleMode,
-    bool,
-    Option<&'a CompiledFilter>,
-    &'a [SharedTableException],
-);
+struct SharedRuleOpts<'a> {
+    mode: TableRuleMode,
+    unless_contracted: bool,
+    scope_filter: Option<&'a CompiledFilter>,
+    exceptions: &'a [SharedTableException],
+    service_names: &'a ServiceNameIndex<'a>,
+}
 
 fn check_one_shared_table(
     topology: &ServiceTopology,
@@ -161,36 +189,39 @@ fn check_one_shared_table(
     opts: &SharedRuleOpts<'_>,
     out: &mut Vec<Finding>,
 ) {
-    let (mode, unless_contracted, scope_filter, exceptions) = *opts;
     let writers = shared
         .writers
         .iter()
         .find(|w| w.table == table)
         .map(|w| w.services.as_slice())
         .unwrap_or(&[]);
-    if mode == TableRuleMode::Write && writers.is_empty() {
+    if opts.mode == TableRuleMode::Write && writers.is_empty() {
         return;
     }
-    if let Some(filter) = scope_filter {
-        let table_matches = filter.table.as_ref().is_some_and(|g| g.is_match(table));
-        let svc_matches = shared
-            .services
-            .iter()
-            .any(|svc| filter.raw_service.as_ref().is_some_and(|g| g.is_match(svc)));
-        if !table_matches && !svc_matches {
-            return;
-        }
-    }
-    if is_shared_table_exempted(table, &shared.services, exceptions) {
-        return;
-    }
-    let schemas = shared_table_schemas(topology, &shared.services, table);
-    if unless_contracted
-        && shared_table_has_active_contract(topology, table, &schemas, mode == TableRuleMode::Write)
+    if let Some(filter) = opts.scope_filter
+        && !filter.table.as_ref().is_some_and(|g| g.is_match(table))
+        && !filter
+            .raw_service
+            .as_ref()
+            .is_some_and(|g| opts.service_names.any_in_matches(g, &shared.services))
     {
         return;
     }
-    let involved: Vec<String> = if mode == TableRuleMode::Write {
+    if is_shared_table_exempted(table, &shared.services, opts.exceptions, opts.service_names) {
+        return;
+    }
+    let schemas = shared_table_schemas(topology, &shared.services, table);
+    if opts.unless_contracted
+        && shared_table_has_active_contract(
+            topology,
+            table,
+            &schemas,
+            opts.mode == TableRuleMode::Write,
+        )
+    {
+        return;
+    }
+    let involved: Vec<String> = if opts.mode == TableRuleMode::Write {
         writers.to_vec()
     } else {
         shared.services.clone()
@@ -233,6 +264,7 @@ fn is_shared_table_exempted(
     table: &str,
     services: &[String],
     exceptions: &[SharedTableException],
+    service_names: &ServiceNameIndex<'_>,
 ) -> bool {
     if exceptions
         .iter()
@@ -248,7 +280,7 @@ fn is_shared_table_exempted(
                     && ex
                         .service
                         .as_ref()
-                        .is_some_and(|svc_glob| svc_glob.is_match(svc.as_str()))
+                        .is_some_and(|g| service_names.matches_glob(g, svc.as_str()))
             })
         })
         .count();
@@ -354,7 +386,7 @@ fn collect_shared_table_evidence(
 fn evaluate_direct_table_access_rule(
     ctx: &ServiceEvalContext<'_>,
     topology: &ServiceTopology,
-    rev_paths: &HashMap<&str, NodeId>,
+    lookup: &EvalLookup<'_>,
     rule: &CustomRule,
     out: &mut Vec<Finding>,
 ) -> Result<(), SveloError> {
@@ -375,7 +407,7 @@ fn evaluate_direct_table_access_rule(
         }
         record_direct_evidence(
             ctx,
-            rev_paths,
+            lookup,
             &scope,
             &unless,
             (&access.service, &access.table, &access.evidence),
@@ -386,7 +418,7 @@ fn evaluate_direct_table_access_rule(
         for tbl in &topology.datastores.tables {
             record_direct_evidence(
                 ctx,
-                rev_paths,
+                lookup,
                 &scope,
                 &unless,
                 (&tbl.service, &tbl.name, &tbl.evidence),
@@ -394,7 +426,7 @@ fn evaluate_direct_table_access_rule(
             );
         }
     }
-    if grouped.is_empty() && scope_matches_zero_nodes(ctx, &scope) {
+    if grouped.is_empty() && scope_matches_zero_nodes(ctx, &scope, lookup.service_names) {
         out.push(fitness_empty_scope_finding(&rule.id, "scope selector"));
         return Ok(());
     }
@@ -429,7 +461,7 @@ fn evaluate_direct_table_access_rule(
 
 fn record_direct_evidence(
     ctx: &ServiceEvalContext<'_>,
-    rev_paths: &HashMap<&str, NodeId>,
+    lookup: &EvalLookup<'_>,
     scope: &CompiledFilter,
     unless: &CompiledFilter,
     item: (&str, &str, &[ServiceEvidence]),
@@ -437,11 +469,11 @@ fn record_direct_evidence(
 ) {
     let (service, table, evidence) = item;
     for ev in evidence {
-        let meta = resolve_evidence_meta(ctx, rev_paths, &ev.file, service);
-        if !scope.matches(&meta, &ev.file, service, Some(table)) {
+        let meta = resolve_evidence_meta(ctx, lookup.rev_paths, &ev.file, service);
+        if !scope.matches(&meta, &ev.file, service, Some(table), lookup.service_names) {
             continue;
         }
-        if unless.matches(&meta, &ev.file, service, Some(table)) {
+        if unless.matches(&meta, &ev.file, service, Some(table), lookup.service_names) {
             continue;
         }
         grouped
@@ -458,24 +490,25 @@ fn record_direct_evidence(
 fn evaluate_sync_from_event_rule(
     ctx: &ServiceEvalContext<'_>,
     topology: &ServiceTopology,
-    rev_paths: &HashMap<&str, NodeId>,
+    lookup: &EvalLookup<'_>,
     rule: &CustomRule,
     out: &mut Vec<Finding>,
 ) -> Result<(), SveloError> {
-    let scope = match &rule.scope {
-        Some(list) => Some(CompiledFilter::compile(list.as_slice(), true)?),
-        None => None,
-    };
+    let scope = rule
+        .scope
+        .as_ref()
+        .map(|list| CompiledFilter::compile(list.as_slice(), true))
+        .transpose()?;
     let unless_pairs = compile_event_unless(rule.unless.as_ref())?;
+    let names = lookup.service_names;
 
     for route in &topology.routes {
         if !route.method.eq_ignore_ascii_case("EVENT") {
             continue;
         }
-        let meta = resolve_evidence_meta(ctx, rev_paths, &route.file, &route.service);
-        if let Some(filter) = &scope
-            && !filter.matches(&meta, &route.file, &route.service, None)
-        {
+        let meta = resolve_evidence_meta(ctx, lookup.rev_paths, &route.file, &route.service);
+        let hit = |f: &CompiledFilter| f.matches(&meta, &route.file, &route.service, None, names);
+        if scope.as_ref().is_some_and(|f| !hit(f)) {
             continue;
         }
         for step in &route.steps {
@@ -483,68 +516,72 @@ fn evaluate_sync_from_event_rule(
                 continue;
             }
             let exempted = unless_pairs.iter().any(|(from_f, to_f)| {
-                from_f.matches(&meta, &route.file, &route.service, None)
+                hit(from_f)
                     && to_f
                         .raw_service
                         .as_ref()
-                        .is_some_and(|g| g.is_match(&step.to))
+                        .is_some_and(|g| names.matches_glob(g, &step.to))
             });
             if exempted {
                 continue;
             }
-            let detail = if rule.message.trim().is_empty() {
-                format!(
-                    "Rule {:?}: event handler {} ({}) makes synchronous {} call to {} ({}).",
-                    rule.id, route.path, route.service, step.method, step.to, step.path
-                )
-            } else {
-                format!(
-                    "{} ({} {} -> {} {} {})",
-                    rule.message.trim(),
-                    route.service,
-                    route.path,
-                    step.to,
-                    step.method,
-                    step.path
-                )
-            };
-            out.push(Finding {
-                kind: FindingKind::FitnessRule,
-                id: fitness_finding_id(
-                    &rule.id,
-                    FitnessRuleKind::ForbidSyncCallFromEventHandler,
-                    &[
-                        &route.service,
-                        &route.path,
-                        &step.to,
-                        &step.method,
-                        &step.path,
-                    ],
-                ),
-                severity: rule.severity.to_severity(),
-                message: Some(detail),
-                evidence: vec![Ref {
-                    file: route.file.clone(),
-                    line: step.line,
-                    raw: format!(
-                        "{} {} -> {} {} {}",
-                        route.method, route.path, step.to, step.method, step.path
-                    ),
-                }],
-                nodes: vec![route.service.clone(), step.to.clone()],
-                edge_count: 1,
-                cycles_sampled: 0,
-                sampling: None,
-                suggested_cuts: Vec::new(),
-            });
+            out.push(build_sync_event_finding(rule, route, step));
         }
     }
     Ok(())
 }
 
+fn build_sync_event_finding(rule: &CustomRule, route: &ServiceRoute, step: &RouteStep) -> Finding {
+    let detail = if rule.message.trim().is_empty() {
+        format!(
+            "Rule {:?}: event handler {} ({}) makes synchronous {} call to {} ({}).",
+            rule.id, route.path, route.service, step.method, step.to, step.path
+        )
+    } else {
+        format!(
+            "{} ({} {} -> {} {} {})",
+            rule.message.trim(),
+            route.service,
+            route.path,
+            step.to,
+            step.method,
+            step.path
+        )
+    };
+    Finding {
+        kind: FindingKind::FitnessRule,
+        id: fitness_finding_id(
+            &rule.id,
+            FitnessRuleKind::ForbidSyncCallFromEventHandler,
+            &[
+                &route.service,
+                &route.path,
+                &step.to,
+                &step.method,
+                &step.path,
+            ],
+        ),
+        severity: rule.severity.to_severity(),
+        message: Some(detail),
+        evidence: vec![Ref {
+            file: route.file.clone(),
+            line: step.line,
+            raw: format!(
+                "{} {} -> {} {} {}",
+                route.method, route.path, step.to, step.method, step.path
+            ),
+        }],
+        nodes: vec![route.service.clone(), step.to.clone()],
+        edge_count: 1,
+        cycles_sampled: 0,
+        sampling: None,
+        suggested_cuts: Vec::new(),
+    }
+}
+
 impl CompiledFilter {
     fn compile(patterns: &[String], bare_matches_service: bool) -> Result<Self, SveloError> {
-        let node = CompiledSelector::compile(patterns)?;
+        let mut node_patterns = Vec::with_capacity(patterns.len());
         let mut table_b = GlobSetBuilder::new();
         let mut svc_b = GlobSetBuilder::new();
         let (mut has_table, mut has_svc) = (false, false);
@@ -553,14 +590,23 @@ impl CompiledFilter {
             if let Some(rest) = trimmed.strip_prefix("table:") {
                 table_b.add(compile_glob(rest)?);
                 has_table = true;
+                node_patterns.push(raw.clone());
             } else if let Some(rest) = trimmed.strip_prefix("service:") {
                 svc_b.add(compile_glob(rest)?);
                 has_svc = true;
-            } else if bare_matches_service && !trimmed.contains(':') {
+                node_patterns.push(raw.clone());
+            } else if bare_matches_service && is_bare_compose_id(trimmed) {
                 svc_b.add(compile_glob(trimmed)?);
                 has_svc = true;
+            } else {
+                if bare_matches_service && !trimmed.contains(':') {
+                    svc_b.add(compile_glob(trimmed)?);
+                    has_svc = true;
+                }
+                node_patterns.push(raw.clone());
             }
         }
+        let node = CompiledSelector::compile(&node_patterns)?;
         let table = has_table
             .then(|| {
                 table_b
@@ -578,7 +624,14 @@ impl CompiledFilter {
         })
     }
 
-    fn matches(&self, meta: &NodeMeta, raw_file: &str, service: &str, table: Option<&str>) -> bool {
+    fn matches(
+        &self,
+        meta: &NodeMeta,
+        raw_file: &str,
+        service: &str,
+        table: Option<&str>,
+        service_names: &ServiceNameIndex<'_>,
+    ) -> bool {
         if self.node.matches(meta) {
             return true;
         }
@@ -598,9 +651,13 @@ impl CompiledFilter {
         {
             return true;
         }
-        self.raw_service
-            .as_ref()
-            .is_some_and(|g| g.is_match(service))
+        self.raw_service.as_ref().is_some_and(|g| {
+            service_names.matches_glob(g, service)
+                || meta
+                    .service
+                    .as_deref()
+                    .is_some_and(|s| s != service && service_names.matches_glob(g, s))
+        })
     }
 }
 
@@ -683,13 +740,21 @@ fn resolve_evidence_meta(
     }
 }
 
-fn scope_matches_zero_nodes(ctx: &ServiceEvalContext<'_>, scope: &CompiledFilter) -> bool {
+fn scope_matches_zero_nodes(
+    ctx: &ServiceEvalContext<'_>,
+    scope: &CompiledFilter,
+    service_names: &ServiceNameIndex<'_>,
+) -> bool {
     !ctx.attrs.nodes.is_empty()
         && !ctx
             .attrs
             .nodes
             .values()
             .any(|meta| scope.node.matches(meta))
+        && !scope
+            .raw_service
+            .as_ref()
+            .is_some_and(|g| service_names.any_service_matches(g))
 }
 
 fn dedup_owned_refs(mut refs: Vec<Ref>) -> Vec<Ref> {
@@ -708,12 +773,13 @@ struct SelfCallEvaluator<'a> {
     rule: &'a CustomRule,
     scope: Option<CompiledFilter>,
     unless: Option<CompiledFilter>,
-    known_services: BTreeMap<&'a str, Vec<&'a str>>,
+    service_names: &'a ServiceNameIndex<'a>,
 }
 
 impl<'a> SelfCallEvaluator<'a> {
     fn evaluate(
         topology: &'a ServiceTopology,
+        service_names: &'a ServiceNameIndex<'a>,
         rule: &'a CustomRule,
         out: &mut Vec<Finding>,
     ) -> Result<(), SveloError> {
@@ -730,7 +796,7 @@ impl<'a> SelfCallEvaluator<'a> {
             rule,
             scope,
             unless,
-            known_services: Self::index_known_services(topology),
+            service_names,
         };
         if eval.scope.is_some() && !eval.scope_matches_any_known_service() {
             out.push(fitness_empty_scope_finding(
@@ -745,51 +811,14 @@ impl<'a> SelfCallEvaluator<'a> {
         Ok(())
     }
 
-    fn index_known_services(topology: &'a ServiceTopology) -> BTreeMap<&'a str, Vec<&'a str>> {
-        let mut by_id: BTreeMap<&'a str, Vec<&'a str>> = BTreeMap::new();
-        for svc in &topology.services {
-            let names = by_id.entry(svc.id.as_str()).or_default();
-            Self::push_service_aliases(names, &svc.id, Some(svc.name.as_str()));
-        }
-        for sc in &topology.self_calls {
-            let names = by_id.entry(sc.service.as_str()).or_default();
-            Self::push_service_aliases(names, &sc.service, None);
-        }
-        for dep in &topology.dependencies {
-            if !dep.from.starts_with("shared-lib:") {
-                let names = by_id.entry(dep.from.as_str()).or_default();
-                Self::push_service_aliases(names, &dep.from, None);
-            }
-            let names = by_id.entry(dep.to.as_str()).or_default();
-            Self::push_service_aliases(names, &dep.to, None);
-        }
-        by_id
-    }
-
-    fn push_service_aliases(out: &mut Vec<&'a str>, id: &'a str, explicit_name: Option<&'a str>) {
-        if !out.contains(&id) {
-            out.push(id);
-        }
-        if let Some((_, short)) = id.rsplit_once("::")
-            && !out.contains(&short)
-        {
-            out.push(short);
-        }
-        if let Some(name) = explicit_name
-            && !out.contains(&name)
-        {
-            out.push(name);
-        }
-    }
-
     fn scope_matches_any_known_service(&self) -> bool {
         let Some(scope) = &self.scope else {
             return true;
         };
-        if self
-            .known_services
-            .values()
-            .any(|names| Self::filter_matches_service(scope, names))
+        if scope
+            .raw_service
+            .as_ref()
+            .is_some_and(|g| self.service_names.any_service_matches(g))
         {
             return true;
         }
@@ -808,13 +837,11 @@ impl<'a> SelfCallEvaluator<'a> {
     }
 
     fn check_one(&self, sc: &'a ServiceSelfCall, out: &mut Vec<Finding>) {
-        let names = self
-            .known_services
-            .get(sc.service.as_str())
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
         if let Some(scope) = &self.scope {
-            let in_scope = Self::filter_matches_service(scope, names)
+            let in_scope = scope
+                .raw_service
+                .as_ref()
+                .is_some_and(|g| self.service_names.matches_glob(g, &sc.service))
                 || (scope.raw_service.is_none()
                     && sc
                         .evidence
@@ -825,7 +852,10 @@ impl<'a> SelfCallEvaluator<'a> {
             }
         }
         if let Some(unless) = &self.unless
-            && Self::filter_matches_service(unless, names)
+            && unless
+                .raw_service
+                .as_ref()
+                .is_some_and(|g| self.service_names.matches_glob(g, &sc.service))
         {
             return;
         }
@@ -882,13 +912,6 @@ impl<'a> SelfCallEvaluator<'a> {
             sampling: None,
             suggested_cuts: Vec::new(),
         }
-    }
-
-    fn filter_matches_service(filter: &CompiledFilter, names: &[&str]) -> bool {
-        filter
-            .raw_service
-            .as_ref()
-            .is_some_and(|g| names.iter().any(|name| g.is_match(name)))
     }
 
     fn filter_matches_path(filter: &CompiledFilter, path: &str) -> bool {

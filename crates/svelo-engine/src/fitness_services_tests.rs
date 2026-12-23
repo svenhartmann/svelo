@@ -9,6 +9,7 @@ use svelo_core::{
     ServiceTopology, ServicesConfig, Severity, SharedDatastore, SharedDatastoreScope,
     SharedTableWriters, StringOrList, TableAccess, TableRuleMode,
 };
+use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
 
 use crate::effective::analyze_run_quiet;
 use crate::fitness::evaluate_fitness_rules;
@@ -767,5 +768,397 @@ fn forbid_service_self_call_honors_shared_libraries_without_false_positives() {
             .any(|e| e.file == "src/Orders/Program.cs" && e.line == 1),
         "expected direct orders HTTP self-call evidence: {:?}",
         mapped_findings[0].evidence
+    );
+}
+
+fn compose_service(id: &str, name: &str) -> Service {
+    Service {
+        id: id.into(),
+        name: name.into(),
+        compose_file: "docker-compose.yml".into(),
+        build_context: None,
+        networks: vec![],
+        profiles: vec![],
+        project: None,
+    }
+}
+
+fn compose_shared_topology() -> ServiceTopology {
+    let mut topo = ServiceTopology::default();
+    topo.services.extend([
+        compose_service("docker-compose.yml::orders", "order-svc"),
+        compose_service("docker-compose.yml::billing", "billing"),
+        compose_service("docker-compose.yml::orders-archive", "orders-archive"),
+    ]);
+    let shared = |svc: &str, table: &str| SharedDatastore {
+        datastore: "postgres".into(),
+        scope: SharedDatastoreScope::Table,
+        database: Some("shop".into()),
+        services: vec![svc.into(), "docker-compose.yml::billing".into()],
+        tables: vec![table.into()],
+        disjoint_tables: false,
+        writers: vec![],
+        contracts: vec![],
+    };
+    topo.datastores.shared.extend([
+        shared("docker-compose.yml::orders", "orders_tbl"),
+        shared("docker-compose.yml::orders-archive", "archive_tbl"),
+    ]);
+    topo
+}
+
+#[test]
+fn forbid_shared_table_matches_compose_id_short_name_and_explicit_name() {
+    let (attrs, paths) = (empty_attrs(), BTreeMap::new());
+    let ctx = ServiceEvalContext {
+        root: Path::new("."),
+        attrs: &attrs,
+        source_paths: &paths,
+    };
+    let topo = compose_shared_topology();
+
+    for scope in [
+        "orders",
+        "order-svc",
+        "docker-compose.yml::orders",
+        "service:orders",
+    ] {
+        let rule = CustomRule {
+            id: "shared-orders".into(),
+            kind: Some(FitnessRuleKind::ForbidSharedTable),
+            scope: Some(StringOrList::from(scope)),
+            ..CustomRule::default()
+        };
+        let findings = evaluate_service_rules_with(&ctx, &[rule], || Ok(topo.clone())).unwrap();
+        assert_eq!(findings.len(), 1, "scope={scope:?}: {findings:?}");
+        assert!(
+            findings[0].id.starts_with("fitness:shared-orders:"),
+            "scope={scope:?}: {findings:?}"
+        );
+        let msg = findings[0].message.as_deref().unwrap_or_default();
+        assert!(msg.contains("orders_tbl"), "scope={scope:?}: {msg}");
+        assert!(!msg.contains("archive_tbl"), "scope={scope:?}: {msg}");
+    }
+}
+
+#[test]
+fn forbid_shared_table_unless_matches_compose_names_and_ignores_lookalike() {
+    let (attrs, paths) = (empty_attrs(), BTreeMap::new());
+    let ctx = ServiceEvalContext {
+        root: Path::new("."),
+        attrs: &attrs,
+        source_paths: &paths,
+    };
+    let topo = compose_shared_topology();
+
+    for unless in [
+        "orders -> table:orders_tbl",
+        "service:order-svc -> table:orders_tbl",
+    ] {
+        let rule = CustomRule {
+            id: "exempt-orders".into(),
+            kind: Some(FitnessRuleKind::ForbidSharedTable),
+            unless: Some(StringOrList::from(unless)),
+            ..CustomRule::default()
+        };
+        let findings = evaluate_service_rules_with(&ctx, &[rule], || Ok(topo.clone())).unwrap();
+        assert_eq!(findings.len(), 1, "unless={unless:?}: {findings:?}");
+        let msg = findings[0].message.as_deref().unwrap_or_default();
+        assert!(msg.contains("archive_tbl"), "unless={unless:?}: {msg}");
+    }
+
+    let lookalike_unless = CustomRule {
+        id: "lookalike-unless".into(),
+        kind: Some(FitnessRuleKind::ForbidSharedTable),
+        unless: Some(StringOrList::from("orders -> table:archive_tbl")),
+        ..CustomRule::default()
+    };
+    let kept = evaluate_service_rules_with(&ctx, &[lookalike_unless], || Ok(topo)).unwrap();
+    assert_eq!(
+        kept.len(),
+        2,
+        "orders must not exempt lookalike orders-archive: {kept:?}"
+    );
+}
+
+#[test]
+fn forbid_shared_table_emits_empty_scope_only_when_no_service_or_table_matches() {
+    let (attrs, paths) = (empty_attrs(), BTreeMap::new());
+    let ctx = ServiceEvalContext {
+        root: Path::new("."),
+        attrs: &attrs,
+        source_paths: &paths,
+    };
+    let mut topo = ServiceTopology::default();
+    topo.services.extend([
+        compose_service("docker-compose.yml::orders-archive", "orders-archive"),
+        compose_service("docker-compose.yml::billing", "billing"),
+    ]);
+    topo.datastores.tables.push(ServiceTable {
+        service: "docker-compose.yml::billing".into(),
+        name: "invoices".into(),
+        ..ServiceTable::default()
+    });
+
+    for (rule_id, scope) in [
+        ("ghost-svc", "nonexistent"),
+        ("ghost-tbl", "table:ghost_table"),
+        ("lookalike-only", "orders"),
+    ] {
+        let rule = CustomRule {
+            id: rule_id.into(),
+            kind: Some(FitnessRuleKind::ForbidSharedTable),
+            scope: Some(StringOrList::from(scope)),
+            ..CustomRule::default()
+        };
+        let findings = evaluate_service_rules_with(&ctx, &[rule], || Ok(topo.clone())).unwrap();
+        assert_eq!(findings.len(), 1, "scope={scope:?}: {findings:?}");
+        assert_eq!(findings[0].id, format!("fitness-empty-scope:{rule_id}"));
+        assert_eq!(findings[0].severity, Severity::Info);
+        assert_eq!(findings[0].kind, FindingKind::FitnessRule);
+    }
+
+    for (rule_id, scope) in [("known-svc", "billing"), ("known-tbl", "table:invoices")] {
+        let rule = CustomRule {
+            id: rule_id.into(),
+            kind: Some(FitnessRuleKind::ForbidSharedTable),
+            scope: Some(StringOrList::from(scope)),
+            ..CustomRule::default()
+        };
+        let findings = evaluate_service_rules_with(&ctx, &[rule], || Ok(topo.clone())).unwrap();
+        assert!(
+            findings.is_empty(),
+            "known scope {scope:?} must not emit empty-scope finding: {findings:?}"
+        );
+    }
+}
+
+#[test]
+fn forbid_direct_table_access_matches_compose_service_prefix_not_bare_or_lookalike() {
+    let (attrs, paths) = (empty_attrs(), BTreeMap::new());
+    let ctx = ServiceEvalContext {
+        root: Path::new("."),
+        attrs: &attrs,
+        source_paths: &paths,
+    };
+    let mut topo = ServiceTopology::default();
+    topo.services.extend([
+        compose_service("docker-compose.yml::orders", "order-svc"),
+        compose_service("docker-compose.yml::orders-archive", "orders-archive"),
+    ]);
+    let mk_access = |svc: &str, tbl: &str, file: &str, line: u32| TableAccess {
+        service: svc.into(),
+        table: tbl.into(),
+        schema: None,
+        mode: AccessMode::Read,
+        evidence: vec![ServiceEvidence {
+            file: file.into(),
+            pointer: String::new(),
+            line: Some(line),
+            description: format!("SELECT * FROM {tbl}"),
+        }],
+    };
+    topo.datastores.accesses.extend([
+        mk_access(
+            "docker-compose.yml::orders",
+            "orders_tbl",
+            "repositories/order_repo.ts",
+            11,
+        ),
+        mk_access(
+            "docker-compose.yml::orders-archive",
+            "archive_tbl",
+            "repositories/archive_repo.ts",
+            22,
+        ),
+    ]);
+
+    for scope in ["service:orders", "service:order-svc"] {
+        let rule = CustomRule {
+            id: "direct-orders".into(),
+            kind: Some(FitnessRuleKind::ForbidDirectTableAccess),
+            scope: Some(StringOrList::from(scope)),
+            ..CustomRule::default()
+        };
+        let findings = evaluate_service_rules_with(&ctx, &[rule], || Ok(topo.clone())).unwrap();
+        assert_eq!(findings.len(), 1, "scope={scope:?}: {findings:?}");
+        assert_eq!(findings[0].nodes, ["repositories/order_repo.ts"]);
+        assert_eq!(findings[0].evidence[0].line, 11);
+    }
+
+    let unless_rule = CustomRule {
+        id: "direct-unless".into(),
+        kind: Some(FitnessRuleKind::ForbidDirectTableAccess),
+        scope: Some(StringOrList::from("repositories/**")),
+        unless: Some(StringOrList::from("service:orders")),
+        ..CustomRule::default()
+    };
+    let unless_res =
+        evaluate_service_rules_with(&ctx, &[unless_rule], || Ok(topo.clone())).unwrap();
+    assert_eq!(unless_res.len(), 1, "{unless_res:?}");
+    assert_eq!(unless_res[0].nodes, ["repositories/archive_repo.ts"]);
+
+    let bare_rule = CustomRule {
+        id: "direct-bare".into(),
+        kind: Some(FitnessRuleKind::ForbidDirectTableAccess),
+        scope: Some(StringOrList::from("orders")),
+        ..CustomRule::default()
+    };
+    let bare_res = evaluate_service_rules_with(&ctx, &[bare_rule], || Ok(topo)).unwrap();
+    assert!(
+        bare_res
+            .iter()
+            .all(|f| !f.id.starts_with("fitness:direct-bare:")),
+        "bare glob must remain a file path selector: {bare_res:?}"
+    );
+}
+
+#[test]
+fn forbid_sync_call_from_event_handler_matches_compose_scope_and_step_to() {
+    let (attrs, paths) = (empty_attrs(), BTreeMap::new());
+    let ctx = ServiceEvalContext {
+        root: Path::new("."),
+        attrs: &attrs,
+        source_paths: &paths,
+    };
+    let mut topo = ServiceTopology::default();
+    topo.services.extend([
+        compose_service("docker-compose.yml::orders", "order-svc"),
+        compose_service("docker-compose.yml::billing", "billing-svc"),
+        compose_service("docker-compose.yml::orders-archive", "orders-archive"),
+    ]);
+    let mk_step = |to: &str, path: &str, line: u32| RouteStep {
+        to: to.into(),
+        method: "POST".into(),
+        path: path.into(),
+        line,
+        parallel: false,
+    };
+    let mk_ev = |svc: &str, path: &str, file: &str, steps: Vec<RouteStep>| ServiceRoute {
+        service: svc.into(),
+        method: "EVENT".into(),
+        path: path.into(),
+        file: file.into(),
+        line: 5,
+        steps,
+        failures: vec![],
+        catches: false,
+    };
+    topo.routes.extend([
+        mk_ev(
+            "docker-compose.yml::orders",
+            "order.created",
+            "services/orders/ev.ts",
+            vec![mk_step("docker-compose.yml::billing", "/charge", 10)],
+        ),
+        mk_ev(
+            "docker-compose.yml::orders-archive",
+            "order.archived",
+            "services/archive/ev.ts",
+            vec![mk_step("docker-compose.yml::billing", "/charge", 11)],
+        ),
+        mk_ev(
+            "docker-compose.yml::billing",
+            "invoice.paid",
+            "services/billing/ev.ts",
+            vec![
+                mk_step("docker-compose.yml::orders", "/mark-paid", 20),
+                mk_step("docker-compose.yml::orders-archive", "/archive", 25),
+            ],
+        ),
+    ]);
+
+    for scope in ["service:orders", "service:order-svc"] {
+        let rule = CustomRule {
+            id: "event-orders".into(),
+            kind: Some(FitnessRuleKind::ForbidSyncCallFromEventHandler),
+            scope: Some(StringOrList::from(scope)),
+            ..CustomRule::default()
+        };
+        let findings = evaluate_service_rules_with(&ctx, &[rule], || Ok(topo.clone())).unwrap();
+        assert_eq!(findings.len(), 1, "scope={scope:?}: {findings:?}");
+        assert_eq!(
+            findings[0].nodes,
+            ["docker-compose.yml::orders", "docker-compose.yml::billing"]
+        );
+    }
+
+    for unless in [
+        "docker-compose.yml::billing -> service:orders",
+        "service:billing-svc -> service:order-svc",
+    ] {
+        let rule = CustomRule {
+            id: "event-unless-step-to".into(),
+            kind: Some(FitnessRuleKind::ForbidSyncCallFromEventHandler),
+            scope: Some(StringOrList::from("service:billing")),
+            unless: Some(StringOrList::from(unless)),
+            ..CustomRule::default()
+        };
+        let findings = evaluate_service_rules_with(&ctx, &[rule], || Ok(topo.clone())).unwrap();
+        assert_eq!(findings.len(), 1, "unless={unless:?}: {findings:?}");
+        assert_eq!(
+            findings[0].nodes,
+            [
+                "docker-compose.yml::billing",
+                "docker-compose.yml::orders-archive"
+            ]
+        );
+        assert_eq!(findings[0].evidence[0].line, 25);
+    }
+}
+
+#[test]
+fn forbid_shared_table_many_services_same_short_name_scales_linearly() {
+    let (attrs, paths) = (empty_attrs(), BTreeMap::new());
+    let ctx = ServiceEvalContext {
+        root: Path::new("."),
+        attrs: &attrs,
+        source_paths: &paths,
+    };
+    let build = |n: usize| {
+        let mut topo = ServiceTopology::default();
+        for i in 0..n {
+            let orders_id = format!("compose-{i}.yml::orders");
+            let billing_id = format!("compose-{i}.yml::billing");
+            topo.services.push(compose_service(&orders_id, "orders"));
+            topo.services.push(compose_service(&billing_id, "billing"));
+            topo.datastores.shared.push(SharedDatastore {
+                datastore: format!("pg-{i}"),
+                scope: SharedDatastoreScope::Table,
+                database: Some("shop".into()),
+                services: vec![orders_id, billing_id],
+                tables: vec![format!("t_{i}")],
+                disjoint_tables: false,
+                writers: vec![],
+                contracts: vec![],
+            });
+        }
+        topo
+    };
+    let rule = CustomRule {
+        id: "shared-many-orders".into(),
+        kind: Some(FitnessRuleKind::ForbidSharedTable),
+        scope: Some(StringOrList::from("orders")),
+        unless: Some(StringOrList::from("other -> table:t_*")),
+        ..CustomRule::default()
+    };
+    let (small, large) = (build(200), build(800));
+    let run = |topo: &ServiceTopology, expected: usize| {
+        let res =
+            evaluate_service_rules_with(&ctx, std::slice::from_ref(&rule), || Ok(topo.clone()))
+                .unwrap();
+        assert_eq!(
+            res.len(),
+            expected,
+            "all services sharing short name 'orders' must match"
+        );
+    };
+    run(&small, 200);
+    let (small_cpu, large_cpu) = fastest_pair(3, || run(&small, 200), || run(&large, 800));
+    assert!(small_cpu >= MIN_SMALL_SECS, "small_cpu={small_cpu:.4}s");
+    let ratio = large_cpu / small_cpu;
+    assert!(
+        ratio < 8.0,
+        "4x services sharing short name took {ratio:.2}x CPU ({small_cpu:.4}s vs {large_cpu:.4}s)"
     );
 }

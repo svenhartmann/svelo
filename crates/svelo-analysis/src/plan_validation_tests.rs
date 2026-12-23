@@ -10,7 +10,7 @@ use crate::plan_validation::{
 };
 use crate::simulate::SimOp;
 
-fn build(nodes: &[(&str, NodeKind, Option<&str>)], edges: &[(&str, &str)]) -> Graph {
+pub(crate) fn build(nodes: &[(&str, NodeKind, Option<&str>)], edges: &[(&str, &str)]) -> Graph {
     let id_of = |name: &str| -> NodeId {
         NodeId(
             nodes

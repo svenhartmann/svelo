@@ -153,7 +153,7 @@ pub fn check_layer_pairs(
     Ok(findings)
 }
 
-fn collect_violations_with_sets(
+pub(crate) fn collect_violations_with_sets(
     graph: &Graph,
     layers: &[LayerConfig],
     sets: &[GlobSet],
@@ -194,9 +194,9 @@ fn collect_violations_with_sets(
 
 /// One aggregated violation group: the distinct node-name pairs and the
 /// severity inherited from the violated (source) layer.
-struct Violation {
-    pairs: BTreeSet<(String, String)>,
-    severity: Severity,
+pub(crate) struct Violation {
+    pub(crate) pairs: BTreeSet<(String, String)>,
+    pub(crate) severity: Severity,
 }
 
 /// Reject malformed rules even when called directly without the engine.

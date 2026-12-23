@@ -587,3 +587,12 @@ history `2875e9fe..cff184dd`):
 
 The readers moved out of `archguard-engine` into `archguard-flow-*` crates (pure move, no behaviour
 change): shared substrate `archguard-flow-common`, Java/Kotlin/C# kernel `archguard-flow-clike`, Spring/ASP.NET driver `archguard-flow-backend`, then `-jvm`, `-dotnet`, `-python`, `-web`, `-node`, `-server`, `-rust` per language family. Module names are unchanged; the engine keeps the registry (`ui_flow`, `domain_model`).
+
+### 2026-12-22: replay signs in on loopback only
+
+`base_url`, `login_path` and the traced routes come from the repository, which
+may be untrusted. `ui-flow replay --run` with a role therefore needs a loopback
+host (`localhost`, `127.*`, `[::1]`), otherwise it exits 2 after writing the
+script and before reading a password or starting `npx`. A signed-in script is
+only generated when the login path and the start route begin with exactly one
+`/`. Running a written script by hand is not limited.
