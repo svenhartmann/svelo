@@ -3407,6 +3407,47 @@ mod preflight_tests {
     }
 
     #[tokio::test]
+    async fn preflight_counts_every_layer_violation_within_the_byte_budget() {
+        let dir = tempdir().unwrap();
+        for sub in ["src/ui", "src/db"] {
+            std::fs::create_dir_all(dir.path().join(sub)).unwrap();
+        }
+        std::fs::write(
+            dir.path().join("svelo.toml"),
+            "derive_layers = false\n\
+             [project]\nsource_roots = ['src']\nlanguages = ['ts']\n\
+             [modules]\ndepth = 5\n\
+             [[layers]]\nname = 'ui'\ncontains = ['ui', 'ui/**']\nmay_depend_on = []\n\
+             [[layers]]\nname = 'db'\ncontains = ['db', 'db/**']\nmay_depend_on = []\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("src/db/hub.ts"),
+            "export const hub = () => 1;\n",
+        )
+        .unwrap();
+        for i in 0..200 {
+            std::fs::write(
+                dir.path().join(format!("src/ui/screen_{i:03}.ts")),
+                format!("import {{ hub }} from '../db/hub';\nexport const s{i} = () => hub();\n"),
+            )
+            .unwrap();
+        }
+        let handler = SveloTools::with_profile(dir.path().to_path_buf(), McpProfile::Compact);
+        let reply = handler
+            .preflight(Parameters(preflight_params(json!({
+                "targets": ["src/db/hub.ts"],
+            }))))
+            .await
+            .expect("preflight with 200 violations");
+        assert!(reply.len() <= tools::MAX_RESPONSE_BYTES, "{}", reply.len());
+        let val: Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(val["truncated"], true, "{val}");
+        assert_eq!(val["risk_level"], "high", "{val}");
+        assert_eq!(val["layers_and_rules"]["count"], 200, "{val}");
+    }
+
+    #[tokio::test]
     async fn preflight_enforces_strict_4096_byte_budget_with_explicit_truncation() {
         let dir = tempdir().unwrap();
         write_large_preflight_fixture(dir.path());

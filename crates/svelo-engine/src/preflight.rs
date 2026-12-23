@@ -19,12 +19,12 @@ use globset::{Glob, GlobSet, GlobSetBuilder};
 use serde::{Deserialize, Serialize};
 use svelo_analysis::{compute_metrics, find_sccs};
 use svelo_core::{
-    CanonicalPath, Config, ConfigSource, Cut, Finding, FindingKind, GitStatus, Graph,
-    HotspotSeverity, ImpactNodeKind, LayerConfig, MAX_EXPLICIT_TARGETS, NodeId, NodeKind,
-    PREFLIGHT_SCHEMA_VERSION, PreflightEvidenceStatus, PreflightReport, PreflightRiskLevel,
-    PreflightScope, PreflightSection, ReviewSources, Severity, SveloError, aggregate,
+    CanonicalPath, Config, ConfigSource, Cut, Finding, FindingKind, GitStatus, HotspotSeverity,
+    ImpactNodeKind, LayerConfig, MAX_EXPLICIT_TARGETS, NodeId, NodeKind, PREFLIGHT_SCHEMA_VERSION,
+    PreflightEvidenceStatus, PreflightReport, PreflightRiskLevel, PreflightScope, PreflightSection,
+    ReviewSources, Severity, SveloError, aggregate,
 };
-use svelo_extract::strip_root;
+use svelo_extract::{Lang, SourceFile, strip_root};
 
 use crate::config::LoadedConfig;
 use crate::effective::{AnalysisRun, analyze_run_quiet};
@@ -34,6 +34,7 @@ use crate::impact::{ImpactOptions, analyze_impact};
 use crate::knowledge_metrics::knowledge_metrics;
 use crate::ownership::{OwnershipStatus, analyze_ownership};
 use crate::pipeline::{Level, NamedGraph, source_node_name, walk_files};
+use crate::preflight_layers::{declared_packages, visible_module_name};
 use crate::review_sources::collect_review_sources;
 use crate::security::{SecurityReport, read_security};
 use crate::test_evidence::{TestEvidenceReport, read_test_evidence, test_impact};
@@ -41,6 +42,7 @@ use crate::test_evidence::{TestEvidenceReport, read_test_evidence, test_impact};
 const MAX_PREFLIGHT_TARGETS: usize = 256;
 const MAX_SELECTOR_BYTES: usize = 1024;
 const MAX_IMPACT_DEPTH: usize = 3;
+const MAX_LAYER_ITEMS: usize = 100;
 const GIT_OUTPUT_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// Input parameters for [`build_preflight`]. Exactly one mode must be active:
@@ -349,6 +351,8 @@ struct GraphFileIndex<'a> {
     by_name: BTreeMap<&'a str, NodeId>,
     file_to_node: BTreeMap<String, NodeId>,
     node_to_file: BTreeMap<NodeId, String>,
+    /// Files whose language allows several namespaces per file.
+    namespaced: Vec<(NodeId, SourceFile)>,
 }
 
 impl<'a> GraphFileIndex<'a> {
@@ -361,11 +365,15 @@ impl<'a> GraphFileIndex<'a> {
             .map(|n| (n.name.as_str(), n.id))
             .collect();
         let (mut file_to_node, mut node_to_file) = (BTreeMap::new(), BTreeMap::new());
+        let mut namespaced = Vec::new();
         for file in walk_files(root, &run.config)? {
             let stripped = strip_root(&file.rel_path, &run.config.project.source_roots);
             if let Some(name) = source_node_name(&file, &stripped, Some(&run.source_names), None)?
                 && let Some(&id) = by_name.get(name.as_str())
             {
+                if matches!(file.lang, Lang::CSharp | Lang::Php) {
+                    namespaced.push((id, file.clone()));
+                }
                 file_to_node.insert(file.rel_path.clone(), id);
                 node_to_file.entry(id).or_insert(file.rel_path);
             }
@@ -374,6 +382,7 @@ impl<'a> GraphFileIndex<'a> {
             by_name,
             file_to_node,
             node_to_file,
+            namespaced,
         })
     }
 
@@ -391,6 +400,7 @@ struct TargetSet {
     node_names: BTreeSet<String>,
     test_targets: BTreeSet<String>,
     view_nodes: BTreeSet<String>,
+    declared_packages: BTreeSet<String>,
     files: BTreeSet<String>,
     node_to_file: BTreeMap<NodeId, String>,
 }
@@ -410,12 +420,18 @@ impl TargetSet {
             node_names: BTreeSet::new(),
             test_targets: BTreeSet::new(),
             view_nodes: BTreeSet::new(),
+            declared_packages: BTreeSet::new(),
             files: BTreeSet::new(),
             node_to_file: index.node_to_file.clone(),
         };
         for target in &raw.targets {
             set.register_target(target, root, run, &index);
         }
+        let namespaced = index
+            .namespaced
+            .iter()
+            .filter(|(id, _)| set.node_ids.contains(id));
+        set.declared_packages = declared_packages(root, run, namespaced.map(|(_, file)| file));
         set.scope.unresolved_targets.sort();
         set.scope.unresolved_targets.dedup();
         Ok(set)
@@ -481,14 +497,6 @@ impl TargetSet {
             PreflightEvidenceStatus::Partial
         }
     }
-}
-
-fn visible_module_name(graph: &Graph, id: NodeId, depth: usize) -> Option<String> {
-    let mut lineage = graph.ancestors_of(id);
-    lineage.reverse();
-    lineage.push(id);
-    let visible = lineage.get(depth).copied().unwrap_or(id);
-    graph.node_name(visible).map(str::to_string)
 }
 
 struct RiskAccumulator {
@@ -557,7 +565,7 @@ impl<'a> PreflightBuilder<'a> {
 
     fn build_layers_and_rules(&mut self) -> Result<PreflightSection, SveloError> {
         let matched_layers = self.matched_layers()?;
-        let (mut items, violation_count) = self.collect_rule_findings();
+        let (mut items, violation_count) = self.collect_rule_findings()?;
         self.append_layer_and_dep_policies(&matched_layers, &mut items)?;
         let layer_list = if matched_layers.is_empty() {
             "unconstrained".to_string()
@@ -594,7 +602,7 @@ impl<'a> PreflightBuilder<'a> {
         Ok(matched)
     }
 
-    fn collect_rule_findings(&mut self) -> (Vec<String>, usize) {
+    fn collect_rule_findings(&mut self) -> Result<(Vec<String>, usize), SveloError> {
         let mut findings = self.run.report.findings.clone();
         match evaluate_fitness_rules(
             self.root,
@@ -607,15 +615,33 @@ impl<'a> PreflightBuilder<'a> {
         }
         let mut items = BTreeSet::new();
         let mut count = 0usize;
-        for finding in findings
-            .iter()
-            .filter(|f| f.kind != FindingKind::LayerUnranked && self.targets.matches_finding(f))
-        {
+        // The report's layer findings are capped samples; `violations` replaces them.
+        for finding in findings.iter().filter(|f| {
+            !matches!(
+                f.kind,
+                FindingKind::LayerUnranked | FindingKind::LayerViolation
+            ) && self.targets.matches_finding(f)
+        }) {
             count += 1;
             self.risk.record_severity(finding.severity);
             items.insert(format_finding(finding));
         }
-        (items.into_iter().collect(), count)
+        let layer = crate::preflight_layers::violations(
+            self.run,
+            &self.targets.node_ids,
+            &self.targets.declared_packages,
+        )?;
+        for (index, finding) in layer.iter().enumerate() {
+            count += 1;
+            self.risk.record_severity(finding.severity);
+            if index < MAX_LAYER_ITEMS {
+                items.insert(format_finding(finding));
+            }
+        }
+        if let Some(rest @ 1..) = layer.len().checked_sub(MAX_LAYER_ITEMS) {
+            items.insert(format!("{rest} more layer violation(s) not listed"));
+        }
+        Ok((items.into_iter().collect(), count))
     }
 
     fn append_layer_and_dep_policies(

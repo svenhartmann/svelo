@@ -130,6 +130,7 @@ mod plan_validation;
 #[cfg(test)]
 mod plan_validation_tests;
 mod preflight;
+mod preflight_layers;
 #[cfg(test)]
 mod preflight_tests;
 mod project_set;

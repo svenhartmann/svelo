@@ -634,3 +634,373 @@ mod test_impact_resolution {
         assert_eq!(stale_report.tests.count, None);
     }
 }
+
+mod layer_pairs {
+    use super::*;
+
+    /// 12 violations `ui/sNN.ts -> db/tNN.ts` plus two clean files in `ui`.
+    fn setup(root: &Path, depth: u8, ui_globs: &str, may_depend_on: &str) -> LoadedConfig {
+        write(
+            root,
+            "svelo.toml",
+            &format!(
+                "derive_layers = false\n[project]\nsource_roots = [\"src\"]\nlanguages = [\"ts\"]\n[modules]\ndepth = {depth}\n[[layers]]\nname = \"ui\"\ncontains = [{ui_globs}]\nmay_depend_on = [{may_depend_on}]\n[[layers]]\nname = \"db\"\ncontains = [\"db\", \"db/**\"]\nmay_depend_on = []\n"
+            ),
+        );
+        for i in 1..=12 {
+            write(
+                root,
+                &format!("src/db/t{i:02}.ts"),
+                &format!("export const t{i:02} = () => {i};\n"),
+            );
+            write(
+                root,
+                &format!("src/ui/s{i:02}.ts"),
+                &format!(
+                    "import {{ t{i:02} }} from '../db/t{i:02}';\nexport const s{i:02} = () => t{i:02}();\n"
+                ),
+            );
+        }
+        write(root, "src/ui/s1.ts", "export const s1 = () => 1;\n");
+        write(root, "src/ui/clean.ts", "export const clean = () => 0;\n");
+        load_config(None, root).expect("layer fixture svelo.toml must parse")
+    }
+
+    const UI: &str = "\"ui\", \"ui/**\"";
+
+    fn run(root: &Path, loaded: &LoadedConfig, target: &str) -> PreflightReport {
+        build_preflight(root, &loaded.config, &targets_req(&[target])).unwrap()
+    }
+
+    fn layer_hits(report: &PreflightReport) -> Vec<&String> {
+        report
+            .layers_and_rules
+            .items
+            .iter()
+            .filter(|item| item.contains("] layer-"))
+            .collect()
+    }
+
+    fn assert_only_edge_12(report: &PreflightReport) {
+        let hits = layer_hits(report);
+        assert_eq!(hits.len(), 1, "{:?}", report.layers_and_rules);
+        assert!(hits[0].starts_with("[error] "), "{hits:?}");
+        assert!(hits[0].contains("ui/s12.ts -> db/t12.ts"), "{hits:?}");
+        assert!(report.risk_level >= PreflightRiskLevel::High);
+    }
+
+    #[test]
+    fn source_of_the_twelfth_violation_is_high_risk() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 5, UI, "");
+        assert_only_edge_12(&run(dir.path(), &loaded, "src/ui/s12.ts"));
+    }
+
+    #[test]
+    fn target_of_the_twelfth_violation_is_high_risk() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 5, UI, "");
+        assert_only_edge_12(&run(dir.path(), &loaded, "src/db/t12.ts"));
+    }
+
+    /// Guard: in the module view the pair's evidence stops at 10 refs, `s12` must not fall off.
+    #[test]
+    fn module_view_keeps_the_finding_for_the_twelfth_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 0, UI, "");
+        let report = run(dir.path(), &loaded, "src/ui/s12.ts");
+        assert!(
+            !layer_hits(&report).is_empty(),
+            "{:?}",
+            report.layers_and_rules
+        );
+        assert!(report.risk_level >= PreflightRiskLevel::High);
+    }
+
+    #[test]
+    fn clean_files_of_the_same_layer_pair_get_no_finding() {
+        for depth in [5, 0] {
+            let dir = tempfile::tempdir().unwrap();
+            let loaded = setup(dir.path(), depth, UI, "");
+            // `ui/s1.ts` is also a name lookalike of the violating `ui/s12.ts`.
+            for target in ["src/ui/clean.ts", "src/ui/s1.ts"] {
+                let report = run(dir.path(), &loaded, target);
+                assert!(
+                    layer_hits(&report).is_empty(),
+                    "depth {depth} {target}: {:?}",
+                    report.layers_and_rules
+                );
+                assert!(report.risk_level < PreflightRiskLevel::High);
+            }
+        }
+    }
+
+    #[test]
+    fn allowed_layer_dependency_is_no_finding() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 5, UI, "\"db\"");
+        let report = run(dir.path(), &loaded, "src/ui/s12.ts");
+        assert!(
+            layer_hits(&report).is_empty(),
+            "{:?}",
+            report.layers_and_rules
+        );
+    }
+
+    #[test]
+    fn layer_globs_naming_only_the_module_still_apply() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 0, "\"ui\"", "");
+        let report = run(dir.path(), &loaded, "src/ui/s03.ts");
+        assert!(
+            !layer_hits(&report).is_empty(),
+            "{:?}",
+            report.layers_and_rules
+        );
+        assert!(report.risk_level >= PreflightRiskLevel::High);
+    }
+
+    #[test]
+    fn printed_violations_are_capped_and_the_total_stays_exact() {
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), 5, UI, "");
+        for i in 0..120 {
+            write(
+                dir.path(),
+                &format!("src/ui/x{i:03}.ts"),
+                &format!("import {{ t01 }} from '../db/t01';\nexport const x{i} = () => t01();\n"),
+            );
+        }
+        let report = run(dir.path(), &loaded, "src/db/t01.ts");
+        // 120 new importers plus `ui/s01.ts`.
+        assert_eq!(report.layers_and_rules.count, Some(121));
+        assert_eq!(layer_hits(&report).len(), 100);
+        let notice = "21 more layer violation(s) not listed".to_string();
+        assert!(report.layers_and_rules.items.contains(&notice));
+    }
+}
+
+/// Package imports end at the `<pkg>/*` pseudo node, not at a file.
+mod layer_package_imports {
+    use super::*;
+
+    fn setup(
+        root: &Path,
+        lang: &str,
+        roots: &str,
+        depth: u8,
+        files: &[(&str, &str)],
+        db_globs: &str,
+    ) -> LoadedConfig {
+        write(
+            root,
+            "svelo.toml",
+            &format!(
+                "derive_layers = false\n[project]\nsource_roots = [{roots}]\nlanguages = [\"{lang}\"]\n[modules]\ndepth = {depth}\n[[layers]]\nname = \"ui\"\ncontains = [\"ui\", \"ui/**\", \"app/ui/**\", \"Ui\", \"Ui/**\"]\nmay_depend_on = []\n[[layers]]\nname = \"db\"\ncontains = [{db_globs}]\nmay_depend_on = []\n"
+            ),
+        );
+        for (path, content) in files {
+            write(root, path, content);
+        }
+        load_config(None, root).expect("package fixture svelo.toml must parse")
+    }
+
+    fn hits(root: &Path, loaded: &LoadedConfig, target: &str) -> Vec<String> {
+        let report = build_preflight(root, &loaded.config, &targets_req(&[target])).unwrap();
+        let hits: Vec<String> = report
+            .layers_and_rules
+            .items
+            .into_iter()
+            .filter(|item| item.contains("] layer-"))
+            .collect();
+        assert_eq!(
+            report.risk_level >= PreflightRiskLevel::High,
+            !hits.is_empty(),
+            "{target}: {hits:?}"
+        );
+        hits
+    }
+
+    const DB: &str = "\"db\", \"db/**\", \"lib/db/**\"";
+
+    #[test]
+    fn a_go_package_import_touches_the_files_of_the_package_only() {
+        let files = [
+            ("go.mod", "module example.org/app\n"),
+            (
+                "src/ui/s.go",
+                "package ui\nimport \"example.org/app/src/db\"\nvar S = db.T\n",
+            ),
+            ("src/db/t.go", "package db\nvar T = 1\n"),
+            ("src/db/sub/u.go", "package sub\nvar U = 1\n"),
+            ("src/api/a.go", "package api\nvar A = 1\n"),
+        ];
+        for (depth, pair) in [(0, "ui -> db"), (5, "ui/s.go -> db/*")] {
+            let dir = tempfile::tempdir().unwrap();
+            let loaded = setup(dir.path(), "go", "\"src\"", depth, &files, DB);
+            let found = hits(dir.path(), &loaded, "src/db/t.go");
+            assert_eq!(found, [format!("[error] layer-1: {pair}")], "depth {depth}");
+            // Guards: subfolder, other package, and the folder itself (no file, as before).
+            for target in ["src/db/sub/u.go", "src/api/a.go", "src/db"] {
+                let found = hits(dir.path(), &loaded, target);
+                assert!(found.is_empty(), "depth {depth} {target}: {found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_java_star_import_touches_the_files_of_the_package() {
+        let files = [
+            (
+                "src/S.java",
+                "package app.ui;\nimport lib.db.*;\nclass S {}\n",
+            ),
+            ("src/T.java", "package lib.db;\npublic class T {}\n"),
+            // A second file, so the star import cannot name a single one.
+            ("src/U.java", "package lib.db;\npublic class U {}\n"),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), "java", "\"src\"", 5, &files, DB);
+        let found = hits(dir.path(), &loaded, "src/T.java");
+        assert_eq!(found, ["[error] layer-1: app/ui/S.java -> lib/db/*"]);
+    }
+
+    #[test]
+    fn a_root_package_import_touches_the_root_files() {
+        let files = [
+            ("go.mod", "module example.org/app\n"),
+            (
+                "ui/s.go",
+                "package ui\nimport \"example.org/app\"\nvar S = app.T\n",
+            ),
+            ("t.go", "package app\nvar T = 1\n"),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let loaded = setup(dir.path(), "go", "", 5, &files, "\"t.go\", \"/*\"");
+        let found = hits(dir.path(), &loaded, "t.go");
+        assert_eq!(found, ["[error] layer-1: ui/s.go -> /*"]);
+    }
+
+    /// A Swift `import` stands for the whole SPM target, subfolders included.
+    #[test]
+    fn a_swift_import_touches_the_files_in_subfolders_of_the_target() {
+        let files = [
+            (
+                "Package.swift",
+                "let p = Package(name: \"app\", targets: [.target(name: \"Ui\"), .target(name: \"Api\"), .target(name: \"Core\"), .target(name: \"Deep\", path: \"Sources/Core/Deep\")])\n",
+            ),
+            ("Sources/Ui/S.swift", "import Core\nstruct S {}\n"),
+            ("Sources/Ui/T.swift", "import Deep\nstruct T {}\n"),
+            ("Sources/Core/Model/A.swift", "struct A {}\n"),
+            ("Sources/Core/Deep/Sub/D.swift", "struct D {}\n"),
+            ("Sources/Api/Model/B.swift", "struct B {}\n"),
+        ];
+        let globs = "\"Core\", \"Core/**\"";
+        for (depth, core, deep) in [
+            (0, "Ui -> Core", "Ui -> Core"),
+            (5, "Ui/S.swift -> Core/*", "Ui/T.swift -> Core/Deep/*"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let loaded = setup(root, "swift", "\"Sources\"", depth, &files, globs);
+            let found = hits(root, &loaded, "Sources/Core/Model/A.swift");
+            assert_eq!(found, [format!("[error] layer-1: {core}")], "depth {depth}");
+            // Guards: the deeper, imported target and another target.
+            let found = hits(root, &loaded, "Sources/Core/Deep/Sub/D.swift");
+            assert_eq!(found, [format!("[error] layer-1: {deep}")], "depth {depth}");
+            let found = hits(root, &loaded, "Sources/Api/Model/B.swift");
+            assert!(found.is_empty(), "depth {depth}: {found:?}");
+        }
+    }
+
+    /// The graph names a file after its first namespace; imports of the others must still count.
+    fn second_namespace(lang: &str, x: (&str, &str), s: (&str, &str), first: &str) {
+        for (depth, pair) in [(0, "Ui -> App".to_string()), (5, first.to_string())] {
+            let dir = tempfile::tempdir().unwrap();
+            let loaded = setup(
+                dir.path(),
+                lang,
+                "\"src\"",
+                depth,
+                &[x, s],
+                "\"App\", \"App/**\"",
+            );
+            let found = hits(dir.path(), &loaded, x.0);
+            assert_eq!(found, [format!("[error] layer-1: {pair}")], "depth {depth}");
+        }
+    }
+
+    #[test]
+    fn a_csharp_using_of_a_second_namespace_touches_the_file() {
+        let using = ("src/S.cs", "namespace Ui;\nusing App.Second;\nclass S {}\n");
+        for (x, pair) in [
+            (
+                "namespace App.First\n{\n}\nnamespace App.Second\n{\n    class T {}\n}\n",
+                "Ui/S.cs -> App/Second/*",
+            ),
+            (
+                "namespace App\n{\n    namespace Second\n    {\n        class T {}\n    }\n}\n",
+                "Ui/S.cs -> App/Second/*",
+            ),
+        ] {
+            second_namespace("cs", ("src/x.cs", x), using, pair);
+        }
+    }
+
+    #[test]
+    fn a_php_use_of_a_second_namespace_touches_the_file() {
+        second_namespace(
+            "php",
+            (
+                "src/x.php",
+                "<?php\nnamespace App\\First {\n}\nnamespace App\\Second {\n    class T {}\n}\n",
+            ),
+            (
+                "src/S.php",
+                "<?php\nnamespace Ui;\nuse App\\Second\\T;\nclass S {}\n",
+            ),
+            "Ui/S.php -> App/Second/*",
+        );
+    }
+
+    /// Guards: an undeclared namespace, and the same namespaces in another project.
+    #[test]
+    fn a_second_namespace_counts_only_where_it_is_declared() {
+        const X: &str = "namespace App.First\n{\n}\nnamespace App.Second\n{\n    class T {}\n}\n";
+        let using = |ns: &str| format!("namespace Ui;\nusing {ns};\nclass S {{}}\n");
+        let globs = "\"App\", \"App/**\"";
+
+        let dir = tempfile::tempdir().unwrap();
+        let third = using("App.Third");
+        let files = [
+            ("src/x.cs", X),
+            ("src/y.cs", "namespace App.Third;\nclass Y {}\n"),
+            ("src/z.cs", "namespace App.Third;\nclass Z {}\n"),
+            ("src/S.cs", third.as_str()),
+        ];
+        let loaded = setup(dir.path(), "cs", "\"src\"", 5, &files, globs);
+        let found = hits(dir.path(), &loaded, "src/x.cs");
+        assert!(found.is_empty(), "{found:?}");
+
+        let dir = tempfile::tempdir().unwrap();
+        let second = using("App.Second");
+        let files = [
+            ("a/a.csproj", "<Project />\n"),
+            ("b/b.csproj", "<Project />\n"),
+            ("a/x.cs", X),
+            ("b/x.cs", X),
+            ("a/S.cs", second.as_str()),
+        ];
+        let globs = "\"*/App\", \"*/App/**\"";
+        setup(dir.path(), "cs", "", 5, &files, globs);
+        let config = std::fs::read_to_string(dir.path().join("svelo.toml"))
+            .unwrap()
+            .replace("\"Ui/**\"", "\"Ui/**\", \"*/Ui/**\"");
+        write(dir.path(), "svelo.toml", &config);
+        let loaded = load_config(None, dir.path()).unwrap();
+        let found = hits(dir.path(), &loaded, "a/x.cs");
+        assert_eq!(found, ["[error] layer-1: a/Ui/S.cs -> a/App/Second/*"]);
+        let found = hits(dir.path(), &loaded, "b/x.cs");
+        assert!(found.is_empty(), "{found:?}");
+    }
+}
