@@ -98,6 +98,7 @@ fn chains() -> Vec<(&'static str, String)> {
         ("field", value(format!("a{}", fill(".b")))),
         ("call", value(format!("a{}", fill(".b()")))),
         ("closure", value(format!("{}1", fill("|a| ")))),
+        ("closure list", value(format!("{}1", fill("|a,b|")))),
         ("reftype", format!("type T = {}u8;", fill("& "))),
         ("generic", format!("type T = {generic}u8{closed};")),
         ("generic list", format!("type T = {keyed}u8{keyed_closed};")),
