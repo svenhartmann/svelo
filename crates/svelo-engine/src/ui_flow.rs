@@ -1,6 +1,6 @@
 //! Import of `.svelo/ui-flow.json` (ADR 0021): the way in for frameworks
 //! without an extractor.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use svelo_core::CanonicalPath;
 
 use svelo_flow_common::extract_ctx::{
@@ -175,6 +175,23 @@ fn prefix(name: &str, file: &str) -> String {
         "" => name.to_string(),
         file => format!("{name}/{file}"),
     }
+}
+
+/// Where to read the flow file `file`: its directory and the path below it.
+/// The inverse of [`prefix`] for the configured backends (longest name first),
+/// else the project root; `None` for a backend that is not read.
+pub(crate) fn source_of<'f>(ctx: &ExtractContext, file: &'f str) -> Option<(PathBuf, &'f str)> {
+    let own = absolute(ctx.root, ".");
+    let backend = (ctx.config.views.backends.iter())
+        .map(|configured| normalise(configured))
+        .filter(|name| absolute(ctx.root, name) != own)
+        .filter_map(|name| Some((file.strip_prefix(&name)?.strip_prefix('/')?, name)))
+        .max_by_key(|(_, name)| name.len());
+    let Some((below, name)) = backend else {
+        return Some((ctx.root.to_path_buf(), file));
+    };
+    let dir = ctx.root.join(name);
+    not_read(ctx, &dir, false).is_none().then_some((dir, below))
 }
 
 /// Why the backend `dir` is not read at all, if so (see [`add_backend`]).

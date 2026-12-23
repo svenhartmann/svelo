@@ -253,7 +253,8 @@ fn a_dead_link_in_a_backend_beside_the_project_fails_the_check() {
 #[test]
 fn a_dead_link_in_an_absolute_backend_fails_the_check() {
     let dir = two_repos("../back");
-    let back = dir.path().join("back").canonicalize().unwrap();
+    let back =
+        svelo_engine::core::CanonicalPath::canonical(dir.path().join("back").as_path()).unwrap();
     let back = back.to_str().unwrap();
     let config =
         format!("[views]\nbackends = [{back:?}]\nconventions = [\"navigation_resolves\"]\n");

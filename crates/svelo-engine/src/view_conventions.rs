@@ -82,7 +82,7 @@ pub fn convention_findings_in(
     ctx.allowed_root = allowed_root;
     if UI_RULES.iter().any(|r| on.contains(r)) {
         match crate::ui_flow::analyze_with(&ctx) {
-            Ok(flow) => out.extend(ui_findings(root, &flow, &on)),
+            Ok(flow) => out.extend(ui_findings(&ctx, &flow, &on)),
             Err(e) => out.push(unreadable("ui-flow", e)),
         }
     }
@@ -105,7 +105,7 @@ pub fn convention_findings_in(
 
 type UiRule = fn(&UiFlow) -> Vec<Finding>;
 
-fn ui_findings(root: &Path, flow: &UiFlow, on: &BTreeSet<&str>) -> Vec<Finding> {
+fn ui_findings(ctx: &ExtractContext, flow: &UiFlow, on: &BTreeSet<&str>) -> Vec<Finding> {
     let rules: [(&str, UiRule); 5] = [
         ("navigation_literal", navigation_literal),
         ("endpoint_access_declared", endpoint_access_declared),
@@ -119,10 +119,10 @@ fn ui_findings(root: &Path, flow: &UiFlow, on: &BTreeSet<&str>) -> Vec<Finding> 
         .flat_map(|(_, check)| check(flow))
         .collect();
     if on.contains("navigation_resolves") {
-        out.extend(links::navigation_resolves(root, flow));
+        out.extend(links::navigation_resolves(ctx, flow));
     }
     if on.contains("endpoint_called") {
-        out.extend(links::endpoint_called(root, flow));
+        out.extend(links::endpoint_called(ctx, flow));
     }
     out
 }
@@ -1095,7 +1095,7 @@ public class ShipOrderCommandHandler
         let dir = tempfile::tempdir().unwrap();
         let front = imported_link(dir.path(), "../back/x.razor");
         write(dir.path(), &[("back/x.razor", DEAD_LINK)]);
-        let allowed = front.canonicalize().unwrap();
+        let allowed = svelo_core::CanonicalPath::canonical(front.as_path()).unwrap();
         assert_eq!(dead_links(&front, Some(&allowed)), 0);
     }
 }
