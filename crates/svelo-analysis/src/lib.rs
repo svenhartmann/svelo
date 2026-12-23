@@ -54,10 +54,19 @@ mod package_cycle;
 #[cfg(test)]
 mod package_cycle_tests;
 mod pc;
+mod plan_layer_edges;
 mod plan_validation;
+#[cfg(test)]
+mod plan_validation_identity_tests;
+#[cfg(test)]
+mod plan_validation_layer_edge_tests;
+#[cfg(test)]
+mod plan_validation_merge_tests;
 #[cfg(test)]
 mod plan_validation_tests;
 mod refactoring_brief;
+#[cfg(test)]
+mod refactoring_brief_identity_tests;
 mod refactoring_brief_ops;
 #[cfg(test)]
 mod refactoring_brief_tests;
