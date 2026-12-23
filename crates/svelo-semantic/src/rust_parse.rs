@@ -2,6 +2,7 @@
 //! aborts the process. Every Rust file is parsed through here: sources past the
 //! limits are refused, and parsing, visiting and dropping run on a large stack.
 use proc_macro2::{Delimiter, Spacing, Span, TokenStream, TokenTree, token_stream};
+use syn::visit::Visit;
 
 const MAX_NESTING: usize = 128;
 /// Bounds operator, type and member chains, which recurse without brackets.
@@ -10,11 +11,14 @@ const MAX_WEIGHT: usize = 10_000;
 /// every import copies its path.
 const MAX_SEGMENTS: usize = 128;
 const MAX_PATH_BYTES: usize = 1024;
+/// Segments summed over all `use` leaves of a file, enclosing modules included.
+/// The largest real file seen has 9,360 (objc2-app-kit).
+const MAX_USE_SEGMENTS: usize = 50_000;
 /// Address space only; pages are committed as the recursion touches them.
 const STACK_BYTES: usize = 256 << 20;
 
 /// [`syn::parse_file`] that fails for sources past [`MAX_NESTING`],
-/// [`MAX_WEIGHT`], [`MAX_SEGMENTS`] or [`MAX_PATH_BYTES`]. Call it inside [`on_large_stack`].
+/// [`MAX_WEIGHT`], [`MAX_SEGMENTS`], [`MAX_PATH_BYTES`] or [`MAX_USE_SEGMENTS`]. Call it inside [`on_large_stack`].
 pub(crate) fn parse_file(source: &str) -> syn::Result<syn::File> {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     // A shebang line is dropped before lexing, keeping the line numbers.
@@ -25,11 +29,51 @@ pub(crate) fn parse_file(source: &str) -> syn::Result<syn::File> {
         _ => source,
     };
     let tokens: TokenStream = body.parse()?;
-    if too_deep(tokens.clone()) {
+    let refused = || {
         let message = "nesting, path or expression chain too deep";
-        return Err(syn::Error::new(Span::call_site(), message));
+        syn::Error::new(Span::call_site(), message)
+    };
+    if too_deep(tokens.clone()) {
+        return Err(refused());
     }
-    syn::parse2(tokens)
+    let file = syn::parse2(tokens)?;
+    let mut uses = UseSegments::default();
+    uses.visit_file(&file);
+    if uses.total > MAX_USE_SEGMENTS {
+        return Err(refused());
+    }
+    Ok(file)
+}
+
+#[derive(Default)]
+struct UseSegments {
+    modules: usize,
+    total: usize,
+}
+
+impl UseSegments {
+    fn add(&mut self, tree: &syn::UseTree, segments: usize) {
+        match tree {
+            syn::UseTree::Path(path) => self.add(&path.tree, segments + 1),
+            syn::UseTree::Group(group) => {
+                for item in &group.items {
+                    self.add(item, segments);
+                }
+            }
+            _ => self.total += segments + 1,
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for UseSegments {
+    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+        self.add(&item.tree, self.modules);
+    }
+    fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
+        self.modules += 1;
+        syn::visit::visit_item_mod(self, item);
+        self.modules -= 1;
+    }
 }
 
 /// Run `work`, which parses with [`parse_file`] and uses and drops the trees,

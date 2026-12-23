@@ -3,6 +3,7 @@
 //! crates, macro expansion and cfg evaluation are intentionally outside this index.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use proc_macro2::{Spacing, TokenStream, TokenTree};
@@ -17,7 +18,7 @@ mod manifest;
 mod opaque;
 pub use manifest::{Manifest, crate_directory, hash_manifests, read_manifest};
 
-/// Longest evidence text; every import of a line carries its own copy.
+/// Longest evidence text; every edge carries its own copy.
 const RAW_BYTES: usize = 1024;
 
 /// `lines` joined and cut to [`RAW_BYTES`] without copying the rest.
@@ -41,19 +42,20 @@ type Edge = (String, String, Ref);
 type Resolved = (Vec<Edge>, Vec<String>);
 #[derive(Clone)]
 struct Import {
-    file: String,
-    module: Vec<String>,
+    // Shared: one line can hold thousands of imports.
+    file: Arc<str>,
+    module: Arc<[String]>,
     path: Vec<String>,
     line: u32,
-    raw: String,
+    raw: Arc<str>,
 }
 struct Unit<'a> {
     sources: &'a BTreeMap<String, (String, syn::File)>,
     names: BTreeMap<Vec<String>, BTreeSet<String>>,
     modules: BTreeMap<Vec<String>, BTreeSet<String>>,
     aliases: BTreeMap<Vec<String>, BTreeSet<String>>,
-    /// `use` bindings: module path plus bound name → the imports binding it.
-    bindings: BTreeMap<Vec<String>, Vec<Import>>,
+    /// `use` bindings: module path plus bound name → indices into `imports`.
+    bindings: BTreeMap<Vec<String>, Vec<usize>>,
     /// File → the module path its top level is declared at.
     roots: BTreeMap<String, Vec<String>>,
     active: BTreeSet<String>,
@@ -89,9 +91,10 @@ impl<'a> Unit<'a> {
         let mut visitor = Scanner {
             unit: self,
             file: file.into(),
+            last_line: (0, Arc::from("")),
             trimmed: lines.iter().map(|line| line.trim()).collect(),
             lines,
-            module,
+            module: module.into(),
             directory,
         };
         visitor.visit_file(syntax);
@@ -110,7 +113,7 @@ impl<'a> Unit<'a> {
         self.bindings.get(&scoped).is_none_or(|imports| {
             imports
                 .iter()
-                .any(|imp| self.is_local_import_root(module, &imp.path))
+                .any(|&imp| self.is_local_import_root(module, &self.imports[imp].path))
         })
     }
     fn is_local_import_root(&self, module: &[String], path: &[String]) -> bool {
@@ -127,33 +130,35 @@ impl<'a> Unit<'a> {
 }
 struct Scanner<'a, 'b> {
     unit: &'a mut Unit<'b>,
-    file: String,
+    file: Arc<str>,
+    /// The line of the last qualified path and its shared evidence.
+    last_line: (usize, Arc<str>),
     lines: Vec<&'b str>,
     /// `lines` without surrounding blanks, so no path trims its line again.
     trimmed: Vec<&'b str>,
-    module: Vec<String>,
+    module: Arc<[String]>,
     directory: PathBuf,
 }
 impl Scanner<'_, '_> {
     fn definition(&mut self, name: String) {
-        let mut path = self.module.clone();
+        let mut path = self.module.to_vec();
         path.push(name);
         self.unit
             .names
             .entry(path)
             .or_default()
-            .insert(self.file.clone());
+            .insert(self.file.to_string());
     }
     fn alias(&mut self, name: String) {
-        let mut path = self.module.clone();
+        let mut path = self.module.to_vec();
         path.push(name);
         self.unit
             .aliases
             .entry(path)
             .or_default()
-            .insert(self.file.clone());
+            .insert(self.file.to_string());
     }
-    fn use_tree(&mut self, tree: &UseTree, prefix: Vec<String>, line: u32, raw: &str) {
+    fn use_tree(&mut self, tree: &UseTree, prefix: Vec<String>, line: u32, raw: &Arc<str>) {
         match tree {
             UseTree::Path(path) => {
                 let mut next = prefix;
@@ -191,31 +196,30 @@ impl Scanner<'_, '_> {
                     module: self.module.clone(),
                     path,
                     line,
-                    raw: raw.into(),
+                    raw: raw.clone(),
                 };
                 if let Some(name) = bound {
                     self.alias(name.clone());
-                    let mut key = self.module.clone();
+                    let mut key = self.module.to_vec();
                     key.push(name);
-                    self.unit
-                        .bindings
-                        .entry(key)
-                        .or_default()
-                        .push(import.clone());
+                    let index = self.unit.imports.len();
+                    self.unit.bindings.entry(key).or_default().push(index);
                 }
                 self.unit.imports.push(import);
             }
         }
     }
     fn record_path(&mut self, path: Vec<String>, line: usize) {
-        let text = self.trimmed.get(line.saturating_sub(1));
-        let raw = excerpt(&[text.copied().unwrap_or_default()]);
+        if self.last_line.0 != line {
+            let text = self.trimmed.get(line.saturating_sub(1));
+            self.last_line = (line, excerpt(&[text.copied().unwrap_or_default()]).into());
+        }
         self.unit.crate_paths.push(Import {
             file: self.file.clone(),
             module: self.module.clone(),
             path,
             line: line as u32,
-            raw,
+            raw: self.last_line.1.clone(),
         });
     }
     fn scan_macro_tokens(&mut self, tokens: TokenStream) {
@@ -322,7 +326,7 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
     }
     fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
         if item.ident.is_none() && opaque::is_opaque_macro(&item.mac.path) {
-            self.unit.opaque_modules.insert(self.module.clone());
+            self.unit.opaque_modules.insert(self.module.to_vec());
         }
         syn::visit::visit_item_macro(self, item);
     }
@@ -340,7 +344,7 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
         let to = from
             .saturating_add(end.saturating_sub(start) + 1)
             .min(self.lines.len());
-        let raw = excerpt(&self.lines[from..to]);
+        let raw = excerpt(&self.lines[from..to]).into();
         if opaque::is_reexport_vis(&item.vis) {
             opaque::collect_pub_globs(
                 &item.tree,
@@ -353,15 +357,15 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
     }
     fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
         let name = item.ident.to_string();
-        let mut module = self.module.clone();
+        let mut module = self.module.to_vec();
         module.push(name.clone());
         if let Some((_, items)) = &item.content {
             self.unit
                 .modules
                 .entry(module.clone())
                 .or_default()
-                .insert(self.file.clone());
-            let previous = std::mem::replace(&mut self.module, module);
+                .insert(self.file.to_string());
+            let previous = std::mem::replace(&mut self.module, module.into());
             let directory = self.directory.clone();
             self.directory.push(&name);
             for item in items {
@@ -385,7 +389,7 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
             let candidates = if let Some(path) = explicit {
                 // #[path] in an out-of-line module is relative to its source directory.
                 vec![
-                    Path::new(&self.file)
+                    Path::new(&*self.file)
                         .parent()
                         .unwrap_or(Path::new(""))
                         .join(path),
@@ -405,10 +409,10 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
                 let target = &targets[0];
                 let line = item.span().start().line as u32;
                 self.unit.edges.push((
-                    self.file.clone(),
+                    self.file.to_string(),
                     target.clone(),
                     Ref {
-                        file: self.file.clone(),
+                        file: self.file.to_string(),
                         line,
                         raw: format!("mod {name};"),
                     },
@@ -455,10 +459,10 @@ fn absolute_path(unit: &Unit<'_>, import: &Import) -> Option<(Vec<String>, usize
         }
         Some("self") => {
             path.remove(0);
-            base = import.module.clone();
+            base = import.module.to_vec();
         }
         Some("super") => {
-            base = import.module.clone();
+            base = import.module.to_vec();
             while path.first().is_some_and(|p| p == "super") {
                 path.remove(0);
                 base.pop()?;
@@ -468,7 +472,7 @@ fn absolute_path(unit: &Unit<'_>, import: &Import) -> Option<(Vec<String>, usize
         // first segment is declared or imported there; otherwise it names an
         // external crate (`std`, `serde`, …), which this index never links.
         Some(first) => {
-            let mut scoped = import.module.clone();
+            let mut scoped = import.module.to_vec();
             scoped.push(first.to_owned());
             if !(unit.names.contains_key(&scoped)
                 || unit.modules.contains_key(&scoped)
@@ -476,7 +480,7 @@ fn absolute_path(unit: &Unit<'_>, import: &Import) -> Option<(Vec<String>, usize
             {
                 return None;
             }
-            base = import.module.clone();
+            base = import.module.to_vec();
         }
         None => {}
     }
@@ -496,7 +500,7 @@ fn resolve(unit: &Unit<'_>, import: &Import) -> Option<String> {
     }
     if let Some(files) = unit.aliases.get(&base)
         && files.len() == 1
-        && !files.contains(&import.file)
+        && !files.contains(&*import.file)
     {
         return files.first().cloned();
     }
@@ -508,7 +512,7 @@ fn resolve(unit: &Unit<'_>, import: &Import) -> Option<String> {
         let prefix = &base[..len];
         if let Some(files) = unit.aliases.get(prefix)
             && files.len() == 1
-            && !files.contains(&import.file)
+            && !files.contains(&*import.file)
         {
             return files.first().cloned();
         }
@@ -582,7 +586,7 @@ fn binding<'u>(unit: &'u Unit<'_>, module: &[String], name: &str) -> Option<&'u 
     let mut key = module.to_vec();
     key.push(name.to_owned());
     match unit.bindings.get(&key)?.as_slice() {
-        [import] => Some(import),
+        [import] => unit.imports.get(*import),
         _ => None,
     }
 }
@@ -626,7 +630,7 @@ fn start<'p>(
         _ => {
             if let Some(import) = binding(unit, &module, first) {
                 let target = [&import.path[..], &path[1..]].concat();
-                return Err(item(unit, import.module.clone(), &target, depth + 1));
+                return Err(item(unit, import.module.to_vec(), &target, depth + 1));
             }
             let scoped = [&module[..], std::slice::from_ref(first)].concat();
             if unit.names.contains_key(&scoped) || unit.modules.contains_key(&scoped) {
@@ -659,7 +663,7 @@ fn item(unit: &Unit<'_>, module: Vec<String>, path: &[String], depth: u8) -> Fou
         let (name, parent) = absolute.split_last()?;
         let import = binding(unit, parent, name)?;
         let target = [&import.path[..], &rest[index + 1..]].concat();
-        return item(unit, import.module.clone(), &target, depth + 1);
+        return item(unit, import.module.to_vec(), &target, depth + 1);
     }
     match unit
         .names
@@ -677,12 +681,12 @@ fn glob(unit: &Unit<'_>, module: &[String], path: &[String], depth: u8) -> Found
     let found: BTreeSet<_> = unit
         .imports
         .iter()
-        .filter(|import| import.module == module && import.path.last().is_some_and(|p| p == "*"))
+        .filter(|import| *import.module == *module && import.path.last().is_some_and(|p| p == "*"))
         .filter_map(|import| {
             let base = &import.path[..import.path.len() - 1];
             item(
                 unit,
-                import.module.clone(),
+                import.module.to_vec(),
                 &[base, path].concat(),
                 depth + 1,
             )
@@ -737,18 +741,17 @@ fn workspace_edges(root: &Path, units: &[(String, Unit<'_>)]) -> Vec<Edge> {
             };
             let mut inner = import.clone();
             inner.path[0] = "crate".into();
-            inner.module = Vec::new();
+            inner.module = Arc::from([]);
             let target = resolve(target_unit, &inner).unwrap_or(library);
-            if target != import.file
-                && seen.insert((import.file.clone(), target.clone(), import.line))
-            {
+            let file = import.file.to_string();
+            if target != file && seen.insert((file.clone(), target.clone(), import.line)) {
                 edges.push((
-                    import.file.clone(),
+                    file.clone(),
                     target,
                     Ref {
-                        file: import.file.clone(),
+                        file,
                         line: import.line,
-                        raw: import.raw.clone(),
+                        raw: import.raw.to_string(),
                     },
                 ));
             }
@@ -777,9 +780,9 @@ fn glob_additions(unit: &Unit<'_>) -> Vec<(Vec<String>, String)> {
             .chain(unit.modules.keys())
         {
             if name.len() == module.len() + 1 && name.starts_with(&module) {
-                let mut alias = import.module.clone();
+                let mut alias = import.module.to_vec();
                 alias.push(name.last().unwrap().clone());
-                additions.push((alias, import.file.clone()));
+                additions.push((alias, import.file.to_string()));
             }
         }
     }
@@ -871,7 +874,7 @@ fn import_edges(
     let mut edges = Vec::new();
     for import in &unit.imports {
         if let Some(target) = resolve(unit, import) {
-            if target != import.file {
+            if *target != *import.file {
                 edges.push(edge(&import.file, target, import.line, &import.raw));
             }
         } else if matches!(
@@ -881,7 +884,7 @@ fn import_edges(
             warnings.push(format!(
                 "unresolved Rust-local import `{}` in {} (line {}): {}",
                 import.path.join("::"),
-                names[&import.file],
+                names[&*import.file],
                 import.line,
                 import.raw
             ));
@@ -892,7 +895,7 @@ fn import_edges(
     let mut seen = BTreeSet::new();
     for path in &unit.crate_paths {
         if let Some(target) = resolve(unit, path)
-            && target != path.file
+            && *target != *path.file
             && seen.insert((path.file.clone(), target.clone(), path.line))
         {
             edges.push(edge(&path.file, target, path.line, &path.raw));
