@@ -39,10 +39,21 @@ pub(crate) fn violations(
     let ids: BTreeMap<_, _> = groups.into_iter().zip(1..).collect();
 
     let depth = run.config.modules.depth as usize;
+    // Package imports end at the `<pkg>/*` pseudo node, standing for the files directly in `pkg`.
+    let packages: BTreeSet<&str> = targets
+        .iter()
+        .filter_map(|&id| run.graph.node_name(id))
+        .map(|name| name.rsplit_once('/').map_or("", |(dir, _)| dir))
+        .collect();
     let touches = |id: NodeId| {
         once(id)
             .chain(run.graph.ancestors_of(id))
             .any(|node| targets.contains(&node))
+            || run
+                .graph
+                .node_name(id)
+                .and_then(|name| name.strip_suffix("/*"))
+                .is_some_and(|pkg| packages.contains(pkg))
     };
     let mut hits = BTreeMap::new();
     for edge in &run.graph.edges {
