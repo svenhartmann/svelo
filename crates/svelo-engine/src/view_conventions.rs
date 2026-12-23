@@ -1141,4 +1141,42 @@ public class ShipOrderCommandHandler
         assert!(s >= MIN_SMALL_SECS, "small {s}s");
         assert!(l / s < 3.0, "small {s}s, large {l}s, ratio {}", l / s);
     }
+
+    /// A backend name of `len` bytes and 200 links from files as long as it.
+    fn long_backend_and_paths(len: usize) -> tempfile::TempDir {
+        let long = "a/".repeat(len / 2);
+        let config =
+            format!("[views]\nbackends = [\"{long}b\"]\nconventions = [\"navigation_resolves\"]\n");
+        let diagnostics: Vec<String> = (0..200)
+            .map(|i| format!(r#"{{"file":"{i}/{long}x.razor","line":1,"message":"Navigation target nowhere is not a route of this application."}}"#))
+            .collect();
+        let flow = format!(
+            r#"{{"definition":"ui-flow/v1","complete":true,"diagnostics":[{}]}}"#,
+            diagnostics.join(",")
+        );
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            &[
+                (".svelo/svelo.toml", &config),
+                (".svelo/ui-flow.json", &flow),
+            ],
+        );
+        dir
+    }
+
+    #[test]
+    fn link_targets_cost_is_linear_in_the_path_length() {
+        let (small, large) = (
+            long_backend_and_paths(5_000),
+            long_backend_and_paths(10_000),
+        );
+        let check = |dir: &Path| {
+            let config = crate::config::load_config(None, dir).unwrap().config;
+            std::hint::black_box(convention_findings(dir, &config));
+        };
+        let (s, l) = fastest_pair(3, || check(small.path()), || check(large.path()));
+        assert!(s >= MIN_SMALL_SECS, "small {s}s");
+        assert!(l / s < 3.0, "small {s}s, large {l}s, ratio {}", l / s);
+    }
 }

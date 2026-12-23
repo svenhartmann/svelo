@@ -830,4 +830,20 @@ public class OrdersController : ControllerBase
         assert_eq!(read("Pages/x.razor"), at("", "Pages/x.razor"));
         assert_eq!(read("../gone/x.razor"), None);
     }
+
+    /// Guard: the path length limit does not cut off a path the system reads.
+    #[test]
+    fn a_flow_file_at_the_path_limit_is_read_below_its_backend() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("front")).unwrap();
+        std::fs::create_dir_all(dir.path().join("back")).unwrap();
+        let config: svelo_core::Config =
+            toml::from_str("[views]\nbackends = [\"../back\"]\n").unwrap();
+        let front = dir.path().join("front");
+        let sources = Sources::new(&ExtractContext::new(&front, &config));
+        let file = format!("../back/{}", "x".repeat(4096 - "../back/".len()));
+        let (dir, below) = sources.source_of(&file).unwrap();
+        assert_eq!(dir, front.join("../back"));
+        assert_eq!(below.len(), 4096 - "../back/".len());
+    }
 }
