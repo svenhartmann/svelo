@@ -10,7 +10,7 @@ use globset::{Glob, GlobSet, GlobSetBuilder};
 use svelo_core::{
     ADR_DRIFT_SCHEMA_VERSION, AdrAssessment, AdrDriftReport, AdrDriftStatus, AdrDriftSummary,
     AdrGuardAssessment, AdrGuardKind, AdrGuardStatus, ArchitectureDecision, Config, Finding,
-    FindingKind, Graph, LayerConfig, resolve_pack,
+    FindingKind, Graph, LayerConfig, NodeKind, resolve_pack,
 };
 
 /// Maximum number of finding IDs cloned into a single [`AdrGuardAssessment`].
@@ -53,10 +53,17 @@ struct DriftIndex {
     dep_rules: BTreeSet<String>,
     fitness_rules: BTreeSet<String>,
     cypher_rules: BTreeSet<String>,
+    empty_layers: BTreeSet<String>,
+    empty_dep_rules: BTreeSet<String>,
     layer_violations: BTreeMap<String, BTreeSet<String>>,
     dep_violations: BTreeMap<String, BTreeSet<String>>,
     fitness_violations: BTreeMap<String, BTreeSet<String>>,
     fitness_unmeasured: BTreeMap<String, BTreeSet<String>>,
+}
+
+enum UnmeasuredRef<'a> {
+    Findings(&'a BTreeMap<String, BTreeSet<String>>),
+    EmptyScope(&'a BTreeSet<String>, &'static str),
 }
 
 impl DriftIndex {
@@ -71,14 +78,43 @@ impl DriftIndex {
         let cypher_rules: BTreeSet<String> =
             config.rules.cypher.iter().map(|r| r.id.clone()).collect();
 
-        let compiled_layers = compile_layer_sets(&config.layers);
+        let compiled_layers: Vec<Option<GlobSet>> = config
+            .layers
+            .iter()
+            .map(|layer| compile_glob_set(&layer.contains))
+            .collect();
         let node_layers = map_graph_node_layers(graph, &config.layers, &compiled_layers);
+        let empty_layers: BTreeSet<String> = config
+            .layers
+            .iter()
+            .zip(&compiled_layers)
+            .filter(|(_, set)| {
+                !set.as_ref()
+                    .is_some_and(|gs| graph.nodes.iter().any(|n| gs.is_match(&n.name)))
+            })
+            .map(|(layer, _)| layer.name.clone())
+            .collect();
+        let empty_dep_rules: BTreeSet<String> = config
+            .dependency_rules
+            .iter()
+            .filter(|rule| {
+                !compile_glob_set(&rule.from).is_some_and(|gs| {
+                    graph
+                        .nodes
+                        .iter()
+                        .any(|n| n.kind == NodeKind::File && gs.is_match(&n.name))
+                })
+            })
+            .map(|rule| rule.name.clone())
+            .collect();
 
         let mut index = Self {
             layers,
             dep_rules,
             fitness_rules,
             cypher_rules,
+            empty_layers,
+            empty_dep_rules,
             layer_violations: BTreeMap::new(),
             dep_violations: BTreeMap::new(),
             fitness_violations: BTreeMap::new(),
@@ -193,7 +229,7 @@ fn evaluate_guard(raw: &str, index: &DriftIndex) -> AdrGuardAssessment {
             target,
             &index.layers,
             &index.layer_violations,
-            None,
+            UnmeasuredRef::EmptyScope(&index.empty_layers, "Layer"),
         ),
         AdrGuardKind::DependencyRule => assess_rule_guard(
             raw,
@@ -201,7 +237,7 @@ fn evaluate_guard(raw: &str, index: &DriftIndex) -> AdrGuardAssessment {
             target,
             &index.dep_rules,
             &index.dep_violations,
-            None,
+            UnmeasuredRef::EmptyScope(&index.empty_dep_rules, "Dependency rule source"),
         ),
         AdrGuardKind::FitnessRule => assess_rule_guard(
             raw,
@@ -209,7 +245,7 @@ fn evaluate_guard(raw: &str, index: &DriftIndex) -> AdrGuardAssessment {
             target,
             &index.fitness_rules,
             &index.fitness_violations,
-            Some(&index.fitness_unmeasured),
+            UnmeasuredRef::Findings(&index.fitness_unmeasured),
         ),
         AdrGuardKind::CypherRule => assess_rule_guard(
             raw,
@@ -217,7 +253,7 @@ fn evaluate_guard(raw: &str, index: &DriftIndex) -> AdrGuardAssessment {
             target,
             &index.cypher_rules,
             &index.fitness_violations,
-            Some(&index.fitness_unmeasured),
+            UnmeasuredRef::Findings(&index.fitness_unmeasured),
         ),
     }
 }
@@ -228,7 +264,7 @@ fn assess_rule_guard(
     target: &str,
     declared: &BTreeSet<String>,
     violations: &BTreeMap<String, BTreeSet<String>>,
-    unmeasured: Option<&BTreeMap<String, BTreeSet<String>>>,
+    unmeasured: UnmeasuredRef<'_>,
 ) -> AdrGuardAssessment {
     if !declared.contains(target) {
         return AdrGuardAssessment {
@@ -246,11 +282,34 @@ fn assess_rule_guard(
         let reason = format!("{} violation finding(s) matched", ids.len());
         return capped_guard_assessment(raw, kind, target, AdrGuardStatus::Violated, ids, reason);
     }
-    if let Some(ids) = unmeasured.and_then(|map| map.get(target))
-        && !ids.is_empty()
-    {
-        let reason = "Guard rule could not be measured with available evidence".into();
-        return capped_guard_assessment(raw, kind, target, AdrGuardStatus::Unmeasured, ids, reason);
+    match unmeasured {
+        UnmeasuredRef::Findings(map) => {
+            if let Some(ids) = map.get(target)
+                && !ids.is_empty()
+            {
+                let reason = "Guard rule could not be measured with available evidence".into();
+                return capped_guard_assessment(
+                    raw,
+                    kind,
+                    target,
+                    AdrGuardStatus::Unmeasured,
+                    ids,
+                    reason,
+                );
+            }
+        }
+        UnmeasuredRef::EmptyScope(empty, label) => {
+            if empty.contains(target) {
+                return AdrGuardAssessment {
+                    guard: raw.to_string(),
+                    kind,
+                    target: target.to_string(),
+                    status: AdrGuardStatus::Unmeasured,
+                    finding_ids: Vec::new(),
+                    reason: Some(format!("{label} '{target}' matched zero graph nodes")),
+                };
+            }
+        }
     }
     AdrGuardAssessment {
         guard: raw.to_string(),
@@ -377,17 +436,18 @@ fn collect_fitness_rule_ids(config: &Config) -> BTreeSet<String> {
     ids
 }
 
-fn compile_layer_sets(layers: &[LayerConfig]) -> Vec<Option<GlobSet>> {
-    layers
-        .iter()
-        .map(|layer| {
-            let mut builder = GlobSetBuilder::new();
-            for pattern in &layer.contains {
-                builder.add(Glob::new(pattern).ok()?);
-            }
-            builder.build().ok()
-        })
-        .collect()
+fn compile_glob_set(patterns: &[String]) -> Option<GlobSet> {
+    if patterns.is_empty() {
+        return None;
+    }
+    let mut builder = GlobSetBuilder::new();
+    for pattern in patterns {
+        if pattern.trim().is_empty() {
+            return None;
+        }
+        builder.add(Glob::new(pattern).ok()?);
+    }
+    builder.build().ok()
 }
 
 fn map_graph_node_layers(
@@ -446,6 +506,9 @@ fn extract_fitness_unmeasured_rule_id<'a>(
     fitness_rules: &BTreeSet<String>,
     cypher_rules: &BTreeSet<String>,
 ) -> Option<&'a str> {
+    if let Some(rule_id) = finding_id.strip_prefix("fitness-empty-scope:") {
+        return (!rule_id.is_empty()).then_some(rule_id);
+    }
     let rest = finding_id.strip_prefix("fitness-unmeasured:")?;
     if rest.is_empty() {
         return None;

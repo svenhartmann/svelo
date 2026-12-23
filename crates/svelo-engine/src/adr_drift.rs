@@ -7,12 +7,12 @@
 //! [`svelo_analysis::evaluate_adr_drift`].
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::iter::Peekable;
 use std::path::{Component, Path, PathBuf};
-use std::str::Lines;
 
 use svelo_core::{AdrDriftReport, ArchitectureDecision, Config, Finding, Graph};
 use svelo_flow_common::project_files::read_repo_file;
+
+use crate::adr_frontmatter::parse_frontmatter;
 
 /// Maximum byte size accepted per ADR Markdown file (256 KiB).
 const MAX_ADR_FILE_BYTES: u64 = 256 * 1024;
@@ -281,7 +281,7 @@ fn parse_adr_markdown(text: &str) -> Option<ArchitectureDecision> {
     let mut lines = text.lines().peekable();
     let mut guards = BoundedSet::new(MAX_GUARDS_PER_ADR);
     if lines.peek().is_some_and(|l| l.trim_end() == "---")
-        && !parse_frontmatter(&mut lines, &mut guards)
+        && !parse_frontmatter(&mut lines, &mut |guard| guards.push(guard))
     {
         return None;
     }
@@ -324,71 +324,6 @@ fn parse_adr_markdown(text: &str) -> Option<ArchitectureDecision> {
         guards: guards.items,
         ..Default::default()
     })
-}
-
-fn parse_frontmatter(lines: &mut Peekable<Lines<'_>>, guards: &mut BoundedSet) -> bool {
-    if lines.next().is_none() {
-        return false;
-    }
-    let mut in_guards_list = false;
-    for line in lines {
-        let end_trimmed = line.trim_end();
-        if end_trimmed == "---" || end_trimmed == "..." {
-            return true;
-        }
-        if !line.starts_with([' ', '\t']) {
-            in_guards_list = handle_frontmatter_key(line, guards);
-        } else if in_guards_list {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            if let Some(rest) = trimmed
-                .strip_prefix('-')
-                .filter(|r| r.is_empty() || r.starts_with([' ', '\t']))
-            {
-                guards.push(clean_yaml_scalar(rest.trim()));
-            } else {
-                in_guards_list = false;
-            }
-        }
-    }
-    false
-}
-
-fn handle_frontmatter_key(line: &str, guards: &mut BoundedSet) -> bool {
-    let Some((raw_key, raw_val)) = line.split_once(':') else {
-        return false;
-    };
-    let key = raw_key.trim();
-    if key != "guards" && key != "svelo_rules" {
-        return false;
-    }
-    let val = raw_val.trim();
-    if val.is_empty() || val.starts_with('#') {
-        return true;
-    }
-    if val.starts_with('[') && val.ends_with(']') {
-        for item in val[1..val.len() - 1].split(',') {
-            if guards.is_full() {
-                break;
-            }
-            guards.push(clean_yaml_scalar(item.trim()));
-        }
-    }
-    false
-}
-
-fn clean_yaml_scalar(raw: &str) -> &str {
-    let bytes = raw.as_bytes();
-    if bytes.len() >= 2
-        && ((bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"')
-            || (bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\'')
-            || (bytes[0] == b'`' && bytes[bytes.len() - 1] == b'`'))
-    {
-        return raw[1..raw.len() - 1].trim();
-    }
-    raw.trim()
 }
 
 fn parse_adr_heading(line: &str) -> Option<(String, String)> {

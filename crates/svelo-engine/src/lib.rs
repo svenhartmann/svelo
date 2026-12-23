@@ -21,6 +21,7 @@ pub use world::{ArchitectureWorld, WorldCoverage, WorldEntity, architecture_worl
 mod adr_drift;
 #[cfg(test)]
 mod adr_drift_tests;
+mod adr_frontmatter;
 mod agent_init;
 #[cfg(test)]
 mod agent_init_tests;
