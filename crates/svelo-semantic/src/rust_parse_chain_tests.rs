@@ -143,3 +143,30 @@ fn imports_on_one_line_are_not_quadratic() {
     let ratio = large / small.max(0.001);
     assert!(ratio < 8.0, "ratio {ratio:.1}");
 }
+
+/// Every import copies its path: the sum over all `use` leaves of a file is bounded.
+#[test]
+fn use_segments_past_the_limit_are_a_warning() {
+    let flat = format!("use crate::{{{}}};", "X,".repeat(30_000));
+    let deep = format!("use {}{{{}}};", "a::".repeat(127), "b,".repeat(500));
+    let globs = format!("use {}{{{}}};", "a::".repeat(127), "*,".repeat(500));
+    let many = "use crate::a::X;\n".repeat(20_000);
+    for source in [flat, deep, globs, many] {
+        let warnings = warnings_of(&source);
+        let start: String = source.chars().take(40).collect();
+        assert!(
+            warnings.iter().any(|w| w.contains("nesting")),
+            "{start}: {} warnings",
+            warnings.len()
+        );
+    }
+}
+
+/// The largest real file sums 9,360 segments.
+#[test]
+fn use_segments_below_the_limit_parse() {
+    let body = "use crate::b::X as _;\n".repeat(12_000);
+    let (edges, warnings) = edges_beside(&body);
+    assert_eq!(warnings, Vec::<String>::new());
+    assert!(!edges.is_empty());
+}
