@@ -299,6 +299,7 @@ fn distinct_ids(mut findings: Vec<Finding>) -> Vec<Finding> {
 mod tests {
     use super::*;
     use svelo_core::{FindingKind, Severity};
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
 
     const RULES: [&str; 9] = [
         "navigation_literal",
@@ -1097,5 +1098,46 @@ public class ShipOrderCommandHandler
         write(dir.path(), &[("back/x.razor", DEAD_LINK)]);
         let allowed = svelo_core::CanonicalPath::canonical(front.as_path()).unwrap();
         assert_eq!(dead_links(&front, Some(&allowed)), 0);
+    }
+
+    /// `backends` entries and unquoted links into files that do not exist.
+    fn many_backends_and_links(backends: usize, links: usize) -> tempfile::TempDir {
+        let list: Vec<String> = (0..backends).map(|i| format!("\"../b{i}\"")).collect();
+        let config = format!(
+            "[views]\nbackends = [{}]\nconventions = [\"navigation_resolves\"]\n",
+            list.join(",")
+        );
+        let diagnostics: Vec<String> = (0..links)
+            .map(|i| format!(r#"{{"file":"x{i}.razor","line":1,"message":"Navigation target nowhere is not a route of this application."}}"#))
+            .collect();
+        let flow = format!(
+            r#"{{"definition":"ui-flow/v1","complete":true,"diagnostics":[{}]}}"#,
+            diagnostics.join(",")
+        );
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            &[
+                (".svelo/svelo.toml", &config),
+                (".svelo/ui-flow.json", &flow),
+            ],
+        );
+        dir
+    }
+
+    /// Both lists come from the checked repository: their product must not show.
+    #[test]
+    fn link_targets_cost_backends_plus_links_not_their_product() {
+        let (small, large) = (
+            many_backends_and_links(50, 4_000),
+            many_backends_and_links(100, 8_000),
+        );
+        let check = |dir: &Path| {
+            let config = crate::config::load_config(None, dir).unwrap().config;
+            std::hint::black_box(convention_findings(dir, &config));
+        };
+        let (s, l) = fastest_pair(3, || check(small.path()), || check(large.path()));
+        assert!(s >= MIN_SMALL_SECS, "small {s}s");
+        assert!(l / s < 3.0, "small {s}s, large {l}s, ratio {}", l / s);
     }
 }
