@@ -67,6 +67,8 @@ class GateTest(unittest.TestCase):
             self.assertRegex(result.stdout, rf"(?m)^{step}=0 ")
         calls = self.calls()
         self.assertIn("cargo clippy --workspace --all-targets --all-features --locked -- -D warnings", calls)
+        self.assertIn("cargo test --workspace --locked --no-fail-fast", calls)
+        self.assertIn("cargo test --workspace --all-features --locked --no-fail-fast", calls)
         svelo_bin = str(self.dir / "target" / "debug" / "svelo")
         for script_call in (
             f"python3 scripts/integration/smoke_cli.py {svelo_bin} --db",
@@ -96,14 +98,14 @@ class GateTest(unittest.TestCase):
         self.assertIn(
             "cargo clippy -p svelo-cli -p svelo-search --all-targets --locked -- -D warnings", calls
         )
-        self.assertIn("cargo test -p svelo-cli -p svelo-search --locked", calls)
+        self.assertIn("cargo test -p svelo-cli -p svelo-search --locked --no-fail-fast", calls)
         self.assertIn("cargo test --workspace --locked --no-run", calls)
 
     def test_rdeps_lib_runs_lib_tests_only_without_workspace_no_run(self):
         result = self.gate("rdeps-lib", "integ/x")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.calls()
-        self.assertIn("cargo test -p svelo-cli -p svelo-search --lib --locked", calls)
+        self.assertIn("cargo test -p svelo-cli -p svelo-search --lib --locked --no-fail-fast", calls)
         self.assertNotIn("cargo test --workspace --locked --no-run", calls)
         self.assertRegex(result.stdout, r"(?m)^test-lib=0 ")
         self.assertRegex(result.stdout, r"(?m)^architecture=0 ")

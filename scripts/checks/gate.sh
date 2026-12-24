@@ -109,13 +109,13 @@ run_mcp_smoke() {
 run fmt cargo fmt --all -- --check
 if [ "$mode" = full ]; then
     run clippy cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-    run test cargo test --workspace --locked
-    run test-db cargo test --workspace --all-features --locked
+    run test cargo test --workspace --locked --no-fail-fast
+    run test-db cargo test --workspace --all-features --locked --no-fail-fast
 elif [ "$mode" = rdeps-lib ]; then
     if [ -n "$pkgs" ]; then
         echo "crates: $(echo $pkgs)"
         args=$(printf -- '-p %s ' $pkgs)
-        run test-lib cargo test $args --lib --locked
+        run test-lib cargo test $args --lib --locked --no-fail-fast
     else
         echo "crates: none touched, test-lib skipped"
     fi
@@ -123,7 +123,7 @@ elif [ -n "$pkgs" ]; then
     echo "crates: $(echo $pkgs)"
     args=$(printf -- '-p %s ' $pkgs)
     run clippy cargo clippy $args --all-targets --locked -- -D warnings
-    run test cargo test $args --locked
+    run test cargo test $args --locked --no-fail-fast
     run test-build cargo test --workspace --locked --no-run
 else
     echo "crates: none touched, clippy and test skipped"
