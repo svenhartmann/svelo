@@ -2,13 +2,16 @@
 
 /svelo/
 
-# Regenerated analysis outputs; configs, baselines, scenarios and history remain trackable.
+# Regenerated analysis outputs; configs, baselines and scenarios remain trackable.
 **/.svelo/cache.json
+**/.svelo/coverage.json
 **/.svelo/graph.json
 **/.svelo/effective-config.json
 **/.svelo/security.json
 **/.svelo/services.json
+**/.svelo/history/
 **/.svelo/reports/
+**/.svelo/reviews/
 **/.svelo/graph.db*
 **/.svelo/.*.tmp
 **/.svelo/.gitignore
@@ -22,6 +25,8 @@
 
 # Downloaded upstream sources for the reproducible analysis examples.
 /examples/checkouts/
+# Local marketing showcase outputs.
+/docs/marketing/showcase-*/
 
 # Local Python bytecode and generated browser report.
 __pycache__/
