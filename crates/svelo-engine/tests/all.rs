@@ -20,6 +20,7 @@ mod graphql_contracts;
 mod knowledge_metrics;
 mod kotlin;
 mod kotlin_calls;
+mod lang_parity;
 mod measurement_runs;
 mod metric_gates;
 mod mutation_report;

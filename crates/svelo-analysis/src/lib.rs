@@ -63,6 +63,8 @@ mod plan_validation_layer_edge_tests;
 #[cfg(test)]
 mod plan_validation_merge_tests;
 #[cfg(test)]
+mod plan_validation_prop_tests;
+#[cfg(test)]
 mod plan_validation_tests;
 mod refactoring_brief;
 #[cfg(test)]
