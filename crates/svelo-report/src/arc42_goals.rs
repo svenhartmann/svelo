@@ -3,6 +3,7 @@
 //! from `arc42.rs`, which calls this module; importing it back would close
 //! a file cycle.
 
+use std::collections::HashMap;
 use std::fmt::Write;
 use svelo_core::{ArchitectureGoal, Config, DocLang, GoalAssessment, GoalStatus};
 
@@ -11,6 +12,8 @@ use crate::arc42_text::fill;
 type Cell = fn(&str) -> String;
 
 const FINDING_IDS: usize = 30;
+const BREACH_LIMIT: usize = 30;
+const MAX_BREACH_CHARS: usize = 512;
 
 fn status(l: DocLang, status: GoalStatus) -> &'static str {
     match status {
@@ -29,20 +32,84 @@ fn not_given(l: DocLang) -> &'static str {
     l.pick("not given", "nicht angegeben")
 }
 
-fn attribute(l: DocLang, goal: &ArchitectureGoal) -> &'static str {
-    goal.attribute.map_or(not_given(l), |a| a.as_str())
+fn attribute(l: DocLang, goal: &ArchitectureGoal) -> String {
+    let effective = goal
+        .attribute
+        .or_else(|| goal.sub_attribute.map(|s| s.parent()));
+    match (effective, goal.sub_attribute) {
+        (Some(attr), Some(sub)) => format!("{} / {}", attr.as_str(), sub.as_str()),
+        (Some(attr), None) => attr.as_str().into(),
+        (None, _) => not_given(l).into(),
+    }
+}
+
+fn is_line_sep(ch: char) -> bool {
+    matches!(
+        ch,
+        '\r' | '\n' | '\t' | '\u{0085}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
+fn clean_cell(cell: Cell, text: &str) -> String {
+    if !text
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    {
+        return cell(text);
+    }
+    let cleaned: String = text
+        .chars()
+        .take(MAX_BREACH_CHARS + 1)
+        .filter_map(|c| {
+            if is_line_sep(c) {
+                Some(' ')
+            } else if c.is_control() {
+                None
+            } else {
+                Some(c)
+            }
+        })
+        .collect();
+    cell(&cleaned)
+}
+
+fn sanitize_breach(text: &str) -> String {
+    let mut out = String::with_capacity(text.len().min(MAX_BREACH_CHARS));
+    let mut chars = text.chars();
+    for ch in chars.by_ref().take(MAX_BREACH_CHARS) {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            c if is_line_sep(c) => out.push(' '),
+            c if c.is_control() => {}
+            '\\' | '`' | '*' | '_' | '[' | ']' | '(' | ')' | '|' | '~' | '!' | '#' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            c => out.push(c),
+        }
+    }
+    if chars.next().is_some() {
+        out.push_str(" […]");
+    }
+    out
 }
 
 fn scope(l: DocLang, goal: &ArchitectureGoal, cell: Cell) -> String {
     if goal.scope.is_empty() {
         l.pick("Whole system", "Gesamtsystem").into()
     } else {
-        cell(&goal.scope.join(", "))
+        clean_cell(cell, &goal.scope.join(", "))
     }
 }
 
-fn assessment<'a>(goals: &'a [GoalAssessment], name: &str) -> Option<&'a GoalAssessment> {
-    goals.iter().find(|a| a.goal == name)
+fn assessment_index(goals: &[GoalAssessment]) -> HashMap<&str, &GoalAssessment> {
+    let mut map = HashMap::with_capacity(goals.len());
+    for a in goals {
+        map.entry(a.goal.as_str()).or_insert(a);
+    }
+    map
 }
 
 /// Chapter 1 rows: goal, priority, rationale, characteristic, scope, status.
@@ -53,6 +120,7 @@ pub(crate) fn goal_rows(
     limit: usize,
     cell: Cell,
 ) -> Vec<String> {
+    let by_name = assessment_index(goals);
     config
         .architecture
         .goals
@@ -61,12 +129,13 @@ pub(crate) fn goal_rows(
         .map(|g| {
             format!(
                 "| {} | {} | {} | {} | {} | {} |",
-                cell(&g.name),
-                cell(&g.priority),
-                cell(&g.rationale),
+                clean_cell(cell, &g.name),
+                clean_cell(cell, &g.priority),
+                clean_cell(cell, &g.rationale),
                 attribute(l, g),
                 scope(l, g, cell),
-                assessment(goals, &g.name)
+                by_name
+                    .get(g.name.as_str())
                     .map_or(l.pick("unknown", "unbekannt"), |a| status(l, a.status))
             )
         })
@@ -99,9 +168,10 @@ pub(crate) fn assessment_section(
         if text.trim().is_empty() {
             not_given(l).into()
         } else {
-            cell(text)
+            clean_cell(cell, text)
         }
     };
+    let by_name = assessment_index(goals);
     for goal in config.architecture.goals.iter().take(limit) {
         let _ = writeln!(
             out,
@@ -109,7 +179,7 @@ pub(crate) fn assessment_section(
             fill(
                 head,
                 &[
-                    &cell(&goal.name),
+                    &clean_cell(cell, &goal.name),
                     &attribute(l, goal),
                     &scope(l, goal, cell),
                     &given(&goal.priority),
@@ -122,7 +192,7 @@ pub(crate) fn assessment_section(
             l.pick("Scenario", "Szenario"),
             given(&goal.scenario)
         );
-        if let Some(a) = assessment(goals, &goal.name) {
+        if let Some(a) = by_name.get(goal.name.as_str()) {
             evidence_lines(l, &mut out, a);
         }
         out.push('\n');
@@ -140,40 +210,74 @@ pub(crate) fn goal_questions(l: DocLang, config: &Config, cell: Cell) -> Vec<Str
         .architecture
         .goals
         .iter()
-        .filter(|g| g.attribute.is_none())
-        .map(|g| fill(text, &[&cell(&g.name)]))
+        .filter(|g| g.attribute.is_none() && g.sub_attribute.is_none())
+        .map(|g| fill(text, &[&clean_cell(cell, &g.name)]))
         .collect()
+}
+
+fn finding_lines(l: DocLang, out: &mut String, a: &GoalAssessment) {
+    if a.findings.is_empty() {
+        return;
+    }
+    let ids: Vec<_> = a
+        .findings
+        .iter()
+        .take(FINDING_IDS)
+        .map(|id| format!("`{}`", id.replace('`', "'")))
+        .collect();
+    let more = a.findings.len().saturating_sub(FINDING_IDS);
+    let rest = if more > 0 {
+        fill(l.pick(" and {} more", " und {} weitere"), &[&more])
+    } else {
+        String::new()
+    };
+    let by_severity: Vec<_> = a
+        .finding_count_by_severity
+        .iter()
+        .map(|(severity, n)| format!("{severity} {n}"))
+        .collect();
+    let _ = writeln!(
+        out,
+        "- {} ({}; {}): {}{rest}",
+        l.pick("Findings", "Befunde"),
+        a.findings.len(),
+        by_severity.join(", "),
+        ids.join(", ")
+    );
+}
+
+fn breach_lines(l: DocLang, out: &mut String, a: &GoalAssessment) {
+    if a.threshold_breaches.is_empty() {
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "- {} ({}):",
+        l.pick("Threshold breaches", "Schwellenwert-Verstöße"),
+        a.threshold_breaches.len()
+    );
+    let limit_word = l.pick("limit", "Grenzwert");
+    for b in a.threshold_breaches.iter().take(BREACH_LIMIT) {
+        let _ = writeln!(
+            out,
+            "  - {} ({} vs. {limit_word} {}): {}",
+            sanitize_breach(&b.metric),
+            b.actual,
+            b.limit,
+            sanitize_breach(&b.message)
+        );
+    }
+    let more = a.threshold_breaches.len().saturating_sub(BREACH_LIMIT);
+    if more > 0 {
+        let rest = fill(l.pick("… and {} more", "… und {} weitere"), &[&more]);
+        let _ = writeln!(out, "  - {rest}");
+    }
 }
 
 fn evidence_lines(l: DocLang, out: &mut String, a: &GoalAssessment) {
     let _ = writeln!(out, "- Status: **{}**", status(l, a.status));
-    if !a.findings.is_empty() {
-        let ids: Vec<_> = a
-            .findings
-            .iter()
-            .take(FINDING_IDS)
-            .map(|id| format!("`{}`", id.replace('`', "'")))
-            .collect();
-        let more = a.findings.len().saturating_sub(FINDING_IDS);
-        let rest = if more > 0 {
-            fill(l.pick(" and {} more", " und {} weitere"), &[&more])
-        } else {
-            String::new()
-        };
-        let by_severity: Vec<_> = a
-            .finding_count_by_severity
-            .iter()
-            .map(|(severity, n)| format!("{severity} {n}"))
-            .collect();
-        let _ = writeln!(
-            out,
-            "- {} ({}; {}): {}{rest}",
-            l.pick("Findings", "Befunde"),
-            a.findings.len(),
-            by_severity.join(", "),
-            ids.join(", ")
-        );
-    }
+    finding_lines(l, out, a);
+    breach_lines(l, out, a);
     if !a.kpis.is_empty() {
         let kpis: Vec<_> = a
             .kpis

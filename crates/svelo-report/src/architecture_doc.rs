@@ -1,10 +1,13 @@
 //! Deterministic architecture documentation from the supplied analysis scope.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use svelo_core::{
-    Config, FindingKind, GoalAssessment, GoalStatus, Graph, LayerOrigin, Report, ReviewReport,
-    Severity, Status,
+    ArchitectureGoal, Config, FindingKind, GoalAssessment, GoalStatus, GoalThresholdBreach, Graph,
+    LayerOrigin, Report, ReviewReport, Severity, Status,
 };
+
+const BREACH_LIMIT: usize = 30;
+const MAX_BREACH_CHARS: usize = 512;
 
 /// Reproducible from the supplied inputs. The DSM is limited to 30 named
 /// nodes, finding sections to 50 items, and optional review rows to ten.
@@ -309,13 +312,18 @@ fn goal_section(out: &mut String, config: &Config, goals: &[GoalAssessment]) {
     if config.architecture.goals.is_empty() {
         out.push_str("No declared quality goals.\n");
     }
+    let mut by_name = HashMap::with_capacity(goals.len());
+    for a in goals {
+        by_name.entry(a.goal.as_str()).or_insert(a);
+    }
     for goal in &config.architecture.goals {
         let scope = if goal.scope.is_empty() {
             "whole system".into()
         } else {
             list(&goal.scope)
         };
-        let status = match goals.iter().find(|a| a.goal == goal.name) {
+        let assessment = by_name.get(goal.name.as_str()).copied();
+        let status = match assessment {
             None => "unknown".into(),
             Some(a) if a.findings.is_empty() => goal_status(a.status).to_string(),
             Some(a) => format!("{} ({})", goal_status(a.status), bounded_names(&a.findings)),
@@ -326,14 +334,47 @@ fn goal_section(out: &mut String, config: &Config, goals: &[GoalAssessment]) {
             md(&goal.name),
             specified(&goal.priority),
             specified(&goal.rationale),
-            goal.attribute.map_or("unspecified", |a| a.as_str()),
+            goal_characteristic(goal),
         );
         if !goal.scenario.trim().is_empty() {
             let _ = writeln!(out, "  - Scenario: {}", md(&goal.scenario));
         }
+        if let Some(a) = assessment {
+            goal_breaches(out, &a.threshold_breaches);
+        }
     }
     if !goals.is_empty() {
         out.push_str("\nA status describes the available evidence (static analysis, review KPIs and saved reports under `.svelo/`), not whether a goal is reached; see ADR 0003 for the fixed mapping.\n");
+    }
+}
+fn goal_characteristic(goal: &ArchitectureGoal) -> String {
+    let effective = goal
+        .attribute
+        .or_else(|| goal.sub_attribute.map(|s| s.parent()));
+    match (effective, goal.sub_attribute) {
+        (Some(attr), Some(sub)) => format!("{} / {}", attr.as_str(), sub.as_str()),
+        (Some(attr), None) => attr.as_str().into(),
+        (None, _) => "unspecified".into(),
+    }
+}
+fn goal_breaches(out: &mut String, breaches: &[GoalThresholdBreach]) {
+    if breaches.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "  - Threshold breaches ({}):", breaches.len());
+    for b in breaches.iter().take(BREACH_LIMIT) {
+        let _ = writeln!(
+            out,
+            "    - {} ({} vs. limit {}): {}",
+            md_bounded(&b.metric, MAX_BREACH_CHARS),
+            b.actual,
+            b.limit,
+            md_bounded(&b.message, MAX_BREACH_CHARS),
+        );
+    }
+    let more = breaches.len().saturating_sub(BREACH_LIMIT);
+    if more > 0 {
+        let _ = writeln!(out, "    - … {more} more");
     }
 }
 fn goal_status(status: GoalStatus) -> &'static str {
@@ -377,20 +418,35 @@ fn bounded_names(names: &[String]) -> String {
     }
     value
 }
-pub(crate) fn md(value: &str) -> String {
-    let mut out = String::new();
-    for character in value.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '\r' | '\n' | '\t' => out.push(' '),
-            character if character.is_ascii_punctuation() => {
-                out.push('\\');
-                out.push(character);
-            }
-            character => out.push(character),
+fn push_md_char(out: &mut String, character: char) {
+    match character {
+        '&' => out.push_str("&amp;"),
+        '<' => out.push_str("&lt;"),
+        '>' => out.push_str("&gt;"),
+        '\r' | '\n' | '\t' | '\u{0085}' | '\u{2028}' | '\u{2029}' => out.push(' '),
+        c if c.is_control() => {}
+        c if c.is_ascii_punctuation() => {
+            out.push('\\');
+            out.push(c);
         }
+        c => out.push(c),
+    }
+}
+fn md_bounded(value: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(value.len().min(max_chars));
+    let mut chars = value.chars();
+    for character in chars.by_ref().take(max_chars) {
+        push_md_char(&mut out, character);
+    }
+    if chars.next().is_some() {
+        out.push_str(" […]");
+    }
+    out
+}
+pub(crate) fn md(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for character in value.chars() {
+        push_md_char(&mut out, character);
     }
     out
 }
