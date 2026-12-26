@@ -144,6 +144,8 @@ mod project_set;
 mod quality_findings;
 mod quality_gate;
 mod quality_goals;
+#[cfg(test)]
+mod quality_goals_security_tests;
 mod quality_goals_sources;
 #[cfg(test)]
 mod quality_goals_tests;
