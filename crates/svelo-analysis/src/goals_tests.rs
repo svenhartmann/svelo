@@ -68,7 +68,7 @@ fn characteristics_without_svelo_evidence_are_not_assessable() {
     ] {
         let out = assess_goals(
             &[goal("G", Some(attribute), &[])],
-            &[cycle.clone()],
+            std::slice::from_ref(&cycle),
             None,
             &[],
         )
@@ -92,7 +92,7 @@ fn characteristics_without_svelo_evidence_are_not_assessable() {
     ] {
         let out = assess_goals(
             &[goal("G", Some(attribute), &[])],
-            &[cycle.clone()],
+            std::slice::from_ref(&cycle),
             None,
             &[],
         )
