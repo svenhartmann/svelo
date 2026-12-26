@@ -250,16 +250,7 @@ fn run(cli: &Cli) -> i32 {
             &report,
             &loaded,
         ),
-        Command::Check(args) => check_cmd::run(
-            cli,
-            &root,
-            &loaded,
-            &graph,
-            &report,
-            args.baseline.as_ref().map(Option::as_deref),
-            args.base.as_deref(),
-            args.fail_on_acd_regression,
-        ),
+        Command::Check(args) => check_cmd::run(cli, &root, &loaded, &graph, &report, args),
         Command::Metrics(args::MetricsArgs { extended: true, .. }) => {
             engineering_cmd::run(cli, &root, &loaded, &graph)
         }

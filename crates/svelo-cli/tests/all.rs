@@ -42,6 +42,7 @@ mod pr_comment_cli;
 mod preflight_cli;
 mod project_files_cli;
 mod quality_cli;
+mod quality_goal_gate;
 mod report_cli;
 mod review_cli;
 mod review_decision_cli;
