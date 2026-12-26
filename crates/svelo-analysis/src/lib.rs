@@ -37,10 +37,12 @@ mod fitness_encapsulation;
 #[cfg(test)]
 mod fitness_encapsulation_tests;
 mod goals;
+mod goals_eval;
 // Declared here, not in goals.rs: a test file importing its parent back
 // would close a file cycle.
 #[cfg(test)]
 mod goals_tests;
+mod goals_thresholds;
 mod health;
 mod hotspot_profiles;
 #[cfg(test)]

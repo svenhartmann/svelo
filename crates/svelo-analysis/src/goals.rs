@@ -2,11 +2,14 @@
 //! docs/adr/0003-quality-goal-assessment.md. A goal is linked to findings
 //! only through its declared ISO/IEC 25010 characteristic; nothing is
 //! inferred from goal names, and no outcome reads as "goal met".
+use crate::goals_eval::{apply_imported_source, finding_matches_sub_attribute, push_finding};
+use crate::goals_thresholds::evaluate_thresholds;
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use std::collections::BTreeMap;
 use svelo_core::{
     ArchitectureGoal, EvidenceSource, Finding, FindingKind, GoalAssessment, GoalEvidenceSource,
-    GoalKpi, GoalStatus, ImportedEvidence, QualityAttribute, ReviewKpis, Severity, SveloError,
+    GoalKpi, GoalStatus, ImportedEvidence, QualityAttribute, QualitySubAttribute, ReviewKpis,
+    Severity, SveloError,
 };
 
 const NO_FINDINGS: &str = "No findings from the available sources; absent findings are not proof that the goal is reached.";
@@ -40,20 +43,39 @@ pub fn finding_attribute(kind: FindingKind) -> QualityAttribute {
 pub fn goal_evidence_sources(attribute: QualityAttribute) -> &'static [EvidenceSource] {
     use EvidenceSource::*;
     match attribute {
-        QualityAttribute::Maintainability => &[StaticAnalysis, ReviewKpis, SearchDefinitions],
-        QualityAttribute::Security => &[DependencyAdvisories],
-        QualityAttribute::PerformanceEfficiency => &[MeasurementRuns, SearchDefinitions],
+        QualityAttribute::Maintainability => &[
+            StaticAnalysis,
+            ReviewKpis,
+            SearchDefinitions,
+            HotspotProfiles,
+            QualitySarif,
+            TestabilitySignals,
+        ],
+        QualityAttribute::Security => &[
+            DependencyAdvisories,
+            TrustBoundaries,
+            ObservabilitySignals,
+            QualitySarif,
+        ],
+        QualityAttribute::PerformanceEfficiency => &[
+            MeasurementRuns,
+            RuntimeProfile,
+            StaticPerformance,
+            SearchDefinitions,
+        ],
         QualityAttribute::Reliability => &[
             TestResults,
             Coverage,
             Mutation,
             MeasurementRuns,
+            ResilienceSignals,
+            ObservabilitySignals,
             SearchDefinitions,
         ],
+        QualityAttribute::Compatibility => &[ApiContracts, DataContracts],
+        QualityAttribute::Portability => &[PortabilitySignals],
         QualityAttribute::FunctionalSuitability
-        | QualityAttribute::Compatibility
         | QualityAttribute::Usability
-        | QualityAttribute::Portability
         | QualityAttribute::Safety => &[],
     }
 }
@@ -95,10 +117,13 @@ struct Evidence<'a> {
 
 impl Evidence<'_> {
     fn assess(&self, goal: &ArchitectureGoal, scope: &GlobSet) -> GoalAssessment {
+        let effective_attribute = goal
+            .attribute
+            .or_else(|| goal.sub_attribute.map(QualitySubAttribute::parent));
         let mut out = GoalAssessment {
             goal: goal.name.clone(),
             priority: goal.priority.clone(),
-            attribute: goal.attribute,
+            attribute: effective_attribute,
             sub_attribute: goal.sub_attribute,
             scope: goal.scope.clone(),
             status: GoalStatus::Unclassified,
@@ -109,7 +134,7 @@ impl Evidence<'_> {
             threshold_breaches: vec![],
             gaps: vec![],
         };
-        let Some(attribute) = goal.attribute else {
+        let Some(attribute) = effective_attribute else {
             out.gaps.push(format!(
                 "Which ISO 25010 characteristic does {:?} address?",
                 goal.name
@@ -132,12 +157,9 @@ impl Evidence<'_> {
                 present: self.present(source),
             })
             .collect();
-        let usable = match attribute {
-            QualityAttribute::Maintainability => self.maintainability(&mut out, scope),
-            QualityAttribute::Security => self.security(&mut out),
-            _ => self.imported_counts(&mut out),
-        };
-        out.status = if !out.findings.is_empty() {
+        let usable = self.collect_evidence(&mut out, attribute, sources, scope);
+        evaluate_thresholds(&mut out, &goal.thresholds, usable);
+        out.status = if !out.findings.is_empty() || !out.threshold_breaches.is_empty() {
             GoalStatus::Findings
         } else if usable {
             out.gaps.push(NO_FINDINGS.into());
@@ -160,18 +182,36 @@ impl Evidence<'_> {
         self.imported.iter().find(|e| e.source == source)
     }
 
-    /// Report findings in scope plus project-wide review KPIs.
-    fn maintainability(&self, out: &mut GoalAssessment, scope: &GlobSet) -> bool {
+    fn collect_evidence(
+        &self,
+        out: &mut GoalAssessment,
+        attribute: QualityAttribute,
+        sources: &[EvidenceSource],
+        scope: &GlobSet,
+    ) -> bool {
+        if attribute == QualityAttribute::Maintainability {
+            self.collect_static_findings(out, scope);
+            self.collect_review_kpis(out);
+            self.collect_imported(out, attribute, sources, scope, false);
+            return true;
+        }
+        self.collect_imported(out, attribute, sources, scope, true)
+    }
+
+    fn collect_static_findings(&self, out: &mut GoalAssessment, scope: &GlobSet) {
         for finding in self.findings {
             let in_scope =
                 out.scope.is_empty() || finding.nodes.iter().any(|node| scope.is_match(node));
-            if finding_attribute(finding.kind) == QualityAttribute::Maintainability && in_scope {
-                out.findings.push(finding.id.clone());
-                *out.finding_count_by_severity
-                    .entry(severity_name(finding.severity).into())
-                    .or_default() += 1;
+            if finding_attribute(finding.kind) == QualityAttribute::Maintainability
+                && finding_matches_sub_attribute(finding.kind, out.sub_attribute)
+                && in_scope
+            {
+                push_finding(out, finding.id.clone(), severity_name(finding.severity));
             }
         }
+    }
+
+    fn collect_review_kpis(&self, out: &mut GoalAssessment) {
         match self.kpis {
             Some(kpis) => out.kpis = maintainability_kpis(kpis),
             None => out
@@ -183,100 +223,56 @@ impl Evidence<'_> {
                 "Review KPIs are project-wide; the goal's scope is not applied to them.".into(),
             );
         }
-        self.apply_search_advisories(out, QualityAttribute::Maintainability);
-        true
     }
 
-    fn apply_search_advisories(&self, out: &mut GoalAssessment, attr: QualityAttribute) {
-        let Some(snap) = self.snapshot(EvidenceSource::SearchDefinitions) else {
-            return;
-        };
-        if !out.scope.is_empty() {
-            out.gaps.push(
-                "Search definitions are project-wide; the goal's scope is not applied to them."
-                    .into(),
-            );
-            return;
-        }
-        for adv in &snap.advisories {
-            let rule = adv
-                .id
-                .strip_prefix("es-")
-                .and_then(|rest| rest.split(':').next())
-                .unwrap_or("");
-            if svelo_core::search_rule(rule).and_then(|r| r.attribute) == Some(attr) {
-                out.findings.push(adv.id.clone());
-                *out.finding_count_by_severity
-                    .entry(adv.severity.clone())
-                    .or_default() += 1;
-            }
-        }
-    }
-
-    fn security(&self, out: &mut GoalAssessment) -> bool {
-        let Some(scan) = self.snapshot(EvidenceSource::DependencyAdvisories) else {
-            out.gaps.push("No saved dependency security scan (.svelo/security.json); run svelo security explicitly.".into());
-            return false;
-        };
-        note_status(out, scan);
-        if !out.scope.is_empty() {
-            out.gaps.push("Dependency advisories name manifests, not modules; they are not assigned to a scoped goal.".into());
-            return false;
-        }
-        for advisory in &scan.advisories {
-            out.findings
-                .push(format!("{}@{}", advisory.id, advisory.package));
-            *out.finding_count_by_severity
-                .entry(advisory.severity.clone())
-                .or_default() += 1;
-        }
-        true
-    }
-
-    /// Imported runtime and test evidence: presence and the readers' counts.
-    fn imported_counts(&self, out: &mut GoalAssessment) -> bool {
+    fn collect_imported(
+        &self,
+        out: &mut GoalAssessment,
+        attribute: QualityAttribute,
+        sources: &[EvidenceSource],
+        scope: &GlobSet,
+        report_missing: bool,
+    ) -> bool {
         let mut usable = false;
-        for source in out.evidence_sources.clone() {
-            let Some(snapshot) = self.snapshot(source.source) else {
-                out.gaps
-                    .push(format!("No imported {} evidence.", source.source.as_str()));
+        let mut has_kpis = false;
+        for &source in sources {
+            if matches!(
+                source,
+                EvidenceSource::StaticAnalysis | EvidenceSource::ReviewKpis
+            ) {
+                continue;
+            }
+            let Some(snapshot) = self.snapshot(source) else {
+                if report_missing {
+                    push_missing_gap(out, source);
+                }
                 continue;
             };
-            usable = true;
-            note_status(out, snapshot);
-            out.kpis.extend(snapshot.kpis.iter().map(|kpi| GoalKpi {
-                name: format!("{}.{}", source.source.as_str(), kpi.name),
-                value: kpi.value,
-            }));
-            if source.source == EvidenceSource::SearchDefinitions
-                && let Some(attr) = out.attribute
-            {
-                self.apply_search_advisories(out, attr);
+            if apply_imported_source(out, attribute, snapshot, scope) {
+                usable = true;
+                if !snapshot.kpis.is_empty() {
+                    has_kpis = true;
+                }
             }
         }
-        if usable {
+        if has_kpis && !out.scope.is_empty() {
             out.gaps.push(
-                "Imported evidence is reported as counts only; Svelo derives no findings from it."
-                    .into(),
+                "Imported counts are project-wide; the goal's scope is not applied to them.".into(),
             );
-            if !out.scope.is_empty() {
-                out.gaps.push(
-                    "Imported counts are project-wide; the goal's scope is not applied to them."
-                        .into(),
-                );
-            }
         }
         usable
     }
 }
 
-fn note_status(out: &mut GoalAssessment, snapshot: &ImportedEvidence) {
-    if snapshot.status != "ready" {
-        out.gaps.push(format!(
-            "{} evidence is {}.",
-            snapshot.source.as_str(),
-            snapshot.status
-        ));
+fn push_missing_gap(out: &mut GoalAssessment, source: EvidenceSource) {
+    if source == EvidenceSource::DependencyAdvisories {
+        out.gaps.push(
+            "No saved dependency security scan (.svelo/security.json); run svelo security explicitly."
+                .into(),
+        );
+    } else {
+        out.gaps
+            .push(format!("No imported {} evidence.", source.as_str()));
     }
 }
 
