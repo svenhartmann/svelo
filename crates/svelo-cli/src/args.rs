@@ -1103,7 +1103,7 @@ pub(crate) struct CheckArgs {
     /// Evaluate all declared `[[architecture.goals]]` in the gate and fail on
     /// goal findings or threshold breaches (opt-in; `enforce = true` goals
     /// always run).
-    #[arg(long)]
+    #[arg(long, conflicts_with = "changed")]
     pub(crate) fail_on_goal_findings: bool,
 }
 

@@ -125,6 +125,11 @@ impl SveloTools {
         Parameters(params): Parameters<CheckParams>,
     ) -> Result<String, ErrorData> {
         if let Some(changed) = params.changed.as_deref().filter(|c| !c.is_empty()) {
+            if params.fail_on_goal_findings == Some(true) {
+                return Err(tools::invalid_params(
+                    "changed cannot be combined with fail_on_goal_findings",
+                ));
+            }
             return incremental_tools::run_check_changed(
                 &self.root,
                 params.path.as_deref(),
