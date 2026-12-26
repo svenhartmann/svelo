@@ -179,27 +179,28 @@ pub fn view_notes(root: &Path, config: &Config) -> Result<ViewNotes, String> {
 pub fn accepted_by_note(notes: &ViewNotes, finding: &Finding) -> bool {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let today =
-        || crate::review_register::iso_from_unix(now.map_or(0, |d| d.as_secs()))[..10].to_string();
+        crate::review_register::iso_from_unix(now.map_or(0, |d| d.as_secs()))[..10].to_string();
+    let valid_expiry = |d: &ReviewDecision| {
+        d.expires_on.as_deref().is_none_or(|last| {
+            crate::review_register::is_valid_iso_date(last) && last >= today.as_str()
+        })
+    };
+    let valid_adr = |d: &ReviewDecision| {
+        d.adr_link
+            .as_deref()
+            .is_some_and(crate::review_register::is_valid_adr_link)
+    };
     match finding.kind {
-        FindingKind::Convention => notes.get(&finding.id).is_some_and(|d| {
-            d.decision == DecisionKind::AcceptRisk
-                && d.expires_on.as_ref().is_none_or(|last| *last >= today())
-        }),
+        FindingKind::Convention => notes
+            .get(&finding.id)
+            .is_some_and(|d| d.decision == DecisionKind::AcceptRisk && valid_expiry(d)),
         FindingKind::FitnessRule if !crate::fitness::is_non_suppressible_fitness(&finding.id) => {
             notes.get(&finding.id).is_some_and(|d| {
-                d.decision == DecisionKind::AcceptRisk
-                    && d.adr_link
-                        .as_deref()
-                        .is_some_and(|link| !link.trim().is_empty())
-                    && d.expires_on.as_ref().is_none_or(|last| *last >= today())
+                d.decision == DecisionKind::AcceptRisk && valid_adr(d) && valid_expiry(d)
             })
         }
         FindingKind::QualityGoal => notes.get(&finding.id).is_some_and(|d| {
-            d.decision == DecisionKind::AcceptRisk
-                && d.adr_link
-                    .as_deref()
-                    .is_some_and(|link| !link.trim().is_empty())
-                && d.expires_on.as_ref().is_none_or(|last| *last >= today())
+            d.decision == DecisionKind::AcceptRisk && valid_adr(d) && valid_expiry(d)
         }),
         _ => false,
     }

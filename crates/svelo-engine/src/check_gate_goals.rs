@@ -51,10 +51,21 @@ pub fn goal_gate_findings(
         report.review_kpis.as_ref(),
     );
     let mut emitter = GoalEmitter::new(&by_id);
-    for (goal, assessment) in goals.iter().zip(&assessments) {
-        if fail_all_goals || goal.enforce {
-            emitter.collect_goal(assessment);
+    for (idx, (goal, assessment)) in goals.iter().zip(&assessments).enumerate() {
+        if !(fail_all_goals || goal.enforce) {
+            continue;
         }
+        if emitter.is_full() {
+            let remaining: usize = goals[idx..]
+                .iter()
+                .zip(&assessments[idx..])
+                .filter(|(g, _)| fail_all_goals || g.enforce)
+                .map(|(_, a)| a.findings.len() + a.threshold_breaches.len())
+                .sum();
+            emitter.add_omitted(remaining);
+            break;
+        }
+        emitter.collect_goal(assessment);
     }
     emitter.finish()
 }
@@ -78,12 +89,14 @@ pub fn apply_goal_baseline(findings: &mut Vec<Finding>, baseline: Option<&Baseli
     findings
         .retain(|f| f.kind != FindingKind::QualityGoal || !baseline.quality_goals.contains(&f.id));
     findings.extend(baseline.quality_goals.difference(&current).map(|id| {
+        let safe_id = sanitize_text(id, MAX_REASON_BYTES);
+        let display_id = safe_id.replace('`', "'");
         goal_finding(
-            id.clone(),
+            safe_id,
             Severity::Info,
             Vec::new(),
             Vec::new(),
-            format!("Fixed: `{id}` no longer occurs; remove it from the baseline."),
+            format!("Fixed: `{display_id}` no longer occurs; remove it from the baseline."),
         )
     }));
 }
@@ -105,8 +118,20 @@ impl<'a> GoalEmitter<'a> {
         }
     }
 
+    fn is_full(&self) -> bool {
+        self.out.len() >= MAX_GOAL_GATE_FINDINGS
+    }
+
+    fn add_omitted(&mut self, count: usize) {
+        self.omitted = self.omitted.saturating_add(count);
+    }
+
     fn collect_goal(&mut self, assessment: &GoalAssessment) {
         if assessment.findings.is_empty() && assessment.threshold_breaches.is_empty() {
+            return;
+        }
+        if self.is_full() {
+            self.add_omitted(assessment.findings.len() + assessment.threshold_breaches.len());
             return;
         }
         let slug = slugify_goal(&assessment.goal);
@@ -127,10 +152,10 @@ impl<'a> GoalEmitter<'a> {
         ids.sort_unstable();
         ids.dedup();
         let mut emitted = 0usize;
-        for finding_id in ids {
-            if emitted >= MAX_FINDINGS_PER_GOAL {
-                self.omitted += 1;
-                continue;
+        for (idx, finding_id) in ids.iter().enumerate() {
+            if self.is_full() || emitted >= MAX_FINDINGS_PER_GOAL {
+                self.add_omitted(ids.len() - idx);
+                break;
             }
             let suffix = sanitize_suffix(finding_id);
             let id = format!("goal:{slug}:{suffix}");
@@ -174,14 +199,18 @@ impl<'a> GoalEmitter<'a> {
         display: &str,
         attr: &str,
     ) {
+        if self.is_full() {
+            self.add_omitted(assessment.threshold_breaches.len());
+            return;
+        }
         let mut breaches: Vec<&GoalThresholdBreach> =
             assessment.threshold_breaches.iter().collect();
         breaches.sort_by(|a, b| a.metric.cmp(&b.metric));
         let mut emitted = 0usize;
-        for breach in breaches {
-            if emitted >= MAX_FINDINGS_PER_GOAL {
-                self.omitted += 1;
-                continue;
+        for (idx, breach) in breaches.iter().enumerate() {
+            if self.is_full() || emitted >= MAX_FINDINGS_PER_GOAL {
+                self.add_omitted(breaches.len() - idx);
+                break;
             }
             let suffix = sanitize_suffix(&breach.metric);
             let id = format!("goal:{slug}:{suffix}");
@@ -200,11 +229,11 @@ impl<'a> GoalEmitter<'a> {
         evidence: Vec<Ref>,
         message: String,
     ) -> bool {
-        if !self.seen.insert(id.clone()) {
+        if self.is_full() {
+            self.add_omitted(1);
             return false;
         }
-        if self.out.len() >= MAX_GOAL_GATE_FINDINGS {
-            self.omitted += 1;
+        if !self.seen.insert(id.clone()) {
             return false;
         }
         self.out
@@ -295,12 +324,16 @@ fn finish_id_segment(
     out
 }
 
+fn is_line_or_control(ch: char) -> bool {
+    ch.is_control() || matches!(ch, '\u{0085}' | '\u{2028}' | '\u{2029}')
+}
+
 fn sanitize_text(raw: &str, max_bytes: usize) -> String {
     let budget = max_bytes.saturating_sub(3);
     let mut out = String::with_capacity(raw.len().min(max_bytes));
     let mut truncated = false;
     for ch in raw.chars() {
-        let cleaned = if ch.is_control() { ' ' } else { ch };
+        let cleaned = if is_line_or_control(ch) { ' ' } else { ch };
         if cleaned == ' ' && out.ends_with(' ') {
             continue;
         }

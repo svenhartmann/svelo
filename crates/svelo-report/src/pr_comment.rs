@@ -24,16 +24,25 @@ use svelo_core::{
 use crate::arc42_text::cell;
 pub use crate::pr_comment_diagram::append_delta_diagram;
 
+fn is_line_or_control(ch: char) -> bool {
+    ch.is_control() || matches!(ch, '\u{0085}' | '\u{2028}' | '\u{2029}')
+}
+
 /// User text on one line, Markdown-escaped, `@team` never a live mention.
 fn text(value: &str) -> String {
-    cell(value).replace('@', "\\@")
+    let normalized: String = value
+        .chars()
+        .take(513)
+        .map(|ch| if is_line_or_control(ch) { ' ' } else { ch })
+        .collect();
+    cell(&normalized).replace('@', "\\@")
 }
 
 /// A code span on one line that no backtick or control char inside can break.
 fn code(value: &str) -> String {
     let mut cleaned = String::with_capacity(value.len().min(512));
     for ch in value.chars().take(512) {
-        if ch.is_control() {
+        if is_line_or_control(ch) {
             cleaned.push(' ');
         } else if ch == '`' {
             cleaned.push('\'');
@@ -344,9 +353,22 @@ fn push_overflow_line(out: &mut String, total: usize, label: &str) {
 }
 
 /// True for `http://`, `https://`, or safe relative paths (no scheme such as
-/// `javascript:`, `data:`, `file:`, and no protocol-relative `//` or UNC `\\`).
+/// `javascript:`, `data:`, `file:`, no HTML-entity escapes `&`/`;`, no control
+/// or invisible/separator chars, and no protocol-relative `//` or UNC `\\`).
 fn is_safe_adr_link(link: &str) -> bool {
-    let unsafe_char = |c: char| c.is_whitespace() || c.is_control() || "()<>[]`\\".contains(c);
+    let unsafe_char = |c: char| {
+        c.is_whitespace()
+            || is_line_or_control(c)
+            || matches!(
+                c,
+                '\u{00AD}'
+                    | '\u{200B}'..='\u{200F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2060}'..='\u{206F}'
+                    | '\u{FEFF}'
+            )
+            || "()<>[]`\\&;\"'".contains(c)
+    };
     if link.is_empty() || link.chars().any(unsafe_char) || link.starts_with("//") {
         return false;
     }

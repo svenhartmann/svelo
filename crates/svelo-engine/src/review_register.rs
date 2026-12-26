@@ -256,20 +256,74 @@ fn open_lock_file(root: &Path) -> std::io::Result<std::fs::File> {
         .open(path)
 }
 
+/// True iff `date` is a strict proleptic Gregorian calendar date `YYYY-MM-DD`.
+pub(crate) fn is_valid_iso_date(date: &str) -> bool {
+    let b = date.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let digits = |slice: &[u8]| slice.iter().all(u8::is_ascii_digit);
+    if !digits(&b[0..4]) || !digits(&b[5..7]) || !digits(&b[8..10]) {
+        return false;
+    }
+    let year: u32 = date[0..4].parse().unwrap_or(0);
+    let month: u32 = date[5..7].parse().unwrap_or(0);
+    let day: u32 = date[8..10].parse().unwrap_or(0);
+    let leap = (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400);
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=max_day).contains(&day)
+}
+
+/// True iff `link` is a non-empty ADR reference free of control, line-break,
+/// zero-width, and bidi-override characters.
+pub(crate) fn is_valid_adr_link(link: &str) -> bool {
+    if link.trim().is_empty() {
+        return false;
+    }
+    !link.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{00AD}'
+                    | '\u{200B}'..='\u{200F}'
+                    | '\u{2028}'..='\u{202E}'
+                    | '\u{2060}'..='\u{206F}'
+                    | '\u{FEFF}'
+            )
+    })
+}
+
 /// `[review] adr_required_on_accept_risk` (R30): with the gate on, an
 /// accepted risk without an ADR link is refused. The one rule for every
 /// way a decision is recorded: CLI, MCP, the import and the desktop.
 pub fn check_adr_gate(root: &Path, decisions: &[ReviewDecision]) -> Result<(), SveloError> {
+    let invalid_expiry = decisions.iter().any(|d| {
+        d.decision == DecisionKind::AcceptRisk
+            && d.expires_on
+                .as_deref()
+                .is_some_and(|date| !is_valid_iso_date(date))
+    });
+    if invalid_expiry {
+        return Err(SveloError::Analysis(
+            "accept-risk expires_on must be a valid ISO calendar date (YYYY-MM-DD)".into(),
+        ));
+    }
     let fitness_missing = decisions.iter().any(|d| {
         d.decision == DecisionKind::AcceptRisk
             && d.finding_ref.starts_with("fitness:")
             && d.adr_link
                 .as_deref()
-                .is_none_or(|link| link.trim().is_empty())
+                .is_none_or(|link| !is_valid_adr_link(link))
     });
     if fitness_missing {
         return Err(SveloError::Analysis(
-            "accept-risk on a fitness rule finding (fitness:*) requires a non-empty adr_link (ADR 0032)".into(),
+            "accept-risk on a fitness rule finding (fitness:*) requires a valid non-empty adr_link (ADR 0032)".into(),
         ));
     }
     let goal_missing = decisions.iter().any(|d| {
@@ -277,18 +331,18 @@ pub fn check_adr_gate(root: &Path, decisions: &[ReviewDecision]) -> Result<(), S
             && d.finding_ref.starts_with("goal:")
             && d.adr_link
                 .as_deref()
-                .is_none_or(|link| link.trim().is_empty())
+                .is_none_or(|link| !is_valid_adr_link(link))
     });
     if goal_missing {
         return Err(SveloError::Analysis(
-            "accept-risk on a quality goal finding (goal:*) requires a non-empty adr_link (ADR 0003)".into(),
+            "accept-risk on a quality goal finding (goal:*) requires a valid non-empty adr_link (ADR 0003)".into(),
         ));
     }
     let missing = decisions.iter().any(|d| {
         d.decision == DecisionKind::AcceptRisk
             && d.adr_link
                 .as_deref()
-                .is_none_or(|link| link.trim().is_empty())
+                .is_none_or(|link| !is_valid_adr_link(link))
     });
     if missing
         && crate::config::load_config(None, root)?
@@ -297,7 +351,7 @@ pub fn check_adr_gate(root: &Path, decisions: &[ReviewDecision]) -> Result<(), S
             .adr_required_on_accept_risk
     {
         return Err(SveloError::Analysis(
-            "[review] adr_required_on_accept_risk is set: an accept-risk decision needs an ADR link"
+            "[review] adr_required_on_accept_risk is set: an accept-risk decision needs a valid ADR link"
                 .into(),
         ));
     }
