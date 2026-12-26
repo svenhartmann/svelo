@@ -28,6 +28,8 @@ pub mod service_data_classification;
 #[cfg(test)]
 mod service_data_classification_tests;
 mod service_flows;
+pub mod service_observability;
+mod service_observability_scan;
 #[cfg(test)]
 mod service_observability_tests;
 mod service_projects;
@@ -47,5 +49,6 @@ pub use graphql_model::{
 };
 pub use odcs_changes::{compare_odcs_baseline, save_odcs_baseline};
 pub use service_data_classification::{finalize_classifications, scan_custom_annotations};
+pub use service_observability::analyze_observability;
 pub use service_resilience::analyze_resilience;
 pub use services::{analyze_service_set, analyze_services, analyze_services_with_config};
