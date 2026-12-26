@@ -640,4 +640,64 @@ mod tests {
         );
         assert_eq!(md, second, "PR comment rendering must be byte-identical");
     }
+
+    fn goal_finding(id: &str, msg: &str) -> Finding {
+        Finding {
+            kind: FindingKind::QualityGoal,
+            id: id.into(),
+            severity: svelo_core::Severity::Error,
+            message: Some(msg.into()),
+            evidence: vec![],
+            nodes: vec![],
+            edge_count: 0,
+            cycles_sampled: 0,
+            sampling: None,
+            suggested_cuts: vec![],
+        }
+    }
+
+    fn goal_decision(id: &str, finding_ref: &str, adr_link: &str) -> ReviewDecision {
+        ReviewDecision {
+            id: id.into(),
+            finding_ref: finding_ref.into(),
+            decision: DecisionKind::AcceptRisk,
+            adr_link: Some(adr_link.into()),
+            note: "accepted".into(),
+            author: "alice".into(),
+            ts: "2026-12-26T00:00:00Z".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn quality_goal_section_omits_when_empty_and_sanitizes_untrusted_text() {
+        let base = ts_cyclic(&["src/a.ts"]);
+        let mut md = render_pr_comment(&base, &base, &ReviewRegister::default());
+        let before = md.clone();
+        append_quality_goal_section(&mut md, &[], &[], &ReviewRegister::default());
+        assert_eq!(md, before, "byte-identical without quality goal data");
+
+        let base_findings = vec![goal_finding("goal:reliability:old-id", "fixed breach")];
+        let current_findings = vec![goal_finding(
+            "goal:sec`\n### Forged:cve-1",
+            "Goal \"Evil\n### Fake\" @org/team (security): breach",
+        )];
+        let register = ReviewRegister {
+            version: 1,
+            decisions: vec![
+                goal_decision("d-ok", "goal:sec:accepted", "docs/adr/0003.md"),
+                goal_decision("d-xss", "goal:sec:badlink", "javascript:alert(1)"),
+            ],
+        };
+        append_quality_goal_section(&mut md, &base_findings, &current_findings, &register);
+        let headings: Vec<&str> = md.lines().filter(|l| l.starts_with('#')).collect();
+        assert_eq!(headings.len(), 6, "no forged headings: {headings:?}");
+        assert!(!md.contains(" @org/team"), "no live mention: {md}");
+        assert!(!md.contains("[ADR](javascript:"), "unsafe scheme: {md}");
+        assert!(md.contains("[ADR](docs/adr/0003.md)"), "{md}");
+        assert!(md.contains("`goal:reliability:old-id`"), "{md}");
+        let mut second = before;
+        append_quality_goal_section(&mut second, &base_findings, &current_findings, &register);
+        assert_eq!(md, second, "deterministic output");
+    }
 }

@@ -237,6 +237,17 @@ mod tests {
     }
 
     #[test]
+    fn quality_goal_kind_name_and_expected_kind_parse() {
+        assert_eq!(finding_kind_name(FindingKind::QualityGoal), "quality_goal");
+        let a = parse("[[expected]]\nid='E1'\nkind='quality_goal'\nnodes=['src/*']\n").unwrap();
+        assert_eq!(
+            a.expected[0].kind,
+            ExpectedKind::Finding(FindingKind::QualityGoal)
+        );
+        assert_eq!(a.expected[0].kind.to_string(), "quality_goal");
+    }
+
+    #[test]
     fn ambiguous_assessments_are_rejected() {
         assert!(parse("[[expected]]\nid='E1'\nkind='cycle'\n").is_err());
         assert!(

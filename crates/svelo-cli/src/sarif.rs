@@ -292,4 +292,73 @@ mod tests {
             ]
         );
     }
+
+    fn quality_goal_finding(id: &str, message: &str, nodes: Vec<&str>) -> Finding {
+        Finding {
+            kind: FindingKind::QualityGoal,
+            id: id.into(),
+            severity: Severity::Error,
+            message: Some(message.into()),
+            evidence: vec![],
+            nodes: nodes.into_iter().map(Into::into).collect(),
+            edge_count: 0,
+            cycles_sampled: 0,
+            sampling: None,
+            suggested_cuts: vec![],
+        }
+    }
+
+    #[test]
+    fn sarif_renders_quality_goal_findings_and_respects_baseline_and_notes() {
+        let report = empty_report(vec![
+            quality_goal_finding(
+                "goal:maintainability:scc-1",
+                "Goal \"Maintainability\" (maintainability): cycle scc-1",
+                vec!["domain", "infra"],
+            ),
+            quality_goal_finding(
+                "goal:low-latency:p95_latency_ms",
+                "Goal \"Low Latency\" (performance_efficiency): 420 > 250",
+                vec![],
+            ),
+        ]);
+        let raw = to_sarif(&report, &BTreeMap::new(), None, &ViewNotes::new());
+        let doc: Value = serde_json::from_str(&raw).expect("valid sarif");
+        let results = doc["runs"][0]["results"].as_array().expect("results");
+        assert_eq!(results[0]["ruleId"], "svelo/quality-goal/maintainability");
+        assert_eq!(results[0]["level"], "error");
+        assert_eq!(
+            results[0]["locations"][0]["logicalLocations"][0]["name"],
+            "domain"
+        );
+        assert_eq!(results[1]["ruleId"], "svelo/quality-goal/low-latency");
+        assert_eq!(results[1]["level"], "error");
+        assert!(results[1]["locations"].as_array().unwrap().is_empty());
+
+        let baseline = Baseline {
+            schema_version: 1,
+            quality_goals: ["goal:maintainability:scc-1".into()].into(),
+            ..Baseline::default()
+        };
+        let mut notes = ViewNotes::new();
+        notes.insert(
+            "goal:low-latency:p95_latency_ms".into(),
+            svelo_engine::core::ReviewDecision {
+                id: "d1".into(),
+                finding_ref: "goal:low-latency:p95_latency_ms".into(),
+                decision: svelo_engine::core::DecisionKind::AcceptRisk,
+                adr_link: Some("docs/adr/0003.md".into()),
+                note: "waived".into(),
+                author: "alice".into(),
+                ts: "2026-12-26T00:00:00Z".into(),
+                ..Default::default()
+            },
+        );
+        let suppressed_raw = to_sarif(&report, &BTreeMap::new(), Some(&baseline), &notes);
+        let suppressed: Value = serde_json::from_str(&suppressed_raw).expect("valid sarif");
+        let sres = suppressed["runs"][0]["results"].as_array().unwrap();
+        assert_eq!(sres[0]["level"], "note");
+        assert_eq!(sres[1]["level"], "note");
+        assert_eq!(sres[1]["suppressions"][0]["kind"], "external");
+    }
 }

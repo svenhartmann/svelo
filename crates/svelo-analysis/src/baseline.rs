@@ -277,4 +277,21 @@ mod tests {
         assert!(json.contains("\"conventions\""), "{json}");
         assert_eq!(serde_json::from_str::<Baseline>(&json).unwrap(), baseline);
     }
+
+    #[test]
+    fn quality_goal_ids_round_trip_and_omit_when_empty() {
+        let legacy = r#"{"schema_version":1,"hashes":["aa"]}"#;
+        let parsed: Baseline = serde_json::from_str(legacy).unwrap();
+        assert!(parsed.quality_goals.is_empty());
+        assert_eq!(serde_json::to_string(&parsed).unwrap(), legacy);
+
+        let baseline = Baseline {
+            schema_version: 1,
+            quality_goals: BTreeSet::from(["goal:reliability:tests_failed".to_string()]),
+            ..Baseline::default()
+        };
+        let json = serde_json::to_string(&baseline).unwrap();
+        assert!(json.contains("\"quality_goals\""), "{json}");
+        assert_eq!(serde_json::from_str::<Baseline>(&json).unwrap(), baseline);
+    }
 }

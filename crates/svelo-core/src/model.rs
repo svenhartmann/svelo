@@ -393,6 +393,14 @@ mod tests {
     }
 
     #[test]
+    fn quality_goal_kind_serializes_as_quality_goal() {
+        let json = serde_json::to_string(&FindingKind::QualityGoal).unwrap();
+        assert_eq!(json, "\"quality_goal\"");
+        let back: FindingKind = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, FindingKind::QualityGoal);
+    }
+
+    #[test]
     fn node_lookup_handles_dense_and_hand_built_ids() {
         let graph = Graph {
             schema_version: 1,

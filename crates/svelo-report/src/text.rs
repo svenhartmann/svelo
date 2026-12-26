@@ -708,4 +708,40 @@ mod tests {
         ]);
         assert!(row.contains(" 1  delta"), "{row}");
     }
+
+    #[test]
+    fn quality_goal_findings_render_in_summary_and_blocks_with_escaping() {
+        let mut report = sample_report();
+        report.summary.status = Status::Fail;
+        let mut breach = finding(
+            FindingKind::QualityGoal,
+            "goal:low-latency:p95_latency_ms",
+            Severity::Error,
+            &["api/orders"],
+            Vec::new(),
+        );
+        breach.message =
+            Some("Goal \"Low Latency\" (performance_efficiency): 420ms > 250ms\x1b[31m".into());
+        let mut fixed_note = finding(
+            FindingKind::QualityGoal,
+            "goal:old:scc-1",
+            Severity::Info,
+            &[],
+            Vec::new(),
+        );
+        fixed_note.message = Some("Fixed: `goal:old:scc-1` no longer occurs.".into());
+        report.findings = vec![breach, fixed_note];
+
+        let rendered = to_text(&report);
+        let first_line = rendered.lines().next().expect("summary line");
+        assert!(first_line.contains("1 quality goal"), "{first_line}");
+        assert!(!first_line.contains("2 quality goal"), "{first_line}");
+        assert!(
+            rendered.contains("[goal:low-latency:p95_latency_ms] error quality_goal\n"),
+            "{rendered}"
+        );
+        assert!(rendered.contains(r"420ms > 250ms\u{1b}[31m"), "{rendered}");
+        assert!(!rendered.contains('\x1b'), "{rendered}");
+        assert_eq!(rendered, to_text(&report));
+    }
 }

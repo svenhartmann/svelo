@@ -35,6 +35,8 @@ mod change_context;
 mod change_context_data;
 mod change_context_graph;
 mod check_gate;
+#[cfg(test)]
+mod check_gate_goals_tests;
 mod clustering;
 mod clustering_signals;
 #[cfg(test)]
@@ -456,5 +458,20 @@ mod tests {
             &svelo_core::Graph,
             &[svelo_core::Finding],
         ) -> svelo_core::AdrDriftReport = super::analyze_adr_drift;
+    }
+
+    #[test]
+    fn crate_root_reexports_goal_gate_api() {
+        let _: fn(
+            &std::path::Path,
+            &svelo_core::Config,
+            &svelo_core::Graph,
+            &svelo_core::Report,
+            bool,
+        ) -> Vec<svelo_core::Finding> = super::goal_gate_findings;
+        let _: fn(&[svelo_core::Finding]) -> std::collections::BTreeSet<String> =
+            super::baseline_goal_ids;
+        let _: fn(&mut Vec<svelo_core::Finding>, Option<&svelo_analysis::Baseline>) =
+            super::apply_goal_baseline;
     }
 }
