@@ -9,129 +9,78 @@
 use std::path::Path;
 
 use svelo_core::{
-    Config, EvidenceSource, GoalAdvisory, GoalKpi, Graph, HotspotArchetype, HotspotSeverity,
+    Config, EvidenceSource, Graph, HotspotArchetype, HotspotSeverity, ServiceTopology,
 };
 
-/// Upper bound on advisories emitted per evidence source to prevent unbounded
-/// output amplification while keeping exact KPI counts.
-const MAX_ADVISORIES: usize = 10_000;
-/// Maximum UTF-8 byte length of any single `GoalAdvisory` field (`id`,
-/// `package`, `severity`), preventing `O(|field| * |items|)` amplification.
-const MAX_ADVISORY_FIELD_BYTES: usize = 256;
-/// Maximum total UTF-8 bytes across all advisories emitted by one source.
-const MAX_ADVISORY_TOTAL_BYTES: usize = 2 * 1024 * 1024;
+#[path = "quality_goals_static.rs"]
+mod quality_goals_static;
 
-pub(crate) type Snapshot = (String, Vec<GoalKpi>, Vec<GoalAdvisory>);
-
-struct AdvisoryCollector {
-    items: Vec<GoalAdvisory>,
-    used_bytes: usize,
-}
-
-impl AdvisoryCollector {
-    fn new() -> Self {
-        Self {
-            items: Vec::new(),
-            used_bytes: 0,
-        }
-    }
-
-    fn is_full(&self) -> bool {
-        self.items.len() >= MAX_ADVISORIES || self.used_bytes >= MAX_ADVISORY_TOTAL_BYTES
-    }
-
-    fn push_parts(&mut self, id_parts: &[&str], package: &str, severity: &str) {
-        if self.is_full() {
-            return;
-        }
-        let id = join_capped(id_parts, ':');
-        let package = cap_str(package, MAX_ADVISORY_FIELD_BYTES).to_owned();
-        let severity = cap_str(severity, MAX_ADVISORY_FIELD_BYTES).to_owned();
-        let entry_bytes = id.len() + package.len() + severity.len();
-        if self.used_bytes.saturating_add(entry_bytes) > MAX_ADVISORY_TOTAL_BYTES {
-            self.used_bytes = MAX_ADVISORY_TOTAL_BYTES;
-            return;
-        }
-        self.used_bytes += entry_bytes;
-        self.items.push(GoalAdvisory {
-            id,
-            package,
-            severity,
-        });
-    }
-
-    fn into_vec(self) -> Vec<GoalAdvisory> {
-        self.items
-    }
-}
+use quality_goals_static::{
+    AdvisoryCollector, MAX_ADVISORY_FIELD_BYTES, absent, cap_str, count, join_capped, kpi,
+    observability_signals, portability_signals, resilience_signals, testability_signals,
+};
+pub(crate) use quality_goals_static::{Snapshot, SourceCtx, TopologyCache};
 
 /// Reads one of the extended Svelo evidence sources on demand, returning
 /// `None` for sources not handled by this module.
+#[cfg(test)]
 pub(crate) fn read_source(
     source: EvidenceSource,
     root: &Path,
     config: &Config,
     graph: &Graph,
 ) -> Option<Snapshot> {
+    let ctx = SourceCtx {
+        root,
+        config,
+        graph,
+        findings: &[],
+    };
+    let mut topology = TopologyCache::new(source == EvidenceSource::TrustBoundaries);
+    read_source_with(source, &ctx, &mut topology)
+}
+
+/// Reads one extended evidence source using shared assessment context and a
+/// lazily populated single-extraction `ServiceTopology` cache.
+pub(crate) fn read_source_with(
+    source: EvidenceSource,
+    ctx: &SourceCtx<'_>,
+    topology: &mut TopologyCache,
+) -> Option<Snapshot> {
     match source {
-        EvidenceSource::TrustBoundaries => Some(trust_boundaries(root, config)),
-        EvidenceSource::RuntimeProfile => Some(runtime_profile(root)),
-        EvidenceSource::StaticPerformance => Some(static_performance(root, config, graph)),
-        EvidenceSource::ApiContracts => Some(api_contracts(root)),
-        EvidenceSource::DataContracts => Some(data_contracts(root)),
-        EvidenceSource::HotspotProfiles => Some(hotspot_profiles(root, config, graph)),
-        EvidenceSource::QualitySarif => Some(quality_sarif(root, config, graph)),
+        EvidenceSource::TrustBoundaries => Some(trust_boundaries(ctx, topology)),
+        EvidenceSource::RuntimeProfile => Some(runtime_profile(ctx.root)),
+        EvidenceSource::StaticPerformance => {
+            Some(static_performance(ctx.root, ctx.config, ctx.graph))
+        }
+        EvidenceSource::ApiContracts => Some(api_contracts(ctx, topology)),
+        EvidenceSource::DataContracts => Some(data_contracts(ctx, topology)),
+        EvidenceSource::HotspotProfiles => Some(hotspot_profiles(ctx.root, ctx.config, ctx.graph)),
+        EvidenceSource::QualitySarif => Some(quality_sarif(ctx.root, ctx.config, ctx.graph)),
+        EvidenceSource::ResilienceSignals => Some(with_topology(ctx, topology, resilience_signals)),
+        EvidenceSource::ObservabilitySignals => {
+            Some(with_topology(ctx, topology, observability_signals))
+        }
+        EvidenceSource::PortabilitySignals => {
+            Some(with_topology(ctx, topology, portability_signals))
+        }
+        EvidenceSource::TestabilitySignals => Some(testability_signals(ctx.graph, ctx.findings)),
         _ => None,
     }
 }
 
-fn absent() -> Snapshot {
-    ("absent".into(), Vec::new(), Vec::new())
+fn with_topology(
+    ctx: &SourceCtx<'_>,
+    topology: &mut TopologyCache,
+    run: fn(&SourceCtx<'_>, &ServiceTopology) -> Snapshot,
+) -> Snapshot {
+    let fallback = ServiceTopology::default();
+    let topo = topology.get(ctx.root, ctx.config).unwrap_or(&fallback);
+    run(ctx, topo)
 }
 
-fn kpi(name: &str, value: impl Into<f64>) -> GoalKpi {
-    GoalKpi {
-        name: name.into(),
-        value: value.into(),
-    }
-}
-
-fn count(value: usize) -> f64 {
-    value as f64
-}
-
-fn cap_str(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
-}
-
-fn join_capped(parts: &[&str], sep: char) -> String {
-    let mut out = String::new();
-    for (idx, part) in parts.iter().enumerate() {
-        if idx > 0 {
-            if out.len() + sep.len_utf8() > MAX_ADVISORY_FIELD_BYTES {
-                break;
-            }
-            out.push(sep);
-        }
-        let rem = MAX_ADVISORY_FIELD_BYTES.saturating_sub(out.len());
-        let slice = cap_str(part, rem);
-        out.push_str(slice);
-        if slice.len() < part.len() {
-            break;
-        }
-    }
-    out
-}
-
-fn trust_boundaries(root: &Path, config: &Config) -> Snapshot {
-    let Ok(topology) = crate::security_boundaries::analyze_services_with_trust(root, config) else {
+fn trust_boundaries(ctx: &SourceCtx<'_>, topology: &mut TopologyCache) -> Snapshot {
+    let Some(topology) = topology.get(ctx.root, ctx.config) else {
         return absent();
     };
     if topology.services.is_empty() && topology.trust_boundaries.is_empty() {
@@ -248,9 +197,10 @@ fn static_performance(root: &Path, config: &Config, graph: &Graph) -> Snapshot {
     (status.into(), kpis, advisories.into_vec())
 }
 
-fn api_contracts(root: &Path) -> Snapshot {
-    let topology = svelo_services::analyze_services(root).unwrap_or_default();
-    let report = crate::api_contracts::read_api_contracts(root, &topology);
+fn api_contracts(ctx: &SourceCtx<'_>, topology: &mut TopologyCache) -> Snapshot {
+    let fallback = ServiceTopology::default();
+    let topology = topology.get(ctx.root, ctx.config).unwrap_or(&fallback);
+    let report = crate::api_contracts::read_api_contracts(ctx.root, topology);
     let openapi_ok = matches!(report.status.as_str(), "ready" | "partial" | "stale");
     let graphql_ok = report
         .graphql
@@ -338,9 +288,10 @@ fn combined_api_status(
     }
 }
 
-fn data_contracts(root: &Path) -> Snapshot {
-    let topology = svelo_services::analyze_services(root).unwrap_or_default();
-    let odcs = svelo_services::compare_odcs_baseline(root, &topology);
+fn data_contracts(ctx: &SourceCtx<'_>, topology: &mut TopologyCache) -> Snapshot {
+    let fallback = ServiceTopology::default();
+    let topology = topology.get(ctx.root, ctx.config).unwrap_or(&fallback);
+    let odcs = svelo_services::compare_odcs_baseline(ctx.root, topology);
     let no_evidence = odcs.contracts.is_empty()
         && odcs.findings.is_empty()
         && odcs.changes.is_empty()

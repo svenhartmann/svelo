@@ -29,32 +29,58 @@ pub fn quality_goal_assessment(
         .flat_map(svelo_analysis::goal_evidence_sources)
         .copied()
         .collect();
+    let ctx = crate::quality_goals_sources::SourceCtx {
+        root,
+        config,
+        graph,
+        findings,
+    };
+    let mut topology = crate::quality_goals_sources::TopologyCache::new(
+        needed.contains(&EvidenceSource::TrustBoundaries),
+    );
     let imported: Vec<_> = needed
         .into_iter()
-        .filter_map(|source| read(source, root, config, graph))
+        .filter_map(|source| read_with(source, &ctx, &mut topology))
         .collect();
     svelo_analysis::assess_goals(goals, findings, kpis, &imported)
         .expect("loaded goal scopes were validated")
 }
 
 /// A reader's snapshot counts as evidence when it is ready, partial or stale.
+#[cfg(test)]
 fn read(
     source: EvidenceSource,
     root: &Path,
     config: &Config,
     graph: &Graph,
 ) -> Option<ImportedEvidence> {
+    let ctx = crate::quality_goals_sources::SourceCtx {
+        root,
+        config,
+        graph,
+        findings: &[],
+    };
+    let mut topology =
+        crate::quality_goals_sources::TopologyCache::new(source == EvidenceSource::TrustBoundaries);
+    read_with(source, &ctx, &mut topology)
+}
+
+fn read_with(
+    source: EvidenceSource,
+    ctx: &crate::quality_goals_sources::SourceCtx<'_>,
+    topology: &mut crate::quality_goals_sources::TopologyCache,
+) -> Option<ImportedEvidence> {
     let (status, kpis, advisories) = match source {
         EvidenceSource::StaticAnalysis | EvidenceSource::ReviewKpis => return None,
-        EvidenceSource::DependencyAdvisories => security(root, config),
-        EvidenceSource::MeasurementRuns => measurement_runs(root),
-        EvidenceSource::TestResults => test_results(root, config, graph),
-        EvidenceSource::Coverage => coverage(root, config, graph),
-        EvidenceSource::Mutation => mutation(root, config, graph),
+        EvidenceSource::DependencyAdvisories => security(ctx.root, ctx.config),
+        EvidenceSource::MeasurementRuns => measurement_runs(ctx.root),
+        EvidenceSource::TestResults => test_results(ctx.root, ctx.config, ctx.graph),
+        EvidenceSource::Coverage => coverage(ctx.root, ctx.config, ctx.graph),
+        EvidenceSource::Mutation => mutation(ctx.root, ctx.config, ctx.graph),
         EvidenceSource::SearchDefinitions => {
-            crate::search_quality::quality_goal_evidence(root, config)
+            crate::search_quality::quality_goal_evidence(ctx.root, ctx.config)
         }
-        other => crate::quality_goals_sources::read_source(other, root, config, graph)?,
+        other => crate::quality_goals_sources::read_source_with(other, ctx, topology)?,
     };
     matches!(status.as_str(), "ready" | "partial" | "stale").then_some(ImportedEvidence {
         source,
