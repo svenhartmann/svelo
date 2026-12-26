@@ -122,6 +122,9 @@ pub const FILE_ONLY: &[&str] = &[
     "security",
     "architecture.adr_dir",
     "architecture.decisions[].guards",
+    "architecture.goals[].sub_attribute",
+    "architecture.goals[].enforce",
+    "architecture.goals[].thresholds",
 ];
 
 pub const SEVERITIES: &[&str] = &["error", "warning", "info"];
@@ -153,6 +156,7 @@ pub const QUALITY_ATTRIBUTES: &[&str] = &[
     "security",
     "maintainability",
     "portability",
+    "safety",
 ];
 
 const fn f(path: &'static str, kind: Kind, group: Group, description: &'static str) -> Field {

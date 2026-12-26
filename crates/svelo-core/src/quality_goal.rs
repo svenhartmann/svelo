@@ -1,20 +1,24 @@
 //! Quality goals linked to ISO/IEC 25010 characteristics and the evidence
 //! Svelo has for them (docs/adr/0003-quality-goal-assessment.md).
+use crate::quality_goal_thresholds::GoalThresholdBreach;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// The product quality characteristics of ISO/IEC 25010.
+/// The product quality characteristics of ISO/IEC 25010:2023.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QualityAttribute {
     FunctionalSuitability,
     PerformanceEfficiency,
     Compatibility,
+    #[serde(alias = "interaction_capability")]
     Usability,
     Reliability,
     Security,
     Maintainability,
+    #[serde(alias = "flexibility")]
     Portability,
+    Safety,
 }
 
 impl QualityAttribute {
@@ -29,7 +33,194 @@ impl QualityAttribute {
             Self::Security => "security",
             Self::Maintainability => "maintainability",
             Self::Portability => "portability",
+            Self::Safety => "safety",
         }
+    }
+}
+
+/// ISO/IEC 25010:2023 sub-characteristics attached to a [`QualityAttribute`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(usize)]
+pub enum QualitySubAttribute {
+    Modularity,
+    Reusability,
+    Analysability,
+    Modifiability,
+    Testability,
+    Maturity,
+    Availability,
+    FaultTolerance,
+    Recoverability,
+    Operability,
+    Confidentiality,
+    Integrity,
+    NonRepudiation,
+    Accountability,
+    Authenticity,
+    Resistance,
+    TimeBehaviour,
+    ResourceUtilization,
+    Capacity,
+    CoExistence,
+    Interoperability,
+    Adaptability,
+    Installability,
+    Replaceability,
+    Scalability,
+    FailSafe,
+}
+
+const SUB_ATTRIBUTE_TABLE: [(QualitySubAttribute, &str, QualityAttribute); 26] = [
+    (
+        QualitySubAttribute::Modularity,
+        "modularity",
+        QualityAttribute::Maintainability,
+    ),
+    (
+        QualitySubAttribute::Reusability,
+        "reusability",
+        QualityAttribute::Maintainability,
+    ),
+    (
+        QualitySubAttribute::Analysability,
+        "analysability",
+        QualityAttribute::Maintainability,
+    ),
+    (
+        QualitySubAttribute::Modifiability,
+        "modifiability",
+        QualityAttribute::Maintainability,
+    ),
+    (
+        QualitySubAttribute::Testability,
+        "testability",
+        QualityAttribute::Maintainability,
+    ),
+    (
+        QualitySubAttribute::Maturity,
+        "maturity",
+        QualityAttribute::Reliability,
+    ),
+    (
+        QualitySubAttribute::Availability,
+        "availability",
+        QualityAttribute::Reliability,
+    ),
+    (
+        QualitySubAttribute::FaultTolerance,
+        "fault_tolerance",
+        QualityAttribute::Reliability,
+    ),
+    (
+        QualitySubAttribute::Recoverability,
+        "recoverability",
+        QualityAttribute::Reliability,
+    ),
+    (
+        QualitySubAttribute::Operability,
+        "operability",
+        QualityAttribute::Reliability,
+    ),
+    (
+        QualitySubAttribute::Confidentiality,
+        "confidentiality",
+        QualityAttribute::Security,
+    ),
+    (
+        QualitySubAttribute::Integrity,
+        "integrity",
+        QualityAttribute::Security,
+    ),
+    (
+        QualitySubAttribute::NonRepudiation,
+        "non_repudiation",
+        QualityAttribute::Security,
+    ),
+    (
+        QualitySubAttribute::Accountability,
+        "accountability",
+        QualityAttribute::Security,
+    ),
+    (
+        QualitySubAttribute::Authenticity,
+        "authenticity",
+        QualityAttribute::Security,
+    ),
+    (
+        QualitySubAttribute::Resistance,
+        "resistance",
+        QualityAttribute::Security,
+    ),
+    (
+        QualitySubAttribute::TimeBehaviour,
+        "time_behaviour",
+        QualityAttribute::PerformanceEfficiency,
+    ),
+    (
+        QualitySubAttribute::ResourceUtilization,
+        "resource_utilization",
+        QualityAttribute::PerformanceEfficiency,
+    ),
+    (
+        QualitySubAttribute::Capacity,
+        "capacity",
+        QualityAttribute::PerformanceEfficiency,
+    ),
+    (
+        QualitySubAttribute::CoExistence,
+        "co_existence",
+        QualityAttribute::Compatibility,
+    ),
+    (
+        QualitySubAttribute::Interoperability,
+        "interoperability",
+        QualityAttribute::Compatibility,
+    ),
+    (
+        QualitySubAttribute::Adaptability,
+        "adaptability",
+        QualityAttribute::Portability,
+    ),
+    (
+        QualitySubAttribute::Installability,
+        "installability",
+        QualityAttribute::Portability,
+    ),
+    (
+        QualitySubAttribute::Replaceability,
+        "replaceability",
+        QualityAttribute::Portability,
+    ),
+    (
+        QualitySubAttribute::Scalability,
+        "scalability",
+        QualityAttribute::Portability,
+    ),
+    (
+        QualitySubAttribute::FailSafe,
+        "fail_safe",
+        QualityAttribute::Safety,
+    ),
+];
+
+const _: () = {
+    let mut i = 0;
+    while i < SUB_ATTRIBUTE_TABLE.len() {
+        assert!(SUB_ATTRIBUTE_TABLE[i].0 as usize == i);
+        i += 1;
+    }
+};
+
+impl QualitySubAttribute {
+    /// The parent ISO/IEC 25010 characteristic.
+    pub fn parent(self) -> QualityAttribute {
+        SUB_ATTRIBUTE_TABLE[self as usize].2
+    }
+
+    /// The configuration spelling, e.g. `fault_tolerance`.
+    pub fn as_str(self) -> &'static str {
+        SUB_ATTRIBUTE_TABLE[self as usize].1
     }
 }
 
@@ -64,6 +255,7 @@ impl GoalStatus {
 /// An evidence source of the fixed mapping in ADR 0003.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[repr(usize)]
 pub enum EvidenceSource {
     /// Findings of the analysis report; always present.
     StaticAnalysis,
@@ -80,20 +272,69 @@ pub enum EvidenceSource {
     Mutation,
     /// Static Elasticsearch/OpenSearch definitions (`svelo-search`).
     SearchDefinitions,
+    /// Trust boundary and data classification model (ADR 0033).
+    TrustBoundaries,
+    /// Imported runtime profile (ADR 0004).
+    RuntimeProfile,
+    /// Static loop / N+1 performance analysis (ADR 0035).
+    StaticPerformance,
+    /// OpenAPI / GraphQL contract checks.
+    ApiContracts,
+    /// ODCS data contract checks.
+    DataContracts,
+    /// Static service resilience signals.
+    ResilienceSignals,
+    /// Static observability and PII-in-logs signals.
+    ObservabilitySignals,
+    /// Static portability and cloud lock-in signals.
+    PortabilitySignals,
+    /// Static module testability signals.
+    TestabilitySignals,
+    /// Imported SARIF quality findings.
+    QualitySarif,
+    /// 5D hotspot archetype and bus-factor profiles.
+    HotspotProfiles,
 }
+
+const EVIDENCE_SOURCE_NAMES: [(EvidenceSource, &str); 19] = [
+    (EvidenceSource::StaticAnalysis, "static_analysis"),
+    (EvidenceSource::ReviewKpis, "review_kpis"),
+    (
+        EvidenceSource::DependencyAdvisories,
+        "dependency_advisories",
+    ),
+    (EvidenceSource::MeasurementRuns, "measurement_runs"),
+    (EvidenceSource::TestResults, "test_results"),
+    (EvidenceSource::Coverage, "coverage"),
+    (EvidenceSource::Mutation, "mutation"),
+    (EvidenceSource::SearchDefinitions, "search_definitions"),
+    (EvidenceSource::TrustBoundaries, "trust_boundaries"),
+    (EvidenceSource::RuntimeProfile, "runtime_profile"),
+    (EvidenceSource::StaticPerformance, "static_performance"),
+    (EvidenceSource::ApiContracts, "api_contracts"),
+    (EvidenceSource::DataContracts, "data_contracts"),
+    (EvidenceSource::ResilienceSignals, "resilience_signals"),
+    (
+        EvidenceSource::ObservabilitySignals,
+        "observability_signals",
+    ),
+    (EvidenceSource::PortabilitySignals, "portability_signals"),
+    (EvidenceSource::TestabilitySignals, "testability_signals"),
+    (EvidenceSource::QualitySarif, "quality_sarif"),
+    (EvidenceSource::HotspotProfiles, "hotspot_profiles"),
+];
+
+const _: () = {
+    let mut i = 0;
+    while i < EVIDENCE_SOURCE_NAMES.len() {
+        assert!(EVIDENCE_SOURCE_NAMES[i].0 as usize == i);
+        i += 1;
+    }
+};
 
 impl EvidenceSource {
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::StaticAnalysis => "static_analysis",
-            Self::ReviewKpis => "review_kpis",
-            Self::DependencyAdvisories => "dependency_advisories",
-            Self::MeasurementRuns => "measurement_runs",
-            Self::TestResults => "test_results",
-            Self::Coverage => "coverage",
-            Self::Mutation => "mutation",
-            Self::SearchDefinitions => "search_definitions",
-        }
+        EVIDENCE_SOURCE_NAMES[self as usize].1
     }
 }
 
@@ -134,6 +375,8 @@ pub struct GoalAssessment {
     /// The organization's own priority vocabulary.
     pub priority: String,
     pub attribute: Option<QualityAttribute>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub_attribute: Option<QualitySubAttribute>,
     pub scope: Vec<String>,
     pub status: GoalStatus,
     /// Ids of the matching findings, in report order.
@@ -141,6 +384,8 @@ pub struct GoalAssessment {
     pub finding_count_by_severity: BTreeMap<String, usize>,
     pub kpis: Vec<GoalKpi>,
     pub evidence_sources: Vec<GoalEvidenceSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub threshold_breaches: Vec<GoalThresholdBreach>,
     pub gaps: Vec<String>,
 }
 

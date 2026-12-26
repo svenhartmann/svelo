@@ -53,7 +53,8 @@ pub fn goal_evidence_sources(attribute: QualityAttribute) -> &'static [EvidenceS
         QualityAttribute::FunctionalSuitability
         | QualityAttribute::Compatibility
         | QualityAttribute::Usability
-        | QualityAttribute::Portability => &[],
+        | QualityAttribute::Portability
+        | QualityAttribute::Safety => &[],
     }
 }
 
@@ -98,12 +99,14 @@ impl Evidence<'_> {
             goal: goal.name.clone(),
             priority: goal.priority.clone(),
             attribute: goal.attribute,
+            sub_attribute: goal.sub_attribute,
             scope: goal.scope.clone(),
             status: GoalStatus::Unclassified,
             findings: vec![],
             finding_count_by_severity: BTreeMap::new(),
             kpis: vec![],
             evidence_sources: vec![],
+            threshold_breaches: vec![],
             gaps: vec![],
         };
         let Some(attribute) = goal.attribute else {

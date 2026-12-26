@@ -40,7 +40,19 @@ fn read(
     graph: &Graph,
 ) -> Option<ImportedEvidence> {
     let (status, kpis, advisories) = match source {
-        EvidenceSource::StaticAnalysis | EvidenceSource::ReviewKpis => return None,
+        EvidenceSource::StaticAnalysis
+        | EvidenceSource::ReviewKpis
+        | EvidenceSource::TrustBoundaries
+        | EvidenceSource::RuntimeProfile
+        | EvidenceSource::StaticPerformance
+        | EvidenceSource::ApiContracts
+        | EvidenceSource::DataContracts
+        | EvidenceSource::ResilienceSignals
+        | EvidenceSource::ObservabilitySignals
+        | EvidenceSource::PortabilitySignals
+        | EvidenceSource::TestabilitySignals
+        | EvidenceSource::QualitySarif
+        | EvidenceSource::HotspotProfiles => return None,
         EvidenceSource::DependencyAdvisories => security(root, config),
         EvidenceSource::MeasurementRuns => measurement_runs(root),
         EvidenceSource::TestResults => test_results(root, config, graph),

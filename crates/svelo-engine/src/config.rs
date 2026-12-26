@@ -447,6 +447,18 @@ fn validate_goals(config: &Config) -> Result<(), SveloError> {
                 "architecture.goals[{index}].name: must be nonempty and unique"
             )));
         }
+        if let (Some(attr), Some(sub)) = (goal.attribute, goal.sub_attribute)
+            && sub.parent() != attr
+        {
+            return Err(SveloError::Config(format!(
+                "architecture.goals[{index}].sub_attribute: {:?} belongs to {}, not {}",
+                sub.as_str(),
+                sub.parent().as_str(),
+                attr.as_str()
+            )));
+        }
+        goal.thresholds
+            .validate(&format!("architecture.goals[{index}].thresholds"))?;
         for (glob_index, pattern) in goal.scope.iter().enumerate() {
             globset::Glob::new(pattern).map_err(|err| {
                 SveloError::Config(format!(
