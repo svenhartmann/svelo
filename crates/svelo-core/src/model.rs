@@ -200,6 +200,9 @@ pub enum FindingKind {
     /// A declarative fitness function or built-in rule pack finding (ADR 0032);
     /// its id `fitness:<rule_id>:<sha256>` is what a baseline accepts.
     FitnessRule,
+    /// An enforced quality goal breach or finding (ADR 0003); its id
+    /// `goal:<slug>:<finding_or_metric>` is what a baseline accepts.
+    QualityGoal,
 }
 
 /// A recommendation to break a cycle: cutting the dependency `from` → `to`
@@ -390,6 +393,14 @@ mod tests {
         assert_eq!(json, "\"fitness_rule\"");
         let back: FindingKind = serde_json::from_str(&json).unwrap();
         assert_eq!(back, FindingKind::FitnessRule);
+    }
+
+    #[test]
+    fn quality_goal_kind_serializes_as_quality_goal() {
+        let json = serde_json::to_string(&FindingKind::QualityGoal).unwrap();
+        assert_eq!(json, "\"quality_goal\"");
+        let back: FindingKind = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, FindingKind::QualityGoal);
     }
 
     #[test]

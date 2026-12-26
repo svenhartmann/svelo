@@ -35,6 +35,8 @@ pub fn finding_attribute(kind: FindingKind) -> QualityAttribute {
         FindingKind::SearchQuality => QualityAttribute::Maintainability,
         // Declarative fitness rules encode maintainability/structural policies (ADR 0032).
         FindingKind::FitnessRule => QualityAttribute::Maintainability,
+        // Quality-goal gate findings project goal violations themselves (ADR 0003).
+        FindingKind::QualityGoal => QualityAttribute::Maintainability,
     }
 }
 
@@ -200,6 +202,9 @@ impl Evidence<'_> {
 
     fn collect_static_findings(&self, out: &mut GoalAssessment, scope: &GlobSet) {
         for finding in self.findings {
+            if finding.kind == FindingKind::QualityGoal {
+                continue;
+            }
             let in_scope =
                 out.scope.is_empty() || finding.nodes.iter().any(|node| scope.is_match(node));
             if finding_attribute(finding.kind) == QualityAttribute::Maintainability
@@ -301,5 +306,66 @@ fn severity_name(severity: Severity) -> &'static str {
         Severity::Error => "error",
         Severity::Warning => "warning",
         Severity::Info => "info",
+    }
+}
+
+#[cfg(test)]
+mod quality_goal_finding_tests {
+    use super::*;
+
+    fn mk_finding(id: &str, kind: FindingKind, nodes: &[&str]) -> Finding {
+        Finding {
+            kind,
+            id: id.into(),
+            severity: Severity::Error,
+            message: Some("msg".into()),
+            evidence: vec![],
+            nodes: nodes.iter().map(|n| (*n).into()).collect(),
+            edge_count: 0,
+            cycles_sampled: 0,
+            sampling: None,
+            suggested_cuts: vec![],
+        }
+    }
+
+    #[test]
+    fn quality_goal_findings_are_mapped_and_ignored_during_assessment() {
+        let _attr = finding_attribute(FindingKind::QualityGoal);
+        let goals = vec![
+            ArchitectureGoal {
+                name: "Maintainable".into(),
+                attribute: Some(QualityAttribute::Maintainability),
+                ..Default::default()
+            },
+            ArchitectureGoal {
+                name: "Scoped".into(),
+                attribute: Some(QualityAttribute::Maintainability),
+                scope: vec!["src/**".into()],
+                ..Default::default()
+            },
+        ];
+        let only_goal = vec![mk_finding(
+            "goal:maintainable:scc-1",
+            FindingKind::QualityGoal,
+            &["src/a.rs"],
+        )];
+        let assessed = assess_goals(&goals, &only_goal, None, &[]).expect("assess");
+        for out in &assessed {
+            assert_eq!(out.status, GoalStatus::NoFindings);
+            assert!(out.findings.is_empty(), "{:?}", out.findings);
+            assert!(out.finding_count_by_severity.is_empty());
+        }
+
+        let mixed = vec![
+            mk_finding("scc-1", FindingKind::Cycle, &["src/a.rs"]),
+            mk_finding(
+                "goal:maintainable:scc-1",
+                FindingKind::QualityGoal,
+                &["src/a.rs"],
+            ),
+        ];
+        let with_cycle = assess_goals(&goals, &mixed, None, &[]).expect("assess mixed");
+        assert_eq!(with_cycle[0].findings, vec!["scc-1"]);
+        assert_eq!(with_cycle[1].findings, vec!["scc-1"]);
     }
 }

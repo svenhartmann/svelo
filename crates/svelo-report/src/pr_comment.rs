@@ -24,17 +24,33 @@ use svelo_core::{
 use crate::arc42_text::cell;
 pub use crate::pr_comment_diagram::append_delta_diagram;
 
-/// User text on one line, Markdown-escaped, `@team` never a live mention.
-fn text(value: &str) -> String {
-    cell(value).replace('@', "\\@")
+fn is_line_or_control(ch: char) -> bool {
+    ch.is_control() || matches!(ch, '\u{0085}' | '\u{2028}' | '\u{2029}')
 }
 
-/// A code span on one line that no backtick inside can close.
+/// User text on one line, Markdown-escaped, `@team` never a live mention.
+fn text(value: &str) -> String {
+    let normalized: String = value
+        .chars()
+        .take(513)
+        .map(|ch| if is_line_or_control(ch) { ' ' } else { ch })
+        .collect();
+    cell(&normalized).replace('@', "\\@")
+}
+
+/// A code span on one line that no backtick or control char inside can break.
 fn code(value: &str) -> String {
-    format!(
-        "`{}`",
-        value.replace(['\r', '\n', '\t'], " ").replace('`', "'")
-    )
+    let mut cleaned = String::with_capacity(value.len().min(512));
+    for ch in value.chars().take(512) {
+        if is_line_or_control(ch) {
+            cleaned.push(' ');
+        } else if ch == '`' {
+            cleaned.push('\'');
+        } else {
+            cleaned.push(ch);
+        }
+    }
+    format!("`{cleaned}`")
 }
 
 /// Whether a reviewed node is PR-comment material.
@@ -193,20 +209,76 @@ pub fn append_fitness_section(
     current_findings: &[Finding],
     register: &ReviewRegister,
 ) {
+    append_gate_section(
+        out,
+        GateSectionSpec {
+            kind: FindingKind::FitnessRule,
+            prefix: "fitness:",
+            heading: "Fitness-Functions",
+            fallback_message: "fitness rule violation",
+        },
+        base_findings,
+        current_findings,
+        register,
+    );
+}
+
+/// Append the optional `### Qualitätsziele` section to a PR comment Markdown
+/// body. Emits nothing (byte-identical output) when neither `base_findings` nor
+/// `current_findings` contains any `QualityGoal` finding and no accepted
+/// `goal:*` decision exists.
+pub fn append_quality_goal_section(
+    out: &mut String,
+    base_findings: &[Finding],
+    current_findings: &[Finding],
+    register: &ReviewRegister,
+) {
+    append_gate_section(
+        out,
+        GateSectionSpec {
+            kind: FindingKind::QualityGoal,
+            prefix: "goal:",
+            heading: "Qualitätsziele",
+            fallback_message: "quality goal breach",
+        },
+        base_findings,
+        current_findings,
+        register,
+    );
+}
+
+const MAX_PR_SECTION_ITEMS: usize = 200;
+
+struct GateSectionSpec {
+    kind: FindingKind,
+    prefix: &'static str,
+    heading: &'static str,
+    fallback_message: &'static str,
+}
+
+fn append_gate_section(
+    out: &mut String,
+    spec: GateSectionSpec,
+    base_findings: &[Finding],
+    current_findings: &[Finding],
+    register: &ReviewRegister,
+) {
     let base_map: BTreeMap<&str, &Finding> = base_findings
         .iter()
-        .filter(|f| f.kind == FindingKind::FitnessRule)
+        .filter(|f| f.kind == spec.kind)
         .map(|f| (f.id.as_str(), f))
         .collect();
     let cur_map: BTreeMap<&str, &Finding> = current_findings
         .iter()
-        .filter(|f| f.kind == FindingKind::FitnessRule)
+        .filter(|f| f.kind == spec.kind)
         .map(|f| (f.id.as_str(), f))
         .collect();
     let mut accepted: Vec<&svelo_core::ReviewDecision> = register
         .decisions
         .iter()
-        .filter(|d| d.decision == DecisionKind::AcceptRisk && d.finding_ref.starts_with("fitness:"))
+        .filter(|d| {
+            d.decision == DecisionKind::AcceptRisk && d.finding_ref.starts_with(spec.prefix)
+        })
         .collect();
     accepted.sort_by(|a, b| {
         a.finding_ref
@@ -228,17 +300,30 @@ pub fn append_fitness_section(
         .map(|(_, f)| *f)
         .collect();
 
-    out.push_str("\n### Fitness-Functions\n\n");
     out.push_str(&format!(
-        "- Neue Verstöße: {}\n- Behobene Verstöße: {}\n",
+        "\n### {}\n\n- Neue Verstöße: {}\n- Behobene Verstöße: {}\n",
+        spec.heading,
         new_items.len(),
         resolved_items.len()
     ));
-    for finding in &new_items {
-        let msg = finding
-            .message
-            .as_deref()
-            .unwrap_or("fitness rule violation");
+    render_gate_items(
+        out,
+        spec.fallback_message,
+        &new_items,
+        &resolved_items,
+        &accepted,
+    );
+}
+
+fn render_gate_items(
+    out: &mut String,
+    fallback_message: &str,
+    new_items: &[&Finding],
+    resolved_items: &[&Finding],
+    accepted: &[&svelo_core::ReviewDecision],
+) {
+    for finding in new_items.iter().take(MAX_PR_SECTION_ITEMS) {
+        let msg = finding.message.as_deref().unwrap_or(fallback_message);
         out.push_str(&format!(
             "- Neu: {} ({:?}) — {}\n",
             code(&finding.id),
@@ -246,22 +331,44 @@ pub fn append_fitness_section(
             text(msg)
         ));
     }
-    for finding in &resolved_items {
+    push_overflow_line(out, new_items.len(), "weitere neue Verstöße");
+    for finding in resolved_items.iter().take(MAX_PR_SECTION_ITEMS) {
         out.push_str(&format!("- Behoben: {}\n", code(&finding.id)));
     }
-    for decision in &accepted {
+    push_overflow_line(out, resolved_items.len(), "weitere behobene Verstöße");
+    for decision in accepted.iter().take(MAX_PR_SECTION_ITEMS) {
         let adr_str = adr(decision.adr_link.as_deref().unwrap_or_default());
         out.push_str(&format!(
             "- Akzeptiert: {} {adr_str}\n",
             code(&decision.finding_ref)
         ));
     }
+    push_overflow_line(out, accepted.len(), "weitere akzeptierte Risiken");
+}
+
+fn push_overflow_line(out: &mut String, total: usize, label: &str) {
+    if total > MAX_PR_SECTION_ITEMS {
+        out.push_str(&format!("- … ({} {label})\n", total - MAX_PR_SECTION_ITEMS));
+    }
 }
 
 /// True for `http://`, `https://`, or safe relative paths (no scheme such as
-/// `javascript:`, `data:`, `file:`, and no protocol-relative `//` or UNC `\\`).
+/// `javascript:`, `data:`, `file:`, no HTML-entity escapes `&`/`;`, no control
+/// or invisible/separator chars, and no protocol-relative `//` or UNC `\\`).
 fn is_safe_adr_link(link: &str) -> bool {
-    let unsafe_char = |c: char| c.is_whitespace() || c.is_control() || "()<>[]`\\".contains(c);
+    let unsafe_char = |c: char| {
+        c.is_whitespace()
+            || is_line_or_control(c)
+            || matches!(
+                c,
+                '\u{00AD}'
+                    | '\u{200B}'..='\u{200F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2060}'..='\u{206F}'
+                    | '\u{FEFF}'
+            )
+            || "()<>[]`\\&;\"'".contains(c)
+    };
     if link.is_empty() || link.chars().any(unsafe_char) || link.starts_with("//") {
         return false;
     }
@@ -639,5 +746,120 @@ mod tests {
             &ReviewRegister::default(),
         );
         assert_eq!(md, second, "PR comment rendering must be byte-identical");
+    }
+
+    fn goal_finding(id: &str, msg: &str) -> Finding {
+        Finding {
+            kind: FindingKind::QualityGoal,
+            id: id.into(),
+            severity: svelo_core::Severity::Error,
+            message: Some(msg.into()),
+            evidence: vec![],
+            nodes: vec![],
+            edge_count: 0,
+            cycles_sampled: 0,
+            sampling: None,
+            suggested_cuts: vec![],
+        }
+    }
+
+    fn goal_decision(id: &str, finding_ref: &str, adr_link: &str) -> ReviewDecision {
+        ReviewDecision {
+            id: id.into(),
+            finding_ref: finding_ref.into(),
+            decision: DecisionKind::AcceptRisk,
+            adr_link: Some(adr_link.into()),
+            note: "accepted".into(),
+            author: "alice".into(),
+            ts: "2026-12-26T00:00:00Z".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn quality_goal_section_omits_when_empty_and_sanitizes_untrusted_text() {
+        let base = ts_cyclic(&["src/a.ts"]);
+        let mut md = render_pr_comment(&base, &base, &ReviewRegister::default());
+        let before = md.clone();
+        append_quality_goal_section(&mut md, &[], &[], &ReviewRegister::default());
+        assert_eq!(md, before, "byte-identical without quality goal data");
+
+        let base_findings = vec![goal_finding("goal:reliability:old-id", "fixed breach")];
+        let current_findings = vec![goal_finding(
+            "goal:sec`\n### Forged:cve-1",
+            "Goal \"Evil\n### Fake\" @org/team (security): breach",
+        )];
+        let register = ReviewRegister {
+            version: 1,
+            decisions: vec![
+                goal_decision("d-ok", "goal:sec:accepted", "docs/adr/0003.md"),
+                goal_decision("d-xss", "goal:sec:badlink", "javascript:alert(1)"),
+            ],
+        };
+        append_quality_goal_section(&mut md, &base_findings, &current_findings, &register);
+        let headings: Vec<&str> = md.lines().filter(|l| l.starts_with('#')).collect();
+        assert_eq!(headings.len(), 6, "no forged headings: {headings:?}");
+        assert!(!md.contains(" @org/team"), "no live mention: {md}");
+        assert!(!md.contains("[ADR](javascript:"), "unsafe scheme: {md}");
+        assert!(md.contains("[ADR](docs/adr/0003.md)"), "{md}");
+        assert!(md.contains("`goal:reliability:old-id`"), "{md}");
+        let mut second = before;
+        append_quality_goal_section(&mut second, &base_findings, &current_findings, &register);
+        assert_eq!(md, second, "deterministic output");
+    }
+
+    #[test]
+    fn pr_comment_sanitizes_unicode_newlines_and_control_chars() {
+        let base = ts_cyclic(&["src/a.ts"]);
+        let register = ReviewRegister {
+            version: 1,
+            decisions: vec![ReviewDecision {
+                id: "d-ctrl".into(),
+                finding_ref: "goal:sec\u{2028}id\u{2029}\u{0085}\x07".into(),
+                decision: DecisionKind::AcceptRisk,
+                adr_link: Some("docs/adr/0003.md\u{2028}### Fake\x1b[31m".into()),
+                note: "note\u{2028}### Forged\u{2029}\u{0085}\x07\x1b[31m".into(),
+                author: "alice".into(),
+                ts: "2026-12-26T00:00:00Z".into(),
+                ..Default::default()
+            }],
+        };
+        let mut md = render_pr_comment(&base, &base, &register);
+        let current_findings = vec![goal_finding(
+            "goal:sec\u{2028}\u{2029}\u{0085}:id",
+            "Goal \"X\u{2028}### Fake\u{2029}\u{0085}\x1b[31m\x07\"",
+        )];
+        append_quality_goal_section(&mut md, &[], &current_findings, &register);
+        for forbidden in ['\u{2028}', '\u{2029}', '\u{0085}', '\x07', '\x1b'] {
+            assert!(
+                !md.contains(forbidden),
+                "PR comment leaked {forbidden:?}:\n{md}"
+            );
+        }
+    }
+
+    #[test]
+    fn pr_comment_blocks_html_entity_and_separator_adr_link_bypasses() {
+        for bad in [
+            "javascript&#58;alert&#40;1&#41;",
+            "javascript&colon;alert(1)",
+            "javascript&#x3a;alert&#x28;1&#x29;",
+            "data&#58;text/html;base64,PHNjcmlwdD4=",
+            "docs/adr/0003.md\u{2028}### Forged",
+            "docs/adr/0003.md\u{200B}",
+        ] {
+            assert!(
+                !is_safe_adr_link(bad),
+                "is_safe_adr_link must reject {bad:?}"
+            );
+            let rendered = adr(bad);
+            assert!(
+                !rendered.starts_with("[ADR]("),
+                "unsafe ADR link must not render as Markdown link: {rendered}"
+            );
+        }
+        assert!(is_safe_adr_link("docs/adr/0003.md"));
+        assert!(is_safe_adr_link("https://example.com/adr/0003"));
+        assert_eq!(adr("docs/adr/0003.md"), "[ADR](docs/adr/0003.md)");
     }
 }

@@ -66,10 +66,11 @@ pub fn finding_kind_name(kind: FindingKind) -> &'static str {
         FindingKind::Convention => "convention",
         FindingKind::SearchQuality => "search_quality",
         FindingKind::FitnessRule => "fitness_rule",
+        FindingKind::QualityGoal => "quality_goal",
     }
 }
 
-const FINDING_KINDS: [FindingKind; 12] = [
+const FINDING_KINDS: [FindingKind; 13] = [
     FindingKind::Cycle,
     FindingKind::LayerViolation,
     FindingKind::MetricThreshold,
@@ -82,6 +83,7 @@ const FINDING_KINDS: [FindingKind; 12] = [
     FindingKind::Convention,
     FindingKind::SearchQuality,
     FindingKind::FitnessRule,
+    FindingKind::QualityGoal,
 ];
 
 impl<'de> Deserialize<'de> for ExpectedKind {
@@ -234,6 +236,17 @@ mod tests {
     fn unknown_kind_names_the_alternatives() {
         let err = parse("[[expected]]\nid='E1'\nkind='hotspot'\nnodes=['a']\n").unwrap_err();
         assert!(err.contains("\"other\""), "{err}");
+    }
+
+    #[test]
+    fn quality_goal_kind_name_and_expected_kind_parse() {
+        assert_eq!(finding_kind_name(FindingKind::QualityGoal), "quality_goal");
+        let a = parse("[[expected]]\nid='E1'\nkind='quality_goal'\nnodes=['src/*']\n").unwrap();
+        assert_eq!(
+            a.expected[0].kind,
+            ExpectedKind::Finding(FindingKind::QualityGoal)
+        );
+        assert_eq!(a.expected[0].kind.to_string(), "quality_goal");
     }
 
     #[test]
