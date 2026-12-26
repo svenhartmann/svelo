@@ -86,6 +86,8 @@ mod simulate;
 mod simulate_add;
 mod tangles;
 #[cfg(test)]
+mod testability_tests;
+#[cfg(test)]
 pub(crate) mod tests_helpers;
 mod zones;
 
