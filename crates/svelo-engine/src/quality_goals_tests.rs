@@ -608,8 +608,14 @@ fn lazy_loading_skips_unneeded_sources_and_preserves_legacy_outputs() {
         &cfg_with_goal("Uptime", QualityAttribute::Reliability, None),
         Some(&graph),
     );
-    assert_eq!(rel.status, GoalStatus::NoEvidence);
-    assert!(rel.findings.is_empty() && rel.kpis.is_empty());
+    assert_eq!(rel.status, GoalStatus::Findings);
+    assert!(
+        rel.findings
+            .iter()
+            .any(|f| f == "observability-missing-telemetry-evidence:docker-compose.yml::db"),
+        "{:?}",
+        rel.findings
+    );
     for forbidden in [
         EvidenceSource::TrustBoundaries,
         EvidenceSource::RuntimeProfile,
@@ -621,6 +627,14 @@ fn lazy_loading_skips_unneeded_sources_and_preserves_legacy_outputs() {
     ] {
         assert!(!evidence_present(&rel, forbidden), "{forbidden:?}");
     }
+    let empty = tempfile::tempdir().unwrap();
+    let empty_rel = assess_one(
+        empty.path(),
+        &cfg_with_goal("Uptime", QualityAttribute::Reliability, None),
+        Some(&graph),
+    );
+    assert_eq!(empty_rel.status, GoalStatus::NoEvidence);
+    assert!(empty_rel.findings.is_empty() && empty_rel.kpis.is_empty());
 }
 
 #[test]
@@ -736,3 +750,6 @@ fn security_paths_linear_scaling_over_growing_sarif_and_runtime_inputs() {
         },
     );
 }
+
+#[path = "quality_goals_static_tests.rs"]
+mod quality_goals_static_tests;
