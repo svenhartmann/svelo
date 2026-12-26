@@ -30,6 +30,8 @@ mod service_data_classification_tests;
 mod service_flows;
 mod service_projects;
 #[cfg(test)]
+mod service_resilience_tests;
+#[cfg(test)]
 mod service_trust_boundaries_tests;
 pub mod services;
 pub mod yaml_guarded;
