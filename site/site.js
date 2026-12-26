@@ -3,35 +3,90 @@ const german = document.documentElement.lang === 'de';
 const assetBase = new URL('assets/', document.currentScript.src);
 
 const heroViews = {
-  world: {
-    file: 'hero-world.png',
-    label: 'Svelo / WORLD VIEW',
+  'plan-gate': {
+    panel: 'plan-gate',
+    label: 'SVELO MCP · VALIDATE_PLAN',
     caption: german
-      ? '<b>World View</b> · Apache Commons Collections — 3 Zyklusgruppen direkt bis zur Code-Zeile'
-      : '<b>World View</b> · Apache Commons Collections — 3 cycle groups traced to source',
+      ? '<b>Echter Check</b> · Grafana-Frontend in 1,6 s gescannt (11× schneller als <code>madge</code>), riskanter Agenten-Plan vor dem Edit gestoppt'
+      : '<b>Real repo check</b> · Grafana frontend scanned in 1.6 s (11× faster than <code>madge</code>), bad agent plan stopped before disk edit'
+  },
+  world: {
+    panel: 'image',
+    file: 'hero-world-dark.png',
+    label: 'SVELO / WORLD VIEW (EXPLORE)',
+    pills: german ? ['26 Rust-Crates', '0 Zyklen', '3.791 Elemente'] : ['26 Rust crates', '0 cycles', '3,791 elements'],
+    caption: german
+      ? '<b>World View</b> · Svelo analysiert seinen eigenen Rust-Workspace (26 Crates, Komplexitäts-Linse, 0 Zyklen)'
+      : '<b>World View</b> · Svelo analyzing its own Rust workspace (26 crates, complexity lens, 0 cycles)',
     alt: german
-      ? 'Apache Commons Collections in der Svelo World View: Pakete als Bezirke, Abhängigkeiten als Kanten, Paket-Zyklen in Rot'
-      : "Apache Commons Collections in Svelo's World View: packages as districts, dependencies as edges, package cycles highlighted in red"
+      ? 'Svelo analysiert seinen eigenen Rust-Workspace in der Dark-Mode World View: 26 Crates nach Komplexität gefärbt'
+      : "Svelo analyzing its own Rust workspace in dark-mode World View: 26 crates colored by complexity"
   },
   'eshop-world': {
-    file: 'hero-eshop.png',
-    label: 'Svelo / SERVICE MAP',
+    panel: 'image',
+    file: 'hero-eshop-dark.png',
+    label: 'SVELO / SERVICE MAP (DARK)',
+    pills: german ? ['18 Services', 'Event-Zyklus', '.NET Aspire + RabbitMQ'] : ['18 services', 'Event cycle', '.NET Aspire + RabbitMQ'],
     caption: german
       ? '<b>Service-Karte</b> · Microsoft eShop — Event-Zyklus über 3 Services in .NET Aspire &amp; RabbitMQ'
       : '<b>Service Map</b> · Microsoft eShop — 3-service event cycle traced across .NET Aspire &amp; RabbitMQ',
     alt: german
-      ? 'Microsoft eShop Services und Infrastruktur in der Svelo Service-Karte mit markiertem Event-Zyklus'
-      : 'Microsoft eShop services and infrastructure in the Svelo service map with an inferred event cycle'
+      ? 'Microsoft eShop Services und Infrastruktur in der Svelo Dark-Mode Service-Karte mit markiertem Event-Zyklus'
+      : 'Microsoft eShop services and infrastructure in Svelo dark-mode service map with inferred event cycle'
   }
 };
 
 const views = {
+  'world-dark': {
+    file: 'hero-world-dark.png',
+    title: german ? 'World View: Module und Komplexitäts-Hotspots auf einen Blick' : 'World View: explore modules and complexity hotspots at a glance',
+    description: german
+      ? 'Zeigt Crates und Pakete als 3D-Bezirke nach Komplexität gefärbt – mit direktem Drill-down auf Dateien, Import-Zeilen und virtueller Refactoring-Simulation.'
+      : 'Maps crates and packages as 3D isometric districts colored by complexity, with instant drill-down to files, imports, and virtual refactoring simulation.',
+    project: german ? 'Svelo · Rust (26 Crates)' : 'Svelo · Rust (26 crates)',
+    alt: german
+      ? 'Svelo analysiert seinen eigenen Rust-Workspace in der Dark-Mode World View'
+      : 'Svelo analyzing its own Rust workspace in dark-mode World View'
+  },
+  'eshop-dark': {
+    file: 'hero-eshop-dark.png',
+    title: german ? 'Service-Topologie: HTTP, gRPC, Datastores und Event-Zyklen' : 'Service topology: HTTP, gRPC, datastores, and event cycles',
+    description: german
+      ? 'Kombiniert Deployment-Manifeste (.NET Aspire, Compose, K8s, Terraform) und Handler-Code zu einer Service-Karte mit synchronen Aufrufen und asynchronen Event-Zyklen.'
+      : 'Combines deployment manifests (.NET Aspire, Compose, K8s, Terraform) and handler code into one service map covering synchronous calls and asynchronous event cycles.',
+    project: 'Microsoft eShop · .NET Aspire',
+    alt: german
+      ? 'Microsoft eShop in der Svelo Dark-Mode Service-Karte'
+      : 'Microsoft eShop in Svelo dark-mode service map'
+  },
+  'kafka-dark': {
+    file: 'kafka-world-dark.png',
+    title: german ? 'Apache Kafka: 3.369 Java-Dateien ohne Projekt-Build' : 'Apache Kafka: 3,369 Java files without a project build',
+    description: german
+      ? 'Deckt 48 Zyklusgruppen (größte: 175 Dateien) direkt aus dem Quellcode auf und verweist bei jeder Kante auf Datei und Zeile.'
+      : 'Surfaces 48 cycle groups (largest: 175 files) straight from source and traces every dependency edge to file and line.',
+    project: 'Apache Kafka · Java',
+    alt: german
+      ? 'Apache Kafka in der Svelo Dark-Mode World View'
+      : 'Apache Kafka in Svelo dark-mode World View'
+  },
+  'matrix-dark': {
+    file: 'matrix-dark.png',
+    title: german ? 'Abhängigkeitsmatrix' : 'Dependency Matrix',
+    description: german
+      ? 'Macht bei dichter Kopplung bidirektionale Abhängigkeiten, Schichtverstöße oberhalb der Diagonalen und Zykluscluster kompakt lesbar.'
+      : 'Makes dense bidirectional coupling, layer violations above the diagonal, and cycle clusters legible where node-link graphs saturate.',
+    project: 'Apache Commons Collections · Java',
+    alt: german
+      ? 'Svelo Dark-Mode Baum-Matrix für Apache Commons Collections'
+      : 'Svelo dark-mode tree matrix for Apache Commons Collections'
+  },
   'world-complexity': {
     file: 'world-complexity.png',
-    title: german ? 'World View: WMC-Komplexität und Kopplung nach Paket' : 'World View: WMC complexity and coupling by package',
+    title: german ? 'World View: Komplexität und Kopplung nach Paket' : 'World View: complexity and coupling by package',
     description: german
-      ? 'Färbt Klassenflächen nach zyklomatischer Komplexität (WMC) und hebt SCC-Zyklusgruppen direkt im Pakethierarchie-Layout hervor.'
-      : 'Colors class footprints by cyclomatic complexity (WMC) and highlights SCC cycle groups directly inside the containment layout.',
+      ? 'Färbt Klassenflächen nach Komplexität und hebt Zyklusgruppen direkt in der Paketstruktur hervor.'
+      : 'Colors classes by complexity and highlights cycle groups right inside the package layout.',
     project: 'Apache Commons Collections · Java',
     alt: german
       ? 'Apache Commons Collections in der World View, Klassenflächen nach zyklomatischer Komplexität eingefärbt'
@@ -52,8 +107,8 @@ const views = {
     file: 'graph.png',
     title: german ? 'Hierarchischer Abhängigkeitsgraph mit Drill-down' : 'Hierarchical dependency graph with line-level drill-down',
     description: german
-      ? 'Kontraktion und Expansion beliebiger Paketebenen im Containment-Baum; einzelne SCC-Zyklusgruppen lassen sich isolieren und bis zur Import-Zeile prüfen.'
-      : 'Expand or collapse any level of the containment tree, isolate individual SCC cycle groups, and inspect the exact import lines behind every edge.',
+      ? 'Paketebenen im Strukturbaum auf- und zuklappen, einzelne Zyklusgruppen isolieren und jede Kante bis zur Import-Zeile prüfen.'
+      : 'Expand or collapse any package level, isolate individual cycle groups, and inspect the exact import lines behind every edge.',
     project: 'Apache Commons Collections · Java',
     alt: german
       ? 'Abhängigkeitsgraph von Apache Commons Collections in der Svelo Desktop-App'
@@ -72,7 +127,7 @@ const views = {
   },
   quality: {
     file: 'quality.png',
-    title: german ? 'CK-Klassenmetriken in der Heatmap' : 'CK class metrics heatmap',
+    title: german ? 'Klassenmetriken-Heatmap' : 'Class metrics heatmap',
     description: german
       ? 'Zeigt CBO, RFC, DIT, WMC und LCOM4 pro Klasse nach Prüfpriorität sortiert — fehlende Messwerte bleiben sichtbar von 0 getrennt.'
       : 'Displays CBO, RFC, DIT, WMC, and LCOM4 per class ranked by review priority — keeping unmeasured values visibly distinct from zero.',
@@ -83,10 +138,10 @@ const views = {
   },
   matrix: {
     file: 'matrix.png',
-    title: german ? 'Dependency Structure Matrix (DSM)' : 'Dependency Structure Matrix (DSM)',
+    title: german ? 'Abhängigkeitsmatrix' : 'Dependency Matrix',
     description: german
       ? 'Macht bei dichter Kopplung bidirektionale Abhängigkeiten, Schichtverstöße oberhalb der Diagonalen und Zykluscluster kompakt lesbar.'
-      : 'Makes dense bidirectional coupling, layer violations above the diagonal, and SCC cycle clusters legible where node-link graphs saturate.',
+      : 'Makes dense bidirectional coupling, layer violations above the diagonal, and cycle clusters legible where node-link graphs saturate.',
     project: 'Apache Commons Collections · Java',
     alt: german
       ? 'Svelo Baum-Matrix mit Paketabhängigkeiten und Zyklusgruppen für Apache Commons Collections'
@@ -160,15 +215,15 @@ const simViews = {
   after: {
     file: 'marketing/commons-after.png',
     caption: german
-      ? '<strong>Nach 1 virtuellem Schnitt:</strong> Zyklusgruppen sinken 3 → 2 (ACD 24.68 → 24.67), ohne eine einzige Quelldatei zu ändern.'
-      : '<strong>After 1 virtual cut:</strong> Cycle groups drop 3 → 2 (ACD 24.68 → 24.67) without touching a single source file.',
+      ? '<strong>Nach 1 virtuellem Schnitt:</strong> Zyklusgruppen sinken 3 → 2 (Kopplung 24.68 → 24.67), ohne eine einzige Quelldatei zu ändern.'
+      : '<strong>After 1 virtual cut:</strong> Cycle groups drop 3 → 2 (coupling 24.68 → 24.67) without touching a single source file.',
     alt: german
       ? 'Nach virtuellem Schnitt in Apache Commons Collections: Zwei Zyklusgruppen bleiben, ACD sinkt von 24.68 auf 24.67, Quelldateien bleiben unverändert.'
       : 'After the applied virtual cut in Apache Commons Collections: two cycle groups remain, ACD drops from 24.68 to 24.67, source files are unchanged.'
   }
 };
 
-// Hero interactive preview switch
+// Hero interactive preview switch (Plan Gate / World View / Service Map)
 for (const stage of document.querySelectorAll('[data-hero-stage]')) {
   for (const button of stage.querySelectorAll('[data-hero-view]')) {
     button.addEventListener('click', () => {
@@ -177,27 +232,50 @@ for (const stage of document.querySelectorAll('[data-hero-stage]')) {
       for (const other of stage.querySelectorAll('[data-hero-view]')) {
         other.setAttribute('aria-pressed', String(other === button));
       }
-      const href = new URL(view.file, assetBase).href;
-      const img = stage.querySelector('[data-hero-image]');
-      const link = stage.querySelector('[data-hero-link]');
       const label = stage.querySelector('[data-hero-label]');
       const caption = stage.querySelector('[data-hero-caption]');
-      if (img) { img.src = href; img.alt = view.alt; }
-      if (link) link.href = href;
       if (label) label.textContent = view.label;
       if (caption) caption.innerHTML = view.caption;
+      for (const panel of stage.querySelectorAll('[data-hero-panel]')) {
+        panel.hidden = panel.dataset.heroPanel !== view.panel;
+      }
+      if (view.panel === 'image') {
+        const href = new URL(view.file, assetBase).href;
+        const img = stage.querySelector('[data-hero-image]');
+        const link = stage.querySelector('[data-hero-link]');
+        const pills = stage.querySelector('[data-hero-pills]');
+        if (img) { img.src = href; img.alt = view.alt; }
+        if (link) link.href = href;
+        if (pills && view.pills) {
+          pills.innerHTML = view.pills.map(p => `<span>${p}</span>`).join('');
+        }
+      }
     });
   }
 }
 
-// Product tour gallery
+// 3-tab workflow switcher (Agents / CI / Desktop)
+for (const shell of document.querySelectorAll('[data-workflow-tabs]')) {
+  const tabs = [...shell.querySelectorAll('[data-wf-tab]')];
+  const panels = [...shell.querySelectorAll('[data-wf-panel]')];
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.wfTab;
+      for (const t of tabs) t.setAttribute('aria-selected', String(t === tab));
+      for (const p of panels) p.hidden = p.dataset.wfPanel !== target;
+    });
+  }
+}
+
+// Product tour gallery (supports controls inside [data-gallery] or in sibling [data-gallery-nav])
 for (const block of document.querySelectorAll('[data-gallery]')) {
-  for (const button of block.querySelectorAll('[data-view]')) {
+  const scope = block.closest('.wf-panel') || block;
+  for (const button of scope.querySelectorAll('[data-view]')) {
     button.addEventListener('click', () => {
       const view = views[button.dataset.view];
       const part = name => block.querySelector(`[data-gallery-${name}]`);
       if (!view) return;
-      for (const other of block.querySelectorAll('[data-view]')) {
+      for (const other of scope.querySelectorAll('[data-view]')) {
         other.setAttribute('aria-pressed', String(other === button));
       }
       const href = new URL(view.file, assetBase).href;
@@ -300,6 +378,50 @@ for (const button of document.querySelectorAll('.copy')) {
     clearTimeout(statusTimeout);
     statusTimeout = setTimeout(() => { status.textContent = ''; }, 3500);
   });
+}
+
+// 12-language gallery interactive filter (gracefully degrades to anchor links without JS)
+for (const bar of document.querySelectorAll('[data-lang-filter-bar]')) {
+  const pills = [...bar.querySelectorAll('[data-lang-filter]')];
+  const cards = [...document.querySelectorAll('.language-example[id]')];
+  const status = bar.querySelector('[data-lang-filter-status]');
+  const apply = (selected, updateHash) => {
+    let visible = 0;
+    for (const pill of pills) {
+      const active = pill.dataset.langFilter === selected;
+      pill.classList.toggle('is-active', active);
+      pill.setAttribute('aria-pressed', String(active));
+    }
+    for (const card of cards) {
+      const show = selected === 'all' || card.id === selected;
+      card.hidden = !show;
+      if (show) visible += 1;
+    }
+    if (status) {
+      status.textContent = selected === 'all'
+        ? (german ? `${cards.length} / ${cards.length} Sprachen` : `${cards.length} / ${cards.length} languages`)
+        : (german ? `${visible} ausgewählt` : `${visible} selected`);
+    }
+    if (updateHash && selected !== 'all') {
+      history.replaceState(null, '', `#${selected}`);
+    } else if (updateHash && selected === 'all' && location.hash) {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  };
+  for (const pill of pills) {
+    pill.addEventListener('click', event => {
+      event.preventDefault();
+      apply(pill.dataset.langFilter, true);
+      if (pill.dataset.langFilter !== 'all') {
+        const gallery = document.getElementById('gallery-cards');
+        if (gallery) gallery.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  }
+  const initialHash = location.hash.slice(1);
+  if (initialHash && cards.some(card => card.id === initialHash)) {
+    apply(initialHash, false);
+  }
 }
 
 // On narrow screens tables stack into one block per row; each cell names its column.

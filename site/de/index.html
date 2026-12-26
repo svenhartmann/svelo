@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Pläne von Coding-Agenten per MCP vor dem Schreiben prüfen, Zyklus- und Schichtverstöße in der CI stoppen und 12 Sprachen lokal ohne Projekt-Build analysieren. Open-Source-Desktop-App, CLI und MCP-Server.">
+  <meta name="description" content="Damit Coding-Agenten deine Architektur nicht zerlegen. Svelo kartiert 12 Sprachen, Services und Infra lokal ohne Build – prüft Agenten-Pläne per MCP vor dem Edit, sichert PRs in der CI und zeigt Umbauten visuell.">
   <meta name="theme-color" content="#091426">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Svelo: Lokale Architekturanalyse für Code, Services und Coding-Agenten">
-  <meta property="og:description" content="Pläne per MCP prüfen, bevor Code entsteht, Verstöße im CI-Gate stoppen und 12 Sprachen lokal ohne Projekt-Build analysieren. Desktop-App, CLI, MCP. MIT / Apache-2.0.">
-  <meta property="og:image" content="../assets/world.png">
+  <meta property="og:title" content="Svelo: Lokale Architektur-Guardrails für Coding-Agenten, CI und Teams">
+  <meta property="og:description" content="Pläne per MCP vor dem Edit prüfen, neue Verstöße per Baseline in der CI stoppen und 12 Sprachen, Services und arc42-Doku lokal ohne Build erkunden. MIT / Apache-2.0.">
+  <meta property="og:image" content="../assets/hero-world-dark.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Svelo: Lokale Architekturanalyse für Code, Services und Coding-Agenten">
-  <meta name="twitter:description" content="Pläne per MCP prüfen, bevor Code entsteht, Verstöße im CI-Gate stoppen und 12 Sprachen lokal ohne Projekt-Build analysieren. Desktop-App, CLI, MCP. MIT / Apache-2.0.">
-  <meta name="twitter:image" content="../assets/world.png">
-  <title>Svelo: Lokale Architekturanalyse für Code, Services und Coding-Agenten</title>
+  <meta name="twitter:title" content="Svelo: Lokale Architektur-Guardrails für Coding-Agenten, CI und Teams">
+  <meta name="twitter:description" content="Pläne per MCP vor dem Edit prüfen, neue Verstöße per Baseline in der CI stoppen und 12 Sprachen, Services und arc42-Doku lokal ohne Build erkunden. MIT / Apache-2.0.">
+  <meta name="twitter:image" content="../assets/hero-world-dark.png">
+  <title>Svelo: Lokale Architektur-Guardrails für Coding-Agenten, CI und Teams</title>
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../styles.css">
   <script src="../site.js" defer></script>
@@ -23,6 +23,7 @@
 <header class="header wrap">
   <a class="brand" href="index.html" aria-label="Svelo Startseite"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>
   <nav aria-label="Hauptnavigation">
+    <a href="why/index.html">Warum Svelo</a>
     <a href="#explore">Tour</a>
     <a href="#examples">Beispiele</a>
     <a href="compare/index.html">Vergleich</a>
@@ -34,11 +35,12 @@
 </header>
 <main id="main">
 
+<!-- 1. HERO -->
 <section class="hero wrap">
   <div class="hero-copy">
-    <div class="eyebrow">LOKAL · DETERMINISTISCH · OPEN SOURCE</div>
-    <h1>Architekturverstöße schon bei der Planung stoppen, <em>bevor Code entsteht.</em></h1>
-    <p class="hero-lead">Svelo analysiert Repositories lokal in @@LANGUAGE_COUNT@@ Sprachen ohne Projekt-Build. Mit derselben Analyse prüfen Coding-Agenten Pläne per MCP vor der ersten Codeänderung, das CI-Gate blockiert neue Verstöße im Pull Request, und die Desktop-App zeigt Code, Services, Datenbanken und Zyklusgruppen.</p>
+    <div class="eyebrow">OPEN SOURCE · LOKALE RUST-ENGINE · MIT OR APACHE-2.0</div>
+    <h1>Damit Coding-Agenten deine <em>Architektur nicht zerlegen.</em></h1>
+    <p class="hero-lead">Code, Services und Infrastruktur in Sekunden kartieren – ohne Build, ohne Config, ohne Cloud. Agenten-Pläne vor dem Edit per MCP prüfen, Altlasten in der CI einfrieren und Umbauten visuell in der Desktop-App testen.</p>
     <div class="hero-install terminal">
       <!--repo-->
       <div class="hero-install-bar">
@@ -65,467 +67,453 @@
       <!--/norepo-->
     </div>
     <div class="hero-actions">
-      <a class="button primary" href="#start">Installieren <span aria-hidden="true">↗</span></a>
-      <a class="button ghost" href="#explore">App-Rundgang ansehen</a>
+      <a class="button primary" href="#start">Svelo installieren <span aria-hidden="true">↗</span></a>
+      <a class="button ghost" href="why/index.html">Warum Svelo</a>
       <a class="button ghost repo-link" href="@@REPOSITORY_URL@@" hidden>GitHub <span aria-hidden="true">↗</span></a>
     </div>
   </div>
+
   <div class="hero-stage" data-hero-stage>
     <div class="hero-screen">
       <div class="screen-bar">
         <span><i></i><i></i><i></i></span>
-        <span data-hero-label>Svelo / WORLD VIEW</span>
+        <span data-hero-label>SVELO MCP · VALIDATE_PLAN</span>
         <div class="stage-switch" role="group" aria-label="Vorschau wechseln">
-          <button type="button" data-hero-view="world" aria-pressed="true">Code-Welt</button>
+          <button type="button" data-hero-view="plan-gate" aria-pressed="true">Agenten-Plan-Gate</button>
+          <button type="button" data-hero-view="world" aria-pressed="false">World View</button>
           <button type="button" data-hero-view="eshop-world" aria-pressed="false">Service-Karte</button>
         </div>
       </div>
-      <a data-hero-link href="../assets/hero-world.png" aria-label="Vorschau der Svelo Desktop-App in voller Auflösung öffnen">
-        <img data-hero-image src="../assets/hero-world.png" width="2480" height="1440" alt="Apache Commons Collections in der Svelo World View: Pakete als Bezirke, Abhängigkeiten als Kanten, Paket-Zyklusgruppen in Rot">
-      </a>
+
+      <!-- Standard Hero Panel: Aufgezeichnete Grafana validate_plan-Sequenz -->
+      <div class="hero-plan-panel" data-hero-panel="plan-gate">
+        <div class="hero-plan-meta">
+          <span><code>$ svelo validate-plan</code> auf <strong>Grafana <code>public/app</code></strong></span>
+          <span class="hero-plan-pills"><span>1,6 s Scan</span><span>0 Builds</span><span>0 Edits vor PASS</span></span>
+        </div>
+        <div class="hero-plan-steps">
+          <div class="plan-step plan-step-fail">
+            <div class="plan-step-head">
+              <span class="mcp-badge mcp-badge-fail">FAIL</span>
+              <strong>Agenten-Plan 1 – vor der ersten Änderung gestoppt</strong>
+              <span class="plan-delta plan-delta-bad">Zyklen 10 → 11</span>
+            </div>
+            <p class="plan-step-desc">Neuer Modulzyklus <code>scc-7</code> zwischen <code>ExpressionDatasourceApi.ts</code> und <code>expressions/utils</code> erkannt.</p>
+            <a class="plan-proof-link" href="../assets/marketing/grafana/v05-validate-plan-1-rejected.txt">FAIL-Ausgabe ansehen ↗</a>
+          </div>
+          <div class="plan-step plan-step-pass">
+            <div class="plan-step-head">
+              <span class="mcp-badge mcp-badge-ok">PASS</span>
+              <strong>Agenten-Plan 2 – nach Überarbeitung freigegeben</strong>
+              <span class="plan-delta plan-delta-good">Zyklen 10 → 5 · 0 neue Befunde</span>
+            </div>
+            <p class="plan-step-desc">Systemkopplung sank <code>360,885 → 359,890</code> bei 0 neuen Befunden. Frei zum Umsetzen.</p>
+            <a class="plan-proof-link" href="../assets/marketing/grafana/v05-validate-plan-2-accepted.txt">PASS-Ausgabe ansehen ↗</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bild-Panel: Enge Dark-Mode-Aufnahme World View / Service-Karte -->
+      <div class="hero-media-panel" data-hero-panel="image" hidden>
+        <a data-hero-link href="../assets/hero-world-dark.png" aria-label="Vorschau der Svelo Desktop-App in voller Auflösung öffnen">
+          <img data-hero-image src="../assets/hero-world-dark.png" width="1600" height="900" alt="Svelo analysiert seinen eigenen Rust-Workspace in der Dark-Mode World View: 26 Crates nach Komplexität gefärbt mit klaren Modulkarten">
+        </a>
+        <div class="hero-overlay-pills" data-hero-pills>
+          <span>26 Rust-Crates</span>
+          <span>0 Zyklen</span>
+          <span>3.791 Elemente</span>
+        </div>
+      </div>
     </div>
     <div class="hero-caption">
-      <span data-hero-caption><b>World View</b> · Apache Commons Collections: 3 Zyklusgruppen bis zur Codezeile belegt</span>
-      <span class="image-preview-hint">Bild anklicken zum Vergrößern</span>
+      <span data-hero-caption><b>Echter Check</b> · Grafana-Frontend in 1,6 s gescannt (11× schneller als <code>madge</code>), riskanter Agenten-Plan vor dem Edit gestoppt</span>
+      <a class="hero-caption-link" href="examples/grafana.html">Grafana-Fallstudie →</a>
     </div>
   </div>
 </section>
 
 <div class="trust-strip">
   <div class="wrap trust-items">
-    <span><strong>@@LANGUAGE_COUNT@@ Sprachen</strong> unterstützt, auch mehrsprachige Repos</span>
-    <span><strong>Kein Projekt-Build</strong> und keine Vorab-Konfiguration nötig</span>
-    <span><strong>Lokale Rust-Engine</strong> mit deterministischen Ergebnissen</span>
-    <span><strong>MIT / Apache-2.0</strong> erlaubt kommerzielle Nutzung</span>
+    <span><strong>@@LANGUAGE_COUNT@@ Sprachen</strong> inkl. Polyglot-Repos</span>
+    <span><strong>Ohne Build</strong> · keine Pflicht-Config</span>
+    <span><strong>100 % lokal</strong> · keine Telemetrie</span>
+    <span><strong>MIT / Apache-2.0</strong> · kommerziell nutzbar</span>
   </div>
 </div>
 
+<!-- 2. PROBLEM → LÖSUNG (zusammengeführt) -->
 <section class="section wrap" id="why">
-  <div class="principles">
-    <article>
-      <span class="pillar-kicker">01 · OHNE BUILD-SETUP</span>
-      <h2>Jedes Repository sofort analysieren, ohne es zuerst zu bauen.</h2>
-      <p>Svelo leitet Abhängigkeiten, Paketstruktur, Schichtvorschläge und Zyklusgruppen (gegenseitig abhängige Module, SCC) aus dem Quellcode ab. Eine <code>.svelo/svelo.toml</code> ist erst für feste CI-Gates nötig.</p>
+  <div class="section-heading">
+    <div>
+      <div class="eyebrow">WARUM EIN GRAPH PROMPTS SCHLÄGT</div>
+      <h2>Alle Tests grün. Architektur trotzdem kaputt.</h2>
+    </div>
+    <p>Coding-Agenten bekommen Diffs blitzschnell grün – und reißen dabei still die Grenzen ein, die du über Jahre sauber gehalten hast.</p>
+  </div>
+  <div class="contrast-pillar-grid">
+    <article class="contrast-pillar">
+      <p class="pillar-pain">„Die Regeln stehen doch in CLAUDE.md. Warum ignoriert der Agent sie?“</p>
+      <h3>Riskante Pläne stoppen – vor dem ersten Edit</h3>
+      <p>Markdown-Prosa ist eine nette Bitte, die mitten in der Session untergeht. Über Svelos lokalen MCP-Server prüfen Agenten mit <code>validate_plan</code>, <code>preflight</code> und <code>verify_brief</code> jede geplante Änderung direkt gegen den Live-Graphen.</p>
     </article>
-    <article>
-      <span class="pillar-kicker">02 · EINE ANALYSE FÜR CI &amp; AGENTEN</span>
-      <h2>Dieselben Regeln für Pull Requests und Coding-Agenten nutzen.</h2>
-      <p>Eine Baseline friert bestehende Altlasten ein, sodass das CI-Gate nur neue Verstöße stoppt. Über das Model Context Protocol (MCP) fragen Claude Code, Cursor und Codex lokal exakt dasselbe Modell für Auswirkungs- und Regelprüfungen ab.</p>
+    <article class="contrast-pillar">
+      <p class="pillar-pain">„Warum liest mein Agent ganze Dateien für einen einzigen Aufrufer?“</p>
+      <h3>4-KiB-Auszüge statt blindem Grep</h3>
+      <p>Grep flutet das Kontextfenster mit Treffern ohne Struktur. <code>change_context</code> liefert kompakte, sortierte 4-KiB-Seiten über @@LANGUAGE_COUNT@@ Sprachen, Services und Datenbanken – samt Datei und Zeile.</p>
     </article>
-    <article>
-      <span class="pillar-kicker">03 · BELEGTE BEFUNDE</span>
-      <h2>Jede Abhängigkeit bis auf Datei und Zeile nachprüfen.</h2>
-      <p>Svelo hält Quellcode-Imports, Deployment-Dateien, Zielarchitektur, OTel-Traces und Simulationen sauber getrennt. Jede gemeldete Verbindung verweist auf ihre genaue Datei und Zeile.</p>
+    <article class="contrast-pillar">
+      <p class="pillar-pain">„Jeder Architektur-Check scheitert an hunderten Altlasten.“</p>
+      <h3>Altlasten einfrieren, nur neue Verstöße blockieren</h3>
+      <p><code>svelo check . --baseline</code> friert bestehende Befunde ein – so klappt der CI-Start auch in gewachsenen Repos sofort. Dazu gibt es PR-Reviews, SARIF-Export und eine fertige GitHub Action.</p>
     </article>
   </div>
-  <div class="evidence-banner">
-    <div>
-      <strong>Fehlende Messdaten sind keine 0.</strong>
-      <span>Unaufgelöste Imports, fehlende Compiler, dynamischer Dispatch sowie nicht importierte Coverage- oder Laufzeitdaten werden explizit als Analyselücke gemeldet — niemals still als <code>0</code> ausgewiesen.</span>
+  <div class="pain-punchline">
+    <p><strong>Fehlende Evidenz ist keine Null.</strong> Unaufgelöste Importe, fehlende Compiler und abwesende Traces meldet Svelo offen als Lücken – nie still als „alles sauber“.</p>
+    <div class="punchline-links">
+      <a class="text-link" href="why/index.html">Warum Svelo <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="stories/evidence/index.html">Evidenzmodell <span aria-hidden="true">→</span></a>
     </div>
-    <a class="text-link" href="stories/evidence/index.html">Evidenzmodell &amp; Analysegrenzen <span aria-hidden="true">→</span></a>
   </div>
 </section>
 
+<!-- 3. VISUELLER BEWEIS (World View + Service-Karte + Virtuelle Simulation) -->
+<section class="section visual-proof-band" id="visual-proof">
+  <div class="wrap">
+    <div class="section-heading">
+      <div>
+        <div class="eyebrow">VISUELLER BEWEIS · OHNE BUILD</div>
+        <h2>Das ganze System sehen – nicht nur Konsolen-Logs.</h2>
+      </div>
+      <p>Derselbe Graph, den dein Agent per MCP abfragt, öffnet sich als native Desktop-App – zum Zoomen von der Architektur bis zur Import-Zeile.</p>
+    </div>
+
+    <div class="visual-duo">
+      <figure class="visual-card">
+        <div class="visual-card-media">
+          <a href="../assets/hero-world-dark.png" aria-label="Svelo World View Screenshot in voller Auflösung öffnen">
+            <img src="../assets/hero-world-dark.png" width="1600" height="900" loading="lazy" alt="Svelo analysiert seinen eigenen Rust-Workspace in der Dark-Mode World View: 26 Crates nach Komplexität gefärbt mit klaren Modulkarten">
+          </a>
+          <div class="hero-overlay-pills">
+            <span>26 Rust-Crates</span>
+            <span>0 Zyklen</span>
+            <span>3.791 Elemente</span>
+          </div>
+        </div>
+        <figcaption>
+          <div class="visual-card-top">
+            <span class="tag">WORLD VIEW · KOMPLEXITÄTS-LINSE</span>
+            <span>Svelo auf Svelo</span>
+          </div>
+          <h3>Komplexitäts-Hotspots sofort erkennen</h3>
+          <p>3D-Bezirke nach Komplexität gefärbt zeigen, wo sich Kopplung ballt – hier im eigenen Rust-Workspace mit 26 Crates und 0 Zyklen.</p>
+          <a class="text-link" href="languages/index.html">Alle @@LANGUAGE_COUNT@@ Sprachen ansehen <span aria-hidden="true">→</span></a>
+        </figcaption>
+      </figure>
+
+      <figure class="visual-card">
+        <div class="visual-card-media">
+          <a href="../assets/hero-eshop-dark.png" aria-label="Microsoft eShop Service-Karte in voller Auflösung öffnen">
+            <img src="../assets/hero-eshop-dark.png" width="1600" height="900" loading="lazy" alt="Microsoft eShop Services und Infrastruktur in der Svelo Dark-Mode Service-Karte mit markiertem 3-Service-RabbitMQ-Event-Zyklus">
+          </a>
+          <div class="hero-overlay-pills">
+            <span>18 Services</span>
+            <span>Event-Zyklus</span>
+            <span>.NET Aspire + RabbitMQ</span>
+          </div>
+        </div>
+        <figcaption>
+          <div class="visual-card-top">
+            <span class="tag">SERVICE- &amp; INFRA-KARTE</span>
+            <span>Microsoft eShop</span>
+          </div>
+          <h3>HTTP, gRPC, Datenbanken und Event-Zyklen zusammen</h3>
+          <p>Verknüpft Compose, K8s, .NET Aspire und Terraform mit Handler-Code – und deckt einen 3-Service-RabbitMQ-Event-Zyklus auf, ohne das System zu starten.</p>
+          <a class="text-link" href="examples/eshop.html">eShop-Fallstudie ansehen <span aria-hidden="true">→</span></a>
+        </figcaption>
+      </figure>
+    </div>
+
+    <div class="sim-spotlight" data-sim-stage>
+      <div class="sim-copy">
+        <span class="tag">VIRTUELLE REFACTORING-SIMULATION</span>
+        <h3>Zyklen brechen, bevor eine einzige Datei geändert wird.</h3>
+        <p>Teste das Kappen von Abhängigkeiten, Verschieben von Dateien oder Zusammenlegen von Modulen zuerst im Graphen. Bei Apache Commons Collections sinken die Zyklusgruppen durch 1 virtuellen Schnitt von <strong>3 → 2</strong> (Kopplung <strong>24,68 → 24,67</strong>) – null Edits auf der Platte.</p>
+        <div class="sim-kpis">
+          <span class="sim-kpi-accent">3 → 2 Zyklusgruppen</span>
+          <span>ACD 24,68 → 24,67</span>
+          <span>0 Dateien geändert</span>
+        </div>
+        <div class="sim-controls sim-controls-dark" role="group" aria-label="Refactoring-Simulation vorher und nachher umschalten">
+          <button type="button" data-sim-view="before" aria-pressed="true">Vorher (3 Zyklusgruppen)</button>
+          <button type="button" data-sim-view="after" aria-pressed="false">Nach 1 virtuellem Schnitt (2)</button>
+        </div>
+        <div class="workflow-links" style="margin-top:16px">
+          <a class="text-link light-link" href="examples/commons-collections.html">Commons-Collections-Durchgang <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <figure class="sim-figure-dark">
+        <a data-sim-link href="../assets/marketing/commons-before.png" aria-label="Apache Commons Collections Simulation in voller Auflösung öffnen">
+          <img data-sim-image src="../assets/marketing/commons-before.png" width="2960" height="1840" loading="lazy" alt="Vor der Simulation: Apache Commons Collections hat drei Zyklusgruppen.">
+        </a>
+        <figcaption data-sim-caption><strong>Ausgangszustand:</strong> Apache Commons Collections enthält 3 Paket-Zyklusgruppen — markiert direkt im Baumgraphen.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- 4. INTERAKTIVER 3-TAB-SHOWCASE -->
 <section id="explore" class="explore section">
   <div class="wrap">
     <div class="section-heading">
       <div>
-        <div class="eyebrow">NATIVE DESKTOP-APP (SLINT / RUST)</div>
-        <h2>Struktur, Datenflüsse und Brennpunkte auf einen Blick erkennen.</h2>
+        <div class="eyebrow">EIN GRAPH · DREI WORKFLOWS</div>
+        <h2>Agenten, CI und Desktop-App – auf derselben Datenbasis.</h2>
       </div>
-      <p>Die Desktop-App zeigt eine lokale Analyse ohne Hintergrunddienst in 13 abgestimmten Ansichten: von World View und Service-Karten über eine Dependency Structure Matrix (DSM, kompakte Kopplungstabelle) bis zu Datenbankdiagrammen und arc42-Architekturkapiteln.</p>
+      <p>Änderungen vor dem Schreiben prüfen, PRs absichern und Umbauten visuell simulieren. Ohne Daemon, ohne Cloud, ohne Build.</p>
     </div>
-    <div class="gallery-block" data-gallery>
-      <div class="gallery-controls" role="group" aria-label="Desktop-Ansicht wählen">
-        <button type="button" data-view="world-complexity" aria-pressed="true"><span>Komplexitätskarte</span></button>
-        <button type="button" data-view="eshop-world" aria-pressed="false"><span>Service- &amp; Event-Karte</span></button>
-        <button type="button" data-view="graph" aria-pressed="false"><span>Abhängigkeitsgraph</span></button>
-        <button type="button" data-view="screens" aria-pressed="false"><span>UI-Flows &amp; Rechte</span></button>
-        <button type="button" data-view="quality" aria-pressed="false"><span>Metrik-Heatmap</span></button>
-        <button type="button" data-view="matrix" aria-pressed="false"><span>Baum-Matrix</span></button>
-        <button type="button" data-view="es-filter-stop" aria-pressed="false"><span>Elasticsearch &amp; OpenSearch</span></button>
-        <button type="button" data-view="eshop-docs" aria-pressed="false"><span>arc42-Doku</span></button>
+
+    <div class="workflow-shell" data-workflow-tabs>
+      <div class="wf-tabs" role="tablist" aria-label="Svelo-Workflow wählen">
+        <button type="button" role="tab" data-wf-tab="agents" aria-selected="true">Coding-Agenten</button>
+        <button type="button" role="tab" data-wf-tab="ci" aria-selected="false">CI &amp; PR-Gate</button>
+        <button type="button" role="tab" data-wf-tab="desktop" aria-selected="false">Desktop-App</button>
       </div>
-      <figure class="gallery">
-        <a data-gallery-link href="../assets/world-complexity.png" aria-label="Gewählten Screenshot in voller Auflösung öffnen">
-          <img data-gallery-image src="../assets/world-complexity.png" width="1480" height="920" loading="lazy" alt="Apache Commons Collections in der World View, Klassenflächen nach zyklomatischer Komplexität eingefärbt">
-        </a>
-        <figcaption>
-          <div>
-            <h3 data-gallery-title>World View: komplexe Klassen und verflochtene Pakete sofort erkennen</h3>
-            <p data-gallery-description>Färbt Klassen nach Methodenkomplexität (Weighted Methods per Class, WMC) und hebt Zyklusgruppen im Paketlayout hervor.</p>
+
+      <!-- Panel 1: Coding-Agenten -->
+      <div class="wf-panel wf-panel-dark" data-wf-panel="agents">
+        <div class="wf-split">
+          <div class="wf-copy">
+            <span class="tag">LOKALER MCP-SERVER</span>
+            <h3>Ein Befehl bindet deinen Agenten an den Live-Graphen an.</h3>
+            <p>Einmal <code>svelo agent init</code> ausführen. Claude Code, Cursor und Codex holen kompakte 4-KiB-Seiten über <code>change_context</code>, prüfen Pläne mit <code>validate_plan</code>, testen Umbauten per <code>simulate</code> und vergleichen Diffs mit <code>compare</code>.</p>
+            <div class="code dark-code">
+              <button class="copy" type="button" aria-label="MCP-Einrichtungsbefehl kopieren">Kopieren</button>
+              <pre><code>svelo agent init</code></pre>
+            </div>
+            <div class="workflow-links">
+              <a class="text-link light-link" href="docs/mcp.html">MCP-Einrichtung <span aria-hidden="true">→</span></a>
+              <a class="text-link light-link" href="for/agents/index.html">Leitfaden für Coding-Agenten <span aria-hidden="true">→</span></a>
+              <a class="text-link light-link" href="../assets/marketing/mcp-session.json">Echter MCP-Trace <span aria-hidden="true">↗</span></a>
+            </div>
           </div>
-          <span data-gallery-project>Apache Commons Collections · Java</span>
-        </figcaption>
-      </figure>
-    </div>
-    <noscript><p>Weitere Ansichten: <a href="../assets/eshop-world.png">Service- &amp; Event-Karte</a> · <a href="../assets/graph.png">Abhängigkeitsgraph</a> · <a href="../assets/screens.png">UI-Flows &amp; Rechte</a> · <a href="../assets/quality.png">Metrik-Heatmap</a> · <a href="../assets/matrix.png">Baum-Matrix</a> · <a href="../assets/marketing/es-filter-stop.png">Elasticsearch &amp; OpenSearch</a> · <a href="../assets/marketing/eshop-docs.png">arc42-Doku</a>.</p></noscript>
-  </div>
-</section>
-
-<section id="workflows" class="section wrap">
-  <div class="section-heading">
-    <div>
-      <div class="eyebrow">IM ENTWICKLUNGSALLTAG</div>
-      <h2>Architekturprobleme früh erkennen, ohne Projekt-Build oder laufende Systeme.</h2>
-    </div>
-    <p>Desktop-App, CLI und MCP-Server nutzen dieselbe lokale Analyse, damit Entwicklung, CI und Coding-Agenten identische Befunde bis auf Datei und Zeile erhalten.</p>
-  </div>
-
-  <!-- Workflow 1: MCP für Coding-Agenten -->
-  <article class="workflow-spotlight" id="agents">
-    <div class="spotlight-copy">
-      <span class="tag">MCP FÜR CODING-AGENTEN</span>
-      <h3>Coding-Agenten prüfen ihren Plan vor der ersten Dateiänderung.</h3>
-      <p>Mit <code>svelo agent init</code> sind Claude Code, Cursor oder Codex verbunden. Agenten prüfen geplante Änderungen lesend per <code>validate_plan</code> gegen Schichten, Zyklen und Regeln und fragen <code>preflight</code>, <code>change_context</code>, <code>inspect</code> sowie <code>compare</code> in kompakten, sortierten 4-KiB-Antworten ab.</p>
-      <div class="code dark-code">
-        <button class="copy" type="button" aria-label="MCP-Server-Befehl kopieren">Kopieren</button>
-        <pre><code>svelo mcp --root /pfad/zum/projekt</code></pre>
-      </div>
-      <div class="agent-prompt-list">
-        <p class="prompt-heading">Beispiel-Prompts:</p>
-        <blockquote>„Prüfe diese Dateien mit <code>change_context</code> und teste deinen Plan vor jeder Codeänderung mit <code>validate_plan</code> auf Schichtverstöße und neue Zyklen.“</blockquote>
-        <blockquote>„Welche Services greifen auf <code>orders</code> zu, und welche Verbindungen stammen aus statischer Konfiguration oder beobachteten Traces?“</blockquote>
-      </div>
-      <div class="workflow-links">
-        <a class="text-link light-link" href="docs/mcp.html">MCP-Einrichtung <span aria-hidden="true">→</span></a>
-        <a class="text-link light-link" href="../assets/marketing/mcp-session.json">Aufgezeichneten MCP-Trace ansehen <span aria-hidden="true">↗</span></a>
-      </div>
-    </div>
-    <div class="mcp-card" aria-label="Aufgezeichnete MCP-Tool-Antwort">
-      <div class="mcp-card-bar"><span>AUFGEZEICHNETE MCP-ANTWORT</span><span>LOKAL STDIO · --profile full</span></div>
-      <div class="mcp-card-body">
-        <div class="mcp-step"><span class="mcp-badge">TOOL</span><code>edge_evidence(from=".../comparators", to=".../ComparatorUtils.java")</code></div>
-        <pre class="mcp-output"><code>{
-  "from": "org/apache/commons/collections4/comparators",
-  "to": "org/apache/commons/collections4/ComparatorUtils.java",
-  "refs": [
-    {
-      "file": ".../comparators/NullComparator.java",
-      "line": 23,
-      "raw": "import org.apache.commons.collections4.ComparatorUtils;"
-    },
-    {
-      "file": ".../comparators/ReverseComparator.java",
-      "line": 22,
-      "raw": "import org.apache.commons.collections4.ComparatorUtils;"
-    }
-  ]
-}</code></pre>
-        <div class="mcp-step"><span class="mcp-badge mcp-badge-ok">SIMULATE</span><code>cut_edge</code> → <code>scc_count: 3 → 2</code>, <code>resolved_findings: ["scc-2"]</code></div>
-      </div>
-    </div>
-  </article>
-
-  <!-- Workflow 2: CI-Gate mit gerendertem PR-Kommentar -->
-  <article class="feature-story" id="ci-gate">
-    <div>
-      <span class="tag">CI &amp; PULL REQUESTS</span>
-      <h3>Neue Architekturverstöße stoppen, ohne Altlasten zuerst abzubauen.</h3>
-      <p class="question">Bestehende Befunde als Baseline sichern. CI stoppt nur neue Verstöße.</p>
-      <p>Vorhandene Altlasten speichert <code>svelo baseline write</code>. Im Pull Request blockiert <code>svelo check --baseline</code> nur neue Verstöße und liefert SARIF-Berichte (Code-Scanning-Format, etwa für GitHub); <code>svelo review</code> kommentiert Änderungen der Systemkopplung (mittlere und normierte Kopplung, ACD/NCCD) und zyklischer Knoten samt Codezeile.</p>
-      <div class="code">
-        <button class="copy" type="button" aria-label="CI-Gate-Befehle kopieren">Kopieren</button>
-        <pre><code>svelo check . --baseline
-svelo review . --base main --format pr-comment</code></pre>
-      </div>
-      <p class="small">Aufgezeichnetes Ergebnis für Spring PetClinic: <a href="../assets/marketing/petclinic-check.json">Check-JSON</a> · <a href="about.html#marketing-sources">Quellstand</a>.</p>
-      <details class="recorded-evidence"><summary>Aufgezeichnetes PR-Kommentar-Markdown ansehen</summary><pre><code>## Architektur-Review
-
-### Zusammenfassung
-- Priorisierte Befunde: 0 → 1 (+1)
-- Zyklische Knoten: 0 · ACD: 3.93 · NCCD: 0.95
-
-### Neue Befunde seit base
-- org/springframework/samples/petclinic/owner/PetType.java (30 lines) — Direct coupling: 4 incoming + 1 outgoing (+10); Transitive dependents: 9 (+9)
-- org/springframework/samples/petclinic/vet/Vet.java (74 lines) — Direct coupling: 4 incoming + 3 outgoing (+14); Transitive dependents: 4 (+4)
-- org/springframework/samples/petclinic/owner/PetController.java (207 lines) — Direct coupling: 0 incoming + 8 outgoing (+16)</code></pre></details>
-      <a class="text-link" href="docs/ci.html">CI-Gate einrichten <span aria-hidden="true">→</span></a>
-    </div>
-    <div class="pr-preview" aria-label="Aufgezeichneter Svelo Pull-Request-Kommentar für Spring PetClinic">
-      <div class="pr-header">
-        <span class="pr-avatar" aria-hidden="true">GH</span>
-        <div><strong>github-actions[bot]</strong> · Svelo GitHub Action</div>
-        <span class="pr-status-fail">1 neuer Befund</span>
-      </div>
-      <div class="pr-body">
-        <h4>Architektur-Review · Spring PetClinic</h4>
-        <div class="pr-kpis">
-          <div class="pr-kpi pr-kpi-warn"><span>Priorisierte Befunde</span><strong>0 → 1 (+1)</strong></div>
-          <div class="pr-kpi"><span>Zyklische Knoten</span><strong>0</strong></div>
-          <div class="pr-kpi"><span>ACD</span><strong>3.93</strong></div>
-          <div class="pr-kpi"><span>NCCD</span><strong>0.95</strong></div>
+          <div class="tool-grid tool-grid-2x2">
+            <div class="tool-card">
+              <div class="tool-card-top"><strong>Claude Code</strong><span>Lokaler MCP</span></div>
+              <p>Prüft <code>change_context</code>, <code>validate_plan</code> und <code>verify_brief</code> vor jedem Abschluss.</p>
+            </div>
+            <div class="tool-card">
+              <div class="tool-card-top"><strong>Cursor</strong><span>Lokaler MCP</span></div>
+              <p>Deterministische <code>inspect</code>-, <code>compare</code>- und <code>simulate</code>-Abfragen direkt in der Editor-Session.</p>
+            </div>
+            <div class="tool-card">
+              <div class="tool-card-top"><strong>Codex</strong><span>Lokaler MCP</span></div>
+              <p>Sortierte 4-KiB-Seiten aus dem Graphen ersetzen Volltext-Dumps bei jedem Schritt.</p>
+            </div>
+            <div class="tool-card">
+              <div class="tool-card-top"><strong>GitHub Actions</strong><span>CI-Gate</span></div>
+              <p>Erzwingt <code>svelo check . --baseline</code>, PR-Kommentare und SARIF-Upload per <code>action.yml</code>.</p>
+            </div>
+          </div>
         </div>
-        <p class="pr-section-title">Neue Befunde seit <code>main</code></p>
-        <ul class="pr-findings">
-          <li><code>owner/PetType.java</code> <span>Direkte Kopplung: 4 rein + 1 raus · 9 transitive Abhängige</span></li>
-          <li><code>vet/Vet.java</code> <span>Direkte Kopplung: 4 rein + 3 raus · 4 transitive Abhängige</span></li>
-          <li><code>owner/PetController.java</code> <span>Direkte Kopplung: 0 rein + 8 raus · Git-Churn × Kopplung +5</span></li>
-        </ul>
       </div>
-    </div>
-  </article>
 
-  <!-- Workflow 3: Interaktive Vorher/Nachher-Simulation -->
-  <article class="feature-story" id="simulation">
-    <div>
-      <span class="tag">REFACTORING-SIMULATION</span>
-      <h3>Sehen, was ein Refactoring bringt, bevor Code geändert wird.</h3>
-      <p class="question">Von 3 auf 2 Zyklusgruppen durch einen virtuellen Schnitt.</p>
-      <p>Virtuelle Schnitte (<code>cut_edge</code>), Verschiebungen und Zusammenführungen direkt am Modell im Speicher testen: Svelo berechnet die Wirkung auf Zyklusgruppen und Systemkopplung (Average Component Dependency, ACD), ohne Quelldateien zu ändern.</p>
-      <div class="code">
-        <button class="copy" type="button" aria-label="Simulations-Befehl kopieren">Kopieren</button>
-        <pre><code>svelo simulate . --ops operations.json --format json</code></pre>
+      <!-- Panel 2: CI & PR-Gate -->
+      <div class="wf-panel" data-wf-panel="ci" hidden>
+        <div class="wf-split">
+          <div class="wf-copy">
+            <span class="tag">CI &amp; PULL REQUESTS</span>
+            <h3>Neue Verstöße stoppen, ohne Altlasten vorab aufzuräumen.</h3>
+            <p>Altlasten einmal mit <code>svelo baseline write</code> einfrieren. Im PR blockiert <code>svelo check --baseline</code> nur neue Rückschritte und liefert SARIF, während <code>svelo review</code> Kopplungs-Deltas bis auf Datei und Zeile kommentiert.</p>
+            <div class="code">
+              <button class="copy" type="button" aria-label="CI-Gate-Befehle kopieren">Kopieren</button>
+              <pre><code>svelo check . --baseline
+svelo review . --base main --format pr-comment</code></pre>
+            </div>
+            <div class="workflow-links">
+              <a class="text-link" href="docs/ci.html">CI-Gate einrichten <span aria-hidden="true">→</span></a>
+              <a class="text-link" href="../assets/marketing/petclinic-check.json">PetClinic Check-JSON <span aria-hidden="true">↗</span></a>
+            </div>
+          </div>
+          <div class="pr-preview" aria-label="Beispiel eines Svelo Pull-Request-Kommentars für Spring PetClinic">
+            <div class="pr-header">
+              <span class="pr-avatar" aria-hidden="true">GH</span>
+              <div><strong>github-actions[bot]</strong> · Svelo GitHub Action</div>
+              <span class="pr-status-fail">1 neuer Befund</span>
+            </div>
+            <div class="pr-body">
+              <h4>Architektur-Review · Spring PetClinic</h4>
+              <div class="pr-kpis">
+                <div class="pr-kpi pr-kpi-warn"><span>Priorisierte Befunde</span><strong>0 → 1 (+1)</strong></div>
+                <div class="pr-kpi"><span>Zyklische Knoten</span><strong>0</strong></div>
+                <div class="pr-kpi"><span>ACD</span><strong>3,93</strong></div>
+                <div class="pr-kpi"><span>NCCD</span><strong>0,95</strong></div>
+              </div>
+              <ul class="pr-findings">
+                <li><code>owner/PetType.java</code> <span>Direkte Kopplung: 4 rein + 1 raus · 9 transitive Abhängige</span></li>
+                <li><code>vet/Vet.java</code> <span>Direkte Kopplung: 4 rein + 3 raus · 4 transitive Abhängige</span></li>
+                <li><code>owner/PetController.java</code> <span>Direkte Kopplung: 0 rein + 8 raus · Git-Churn × Kopplung +5</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
       </div>
-      <p class="small">Echte Desktop-Aufnahmen von Apache Commons Collections vor und nach dem Schnitt <code>comparators → ComparatorUtils.java</code> vergleichen. <a href="about.html#marketing-sources">Quellstand</a>.</p>
-      <a class="text-link" href="docs/cli.html#simulate">Wie Simulation funktioniert <span aria-hidden="true">→</span></a>
-    </div>
-    <div class="sim-stage" data-sim-stage>
-      <div class="sim-controls" role="group" aria-label="Refactoring vorher und nachher vergleichen">
-        <button type="button" data-sim-view="before" aria-pressed="false">Vorher: 3 Zyklusgruppen</button>
-        <button type="button" data-sim-view="after" aria-pressed="true">Nach Schnitt: 2 Gruppen</button>
-      </div>
-      <figure class="gallery">
-        <a data-sim-link href="../assets/marketing/commons-after.png" aria-label="Simulations-Screenshot in voller Auflösung öffnen">
-          <img data-sim-image src="../assets/marketing/commons-after.png" width="1480" height="920" loading="lazy" alt="Nach virtuellem Schnitt in Apache Commons Collections: Zwei Zyklusgruppen bleiben, ACD sinkt von 24.68 auf 24.67, Quelldateien bleiben unverändert.">
-        </a>
-        <figcaption>
-          <p data-sim-caption><strong>Nach 1 virtuellem Schnitt:</strong> Zyklusgruppen sinken 3 → 2 (ACD 24.68 → 24.67), ohne eine einzige Quelldatei zu ändern.</p>
-        </figcaption>
-      </figure>
-    </div>
-  </article>
 
-  <!-- Workflow 4: Elasticsearch & OpenSearch Index-Diagramm -->
-  <article class="feature-story" id="elasticsearch">
-    <div>
-      <span class="tag">ELASTICSEARCH &amp; OPENSEARCH</span>
-      <h3>Suchindizes bis zum Code nachverfolgen, ohne laufenden Cluster.</h3>
-      <p class="question">Indizes, Analyzer-Ketten, Tokenizer, Stoppwort-Filter und schreibende Services in einem UML-Diagramm.</p>
-      <p>Svelo liest Terraform (<code>elasticstack_*</code>, OpenSearch), JSON/YAML-Definitionen, Spring Data, Python-DSL, <code>.http</code>-/<code>curl</code>-Dateien sowie Clients in Java, C#, Python und TypeScript ohne Cluster-Zugriff oder <code>terraform</code>. Sichtbar werden Mehrfach-Schreiber, undeklarierte Pipelines und alle Felder je Filter oder Tokenizer.</p>
-      <p class="small">Aufnahmen aus <code>elastic/examples</code> in der Svelo-Desktop-Ansicht Database.</p>
-      <a class="text-link" href="docs/services.html#elasticsearch">Such- und Datenbankanalyse <span aria-hidden="true">→</span></a>
-    </div>
-    <div class="sim-stage es-stage" data-es-stage>
-      <div class="sim-controls" role="group" aria-label="Elasticsearch Index-Diagramm Ansicht wechseln">
-        <button type="button" data-es-view="filter" aria-pressed="true">Stoppwort-Filter &amp; Used by</button>
-        <button type="button" data-es-view="tokenizer" aria-pressed="false">Pattern-Tokenizer</button>
-        <button type="button" data-es-view="focus" aria-pressed="false">Feld-Fokus</button>
+      <!-- Panel 3: Native Desktop-App -->
+      <div class="wf-panel wf-panel-dark" data-wf-panel="desktop" hidden>
+        <div class="desktop-tour-head">
+          <div>
+            <span class="tag">NATIVE DESKTOP-APP</span>
+            <h3>Das ganze System sehen – und Umbauten vor dem Edit testen.</h3>
+          </div>
+          <div class="gallery-controls gallery-controls-dark" role="group" aria-label="Desktop-Ansicht wählen" data-gallery-nav>
+            <button type="button" data-view="kafka-dark" aria-pressed="true"><span>Kafka (3.369 Dateien)</span></button>
+            <button type="button" data-view="matrix-dark" aria-pressed="false"><span>Abhängigkeitsmatrix</span></button>
+            <button type="button" data-view="es-filter-stop" aria-pressed="false"><span>Elasticsearch</span></button>
+            <button type="button" data-view="eshop-docs" aria-pressed="false"><span>arc42-Doku</span></button>
+            <button type="button" data-view="world-dark" aria-pressed="false"><span>World View</span></button>
+            <button type="button" data-view="eshop-dark" aria-pressed="false"><span>Service- &amp; Event-Karte</span></button>
+          </div>
+        </div>
+        <div class="gallery-block" data-gallery>
+          <figure class="gallery gallery-dark">
+            <a data-gallery-link href="../assets/kafka-world-dark.png" aria-label="Gewählten Screenshot in voller Auflösung öffnen">
+              <img data-gallery-image src="../assets/kafka-world-dark.png" width="1600" height="900" loading="lazy" alt="Apache Kafka in der Svelo Dark-Mode World View">
+            </a>
+            <figcaption>
+              <div>
+                <h3 data-gallery-title>Apache Kafka: 3.369 Java-Dateien ohne Projekt-Build</h3>
+                <p data-gallery-description>Deckt 48 Zyklusgruppen (größte: 175 Dateien) direkt aus dem Quellcode auf und verweist bei jeder Kante auf Datei und Zeile.</p>
+              </div>
+              <span data-gallery-project>Apache Kafka · Java</span>
+            </figcaption>
+          </figure>
+        </div>
       </div>
-      <figure class="gallery">
-        <a class="light-stage" data-es-link href="../assets/marketing/es-filter-stop.png" aria-label="Elasticsearch Index-Diagramm Screenshot in voller Auflösung öffnen">
-          <img data-es-image src="../assets/marketing/es-filter-stop.png" width="2960" height="1840" loading="lazy" alt="Elasticsearch Index-Diagramm in Svelo: Index als UML-Box neben zwei Analyzern und dem gemeinsamen Stoppwort-Filter english_stop_questions">
-        </a>
-        <figcaption>
-          <p data-es-caption><strong>Stoppwort-Filter &amp; Used by</strong>: Ein Klick auf <code>english_stop_questions</code> zeigt sofort beide abhängigen Analyzer (<code>english_bigrams</code>, <code>english_questions</code>) und die betroffenen Felder.</p>
-        </figcaption>
-      </figure>
     </div>
-  </article>
+
+    <div class="beyond-strip">
+      <span class="beyond-label">Alles im selben Graphen:</span>
+      <a href="docs/services.html">Compose, K8s &amp; Terraform</a>
+      <a href="docs/services.html#elasticsearch">Geteilte DBs &amp; Elasticsearch</a>
+      <a href="docs/ui-flows.html">UI-Flows &amp; Rollen</a>
+      <a href="docs/domain-model.html">Domäne &amp; Events</a>
+      <a href="docs/architecture.html">Lebende arc42-Doku</a>
+      <a href="docs/security.html">OpenAPI, GraphQL, OTel &amp; SBOM</a>
+      <a class="beyond-all" href="docs/index.html">Alle @@GUIDE_COUNT@@ Guides →</a>
+    </div>
+  </div>
 </section>
 
-<section class="section wrap" id="development">
-  <div class="section-heading">
-    <div>
-      <div class="eyebrow">MEHR ALS QUELLCODE</div>
-      <h2>Risiken erkennen, wo Code, Betrieb und Dokumentation auseinanderlaufen.</h2>
-    </div>
-    <p>Ein lokales Modell verbindet Quellcode mit Deployments, Datenbanken, Berechtigungen, APIs, Git-Historie und arc42-Doku, damit Brüche über Systemgrenzen hinweg sichtbar werden.</p>
-  </div>
-  <div class="docs-cards">
-    <a class="doc-card" href="docs/services.html">
-      <span class="tag">INFRASTRUKTUR &amp; DATEN</span>
-      <h2>Geteilte Datenbanken und Service-Grenzen aufdecken</h2>
-      <p>Leitet Service-Topologien aus Compose, Kubernetes, optionalem Helm/Kustomize und Terraform ab und trennt gemeinsame Server, Datenbanken und Tabellen aus ORM und SQL.</p>
-    </a>
-    <a class="doc-card" href="docs/ui-flows.html">
-      <span class="tag">FRONTEND &amp; BACKEND</span>
-      <h2>Berechtigungslücken zwischen Oberfläche und Backend finden</h2>
-      <p>Verfolgt Screens, Navigation und Rollenprüfungen bis zu Backend-Endpunkten und deckt abweichende Zugriffsregeln sowie ungeschützte anonyme Pfade auf.</p>
-    </a>
-    <a class="doc-card" href="docs/domain-model.html">
-      <span class="tag">DOMÄNENMODELL</span>
-      <h2>Fachmodelle und asynchrone Ereignisketten nachvollziehen</h2>
-      <p>Liest Aggregate, Entitäten, Value Objects, Zustandsübergänge und serviceübergreifende Event-Ketten aus dem Quellcode.</p>
-    </a>
-    <a class="doc-card" href="docs/architecture.html">
-      <span class="tag">DOKUMENTATION</span>
-      <h2>Architekturdokumentation synchron zum Code halten</h2>
-      <p>Aktualisiert technische arc42-Kapitel aus dem Modell, ohne manuelle Texte zu überschreiben. Exportiert Markdown, AsciiDoc, Word (.docx) und Structurizr DSL mit CI-Drift-Prüfung.</p>
-    </a>
-    <a class="doc-card" href="docs/workflows.html">
-      <span class="tag">EVOLUTION &amp; OWNERSHIP</span>
-      <h2>Refactorings dort beginnen, wo sich viel ändert</h2>
-      <p>Verknüpft Kopplung mit Git-Churn, Co-Change-Dateien und CODEOWNERS-Teams, damit Refactorings bei höchster Reibung starten.</p>
-    </a>
-    <a class="doc-card" href="docs/security.html">
-      <span class="tag">VERTRÄGE, LAUFZEIT &amp; SBOM</span>
-      <h2>API-Änderungen, Laufzeitspuren und Lizenzen prüfen</h2>
-      <p>Meldet inkompatible OpenAPI- und GraphQL-Änderungen, ergänzt OpenTelemetry-Traces sowie Testabdeckung und erstellt offline Komponentenlisten (CycloneDX-1.6-SBOM) samt SPDX-Lizenzprüfung.</p>
-    </a>
-  </div>
-  <p class="dark-section-footer"><a class="text-link" href="docs/index.html">Funktionen und Handbuch <span aria-hidden="true">→</span></a></p>
-</section>
-
+<!-- 4. ECHTE OPEN-SOURCE-FALLSTUDIEN (3 starke Kennzahl-Karten + 1-Zeilen-Sprach-Drawer) -->
 <section id="examples" class="section wrap">
   <div class="section-heading">
     <div>
-      <div class="eyebrow">REPRODUZIERBARE REFERENZANALYSEN</div>
-      <h2>Nachvollziehbare Befunde an realen Open-Source-Systemen.</h2>
+      <div class="eyebrow">ECHTE OPEN-SOURCE-PROJEKTE · OHNE BUILD</div>
+      <h2>Auf echten Codebasen gemessen – direkt aus dem Quellcode.</h2>
     </div>
-    <p>Alle Messwerte und Screenshots stammen aus lokalen Läufen auf fest gepinnten Commits, komplett ohne Build der Zielprojekte.</p>
-  </div>
-  <div class="proof-grid">
-    <article class="example proof-card">
-      <a class="proof-thumb" href="../assets/kafka-world.png" aria-label="Apache Kafka World View Screenshot öffnen">
-        <img src="../assets/kafka-world.png" width="1480" height="920" loading="lazy" alt="Apache Kafka Paket-Zyklen in der World View der Svelo Desktop-App">
-      </a>
-      <div class="proof-body">
-        <span class="tag">GROSSE JAVA-CODEBASIS</span>
-        <h3>Apache Kafka</h3>
-        <div class="facts"><span>3.369 Java-Dateien</span><span>48 Zyklusgruppen</span><span>Größte: 175 Dateien</span></div>
-        <p>Ohne Kafka-Build analysiert: verflochtene Pakete und jede Zyklusgruppe bis zur konkreten Import-Zeile nachverfolgen.</p>
-        <a class="text-link" href="examples/kafka.html">Kafka-Fallstudie <span aria-hidden="true">→</span></a>
-      </div>
-    </article>
-
-    <article class="example proof-card">
-      <a class="proof-thumb" href="../assets/eshop-services.png" aria-label="Microsoft eShop Event-Zyklus Screenshot öffnen">
-        <img src="../assets/eshop-services.png" width="1480" height="920" loading="lazy" alt="Hergeleiteter Event-Zyklus von Microsoft eShop mit Quellbelegen in Svelo">
-      </a>
-      <div class="proof-body">
-        <span class="tag">.NET ASPIRE · MICROSERVICES</span>
-        <h3>Microsoft eShop</h3>
-        <div class="facts"><span>18 Services</span><span>3-Service-Event-Zyklus</span><span>RabbitMQ-Quellbeleg</span></div>
-        <p>Deckt einen asynchronen Event-Zyklus zwischen Catalog, Ordering und Payment Processor direkt aus .NET-Aspire-Konfiguration und Handler-Code auf.</p>
-        <a class="text-link" href="examples/eshop.html">eShop-Fallstudie <span aria-hidden="true">→</span></a>
-      </div>
-    </article>
-
-    <article class="example proof-card">
-      <a class="proof-thumb" href="../assets/otel-cycle.png" aria-label="OpenTelemetry Demo Konfigurationszyklus Screenshot öffnen">
-        <img src="../assets/otel-cycle.png" width="1480" height="920" loading="lazy" alt="OpenTelemetry Demo Konfigurationszyklus rund um otel-collector in der Svelo Desktop-App">
-      </a>
-      <div class="proof-body">
-        <span class="tag">POLYGLOT · GO / JAVA / C# / TS / RUST</span>
-        <h3>OpenTelemetry Demo</h3>
-        <div class="facts"><span>20 Container</span><span>105 Service-Kanten</span><span>gRPC + Compose</span></div>
-        <p>Trennt quellcode-belegte gRPC-Aufrufe von <code>compose.yaml</code>-Verbindungen und zeigt sofort, warum <code>otel-collector</code> einen Konfigurationszyklus schließt.</p>
-        <a class="text-link" href="examples/opentelemetry-demo.html">OpenTelemetry-Fallstudie <span aria-hidden="true">→</span></a>
-      </div>
-    </article>
+    <p>Keine synthetischen Benchmarks, kein <code>pnpm install</code>, kein <code>dotnet restore</code>. Jede Fallstudie lässt sich lokal auf dem gepinnten Commit reproduzieren.</p>
   </div>
 
-  <div class="example-grid compact-examples">
-    <article class="example">
-      <div class="example-top"><span class="tag">TYPESCRIPT-MONOREPO · REFACTORING-GATE</span></div>
+  <div class="proof-kpi-grid">
+    <article class="proof-kpi-card">
+      <div class="proof-kpi-top">
+        <span class="tag">TYPESCRIPT · PLAN-GATE</span>
+        <span class="proof-kpi-num">1,6 s</span>
+      </div>
       <h3>Grafana</h3>
-      <div class="facts"><span>10 → 5 Zyklusgruppen</span><span>Plan abgelehnt, dann angenommen</span><span>1,6 s Vollscan</span></div>
-      <p>Ein Coding-Agent schlägt zwei Pläne gegen Zyklusgruppen vor. <code>validate-plan</code> lehnt den ersten wegen eines neuen Zyklus ab und akzeptiert den zweiten.</p>
+      <p class="proof-kpi-sub">11× schneller als <code>madge</code> (1,645 s vs. 18,262 s, ohne <code>pnpm install</code>).</p>
+      <p><code>validate-plan</code> stoppte Plan 1 wegen Zyklus <code>scc-7</code> (<code>10 → 11</code>) und gab Plan 2 frei (<code>10 → 5</code> Zyklen, Kopplung <code>360,885 → 359,890</code>).</p>
       <a class="text-link" href="examples/grafana.html">Grafana-Fallstudie <span aria-hidden="true">→</span></a>
     </article>
-    <article class="example">
-      <div class="example-top"><span class="tag">.NET-SERVICES · ENDPOINT-SICHERHEIT</span></div>
+
+    <article class="proof-kpi-card">
+      <div class="proof-kpi-top">
+        <span class="tag">C# / .NET · 3.628 DATEIEN</span>
+        <span class="proof-kpi-num">0,8 s</span>
+      </div>
       <h3>Bitwarden Server</h3>
-      <div class="facts"><span>34 Services</span><span>719 Endpoints</span><span>verify-brief 32/32</span></div>
-      <p>Erfasst Services und Endpunkt-Schutz ohne Build und zeigt, wie <code>validate-plan</code> einen Umbauplan wegen eines neuen Datei-Zyklus um <code>OrganizationLicense</code> stoppt.</p>
+      <p class="proof-kpi-sub">34 Services, 719 ASP.NET-Core-Endpunkte, kein <code>dotnet restore</code>.</p>
+      <p>Stoppte einen riskanten Agenten-Plan rund um <code>OrganizationLicense.cs</code> vor dem Edit und bestand <code>verify-brief</code> mit <strong>32/32</strong> Checks.</p>
       <a class="text-link" href="examples/bitwarden.html">Bitwarden-Fallstudie <span aria-hidden="true">→</span></a>
     </article>
-    <article class="example">
-      <div class="example-top"><span class="tag">JAVA-SERVICE · LAUFZEIT-TRACES</span></div>
-      <h3>Spring-Boot-Shop-Service</h3>
-      <div class="facts"><span>7 → 2 DB-Aufrufe pro Request</span><span>N+1 in OrderRepository.java:40</span><span>79/79 CPU-Samples</span></div>
-      <p>Liest OTLP-Aufzeichnungen eines lokalen Services, lokalisiert eine N+1-Abfrage und einen CPU-Hotspot mit Datei und Zeile und bestätigt beide Korrekturen im Folgelauf.</p>
-      <a class="text-link" href="examples/performance.html">Laufzeit-Fallstudie <span aria-hidden="true">→</span></a>
-    </article>
-    <article class="example">
-      <div class="example-top"><span class="tag">IM REPO ENTHALTEN · DIREKT ÖFFNEN</span></div>
-      <h3>Service Shop Demo</h3>
-      <div class="facts"><span>14 Services</span><span>2 HTTP-Zyklusgruppen</span><span>Ohne Container</span></div>
-      <p>Direkt im Repository unter <code>examples/service-shop</code> enthalten. In der Desktop-App öffnen und Services, Zyklen und arc42 sofort testen.</p>
-      <a class="text-link" href="examples/service-shop.html">Demo-Anleitung <span aria-hidden="true">→</span></a>
-    </article>
-    <article class="example">
-      <div class="example-top"><span class="tag">JAVA-BIBLIOTHEK-RUNDGANG</span></div>
-      <h3>Apache Commons Collections</h3>
-      <div class="facts"><span>3 Zyklusgruppen</span><span>Klassen-Metriken</span><span>Refactoring-Simulation</span></div>
-      <p>World View, Baum-Matrix, Klassen-Heatmaps und virtuelle Schnitte gegen Zyklen Schritt für Schritt an einer realen Java-Bibliothek erkunden.</p>
-      <a class="text-link" href="examples/commons-collections.html">Anleitung öffnen <span aria-hidden="true">→</span></a>
-    </article>
-  </div>
-</section>
 
-<section class="section wrap" id="audiences">
-  <div class="section-heading">
-    <div>
-      <div class="eyebrow">EINSTIEG NACH ROLLE</div>
-      <h2>Direkt beim eigenen Anwendungsfall starten, ohne langes Einlesen.</h2>
-    </div>
-    <p>Passende Anleitung nach Rolle mit ausführbaren Befehlen und reproduzierbaren Beispielen öffnen.</p>
+    <article class="proof-kpi-card">
+      <div class="proof-kpi-top">
+        <span class="tag">JAVA · GROSSE CODEBASIS</span>
+        <span class="proof-kpi-num">3.369</span>
+      </div>
+      <h3>Apache Kafka</h3>
+      <p class="proof-kpi-sub">3.369 Java-Dateien · 48 Zyklusgruppen · größte Gruppe: 175 Dateien.</p>
+      <p>Direkt aus dem Quellcode gescannt, ohne Kafka zu bauen. Zoome in verflochtene Pakete und verfolge jeden Zyklus bis zur Import-Zeile.</p>
+      <a class="text-link" href="examples/kafka.html">Kafka-Fallstudie <span aria-hidden="true">→</span></a>
+    </article>
   </div>
-  <div class="audience-grid">
-    <a class="doc-card" href="for/architects/index.html">
-      <h2>Softwarearchitektur</h2>
-      <p>arc42 mit dem Code abgleichen, Zielschichten prüfen, Reviews sichern.</p>
-    </a>
-    <a class="doc-card" href="for/platform/index.html">
-      <h2>Platform &amp; DevOps</h2>
-      <p>Services aus Kubernetes, Compose und Terraform, geteilte Datenbanken und CI-Gates prüfen.</p>
-    </a>
-    <a class="doc-card" href="for/agents/index.html">
-      <h2>Coding-Agenten</h2>
-      <p>Pläne vorab per <code>validate_plan</code>, <code>preflight</code> und <code>change_context</code> über lokales MCP prüfen.</p>
-    </a>
-    <a class="doc-card" href="for/teaching/index.html">
-      <h2>Lehre &amp; Studium</h2>
-      <p>Reproduzierbare Architekturübungen an gepinnten Open-Source-Projekten.</p>
-    </a>
-  </div>
-</section>
 
-<section id="languages" class="section wrap">
-  <div class="section-heading">
-    <div>
-      <div class="eyebrow">POLYGLOTTE CODEBASEN</div>
-      <h2>@@LANGUAGE_COUNT@@ Sprachen direkt analysieren, auch in mehrsprachigen Repositories.</h2>
-    </div>
-    <p>Abhängigkeitsgraphen stehen für alle 12 Sprachgruppen sofort bereit. Optionale Compiler (JDK, Roslyn, TypeScript, Go, rust-analyzer, Python AST) ergänzen Aufrufgraphen und Klassenmetriken isoliert und ohne Projekt-Build.</p>
+  <div class="more-examples-bar">
+    <span>Weitere Fallstudien:</span>
+    <a href="examples/eshop.html">Microsoft eShop (.NET Aspire)</a>
+    <a href="examples/opentelemetry-demo.html">OpenTelemetry Demo (Polyglot)</a>
+    <a href="examples/performance.html">Spring-Boot OTLP N+1</a>
+    <a href="examples/commons-collections.html">Commons Collections Simulation</a>
+    <a href="examples/service-shop.html">Service Shop Demo</a>
+    <a class="more-examples-lang" href="languages/index.html">@@LANGUAGE_COUNT@@-Sprachen-Galerie →</a>
   </div>
-  <div class="language-pills" aria-label="Unterstützte Sprachen">
-    <span>Java</span>
-    <span>C#</span>
-    <span>TypeScript / JavaScript</span>
-    <span>Go</span>
-    <span>Rust</span>
-    <span>Python</span>
-    <span>PHP</span>
-    <span>Kotlin</span>
-    <span>C / C++</span>
-    <span>Swift</span>
-    <span>Ruby</span>
-    <span>Scala</span>
-  </div>
-  <details class="language-details">
-    <summary>Analysetiefe und optionale Compiler-Werkzeuge für alle @@LANGUAGE_COUNT@@ Sprachen</summary>
+
+  <details class="language-details compact-lang-details">
+    <summary>Alle @@LANGUAGE_COUNT@@ Sprachen &amp; optionale Compiler (Java, C#, TS/JS, Go, Rust, Python, PHP, Kotlin, C/C++, Swift, Ruby, Scala)</summary>
     @@LANGUAGE_TABLE@@
   </details>
-  <div class="language-links">
-    <a class="text-link" href="languages/index.html">12-Sprachen-Screenshot-Galerie ansehen <span aria-hidden="true">→</span></a>
-    <a class="text-link" href="docs/prerequisites.html">Optionale Compiler-Voraussetzungen <span aria-hidden="true">→</span></a>
+</section>
+
+<!-- 5. KLARE ANTWORTEN (4 Dealbreaker-FAQs) -->
+<section id="faq" class="section wrap faq-section">
+  <div class="section-heading">
+    <div>
+      <div class="eyebrow">FAQ</div>
+      <h2>Klare Antworten</h2>
+    </div>
+    <p>Kein Hype, kein verstecktes Cloud-Abo, kein Build-Zirkus.</p>
+  </div>
+  <div class="faq-list">
+    <details class="faq-item" open>
+      <summary>Warum reichen CLAUDE.md oder .cursorrules nicht aus?</summary>
+      <div class="faq-body">
+        <p>Markdown-Regeln sind passiver Text. Modelle können sie übersehen, im Verlauf einer Session vergessen oder transitive Importe falsch einschätzen. Svelo stellt einen echten Abhängigkeitsgraphen, <code>validate_plan</code> vor dem Edit und deterministische CI-Gates dagegen.</p>
+      </div>
+    </details>
+    <details class="faq-item">
+      <summary>Wie unterscheidet sich Svelo von ADR-Lintern wie ArchGate?</summary>
+      <div class="faq-body">
+        <p>ADR-Linter wie ArchGate sind stark bei eigenen Text- und Dateiregeln in <code>.rules.ts</code>. Svelo ergänzt darunter einen build-freien Graphen über @@LANGUAGE_COUNT@@ Sprachen ohne Vorab-Regeln, <code>validate_plan</code> vor dem Edit, Infra-bis-Code-Topologie und Baseline-CI-Gates. <a href="compare/index.html#ai-guardrails">Kompletten Vergleich ansehen →</a></p>
+      </div>
+    </details>
+    <details class="faq-item">
+      <summary>Muss ich mein Projekt erst bauen oder eine Config anlegen?</summary>
+      <div class="faq-body">
+        <p>Nein. Svelo scannt direkt aus dem Quellcode – ohne <code>pnpm install</code>, ohne <code>dotnet restore</code> und ohne Pflicht-Config. Optionale Compiler ergänzen Aufrufgraphen und Klassenmetriken ohne Projekt-Build.</p>
+      </div>
+    </details>
+    <details class="faq-item">
+      <summary>Verlässt Code meinen Rechner – und wie geht Svelo mit Lücken um?</summary>
+      <div class="faq-body">
+        <p>Nie. Svelo ist ein lokales Rust-Binary ohne Telemetrie, ohne Account und mit lokalem MCP-Server. Unaufgelöste Importe sowie fehlende Compiler oder Traces erscheinen als explizite Lücken statt still als <code>0</code> durchzugehen.</p>
+      </div>
+    </details>
   </div>
 </section>
 
+<!-- 6. INSTALLATION -->
 <section id="start" class="start section">
   <div class="wrap start-grid">
     <div>
-      <div class="eyebrow">INSTALLATION</div>
+      <div class="eyebrow">IN 30 SEKUNDEN STARTEN</div>
       <h2>Desktop-App und CLI installieren.</h2>
-      <!--repo--><p>Ein Befehl installiert die native Desktop-App und die CLI nach Prüfsummenprüfung gegen Release-<code>SHA256SUMS</code>. Lokal, ohne Konto und ohne Telemetrie; CLI-Updates laufen über <code>svelo update</code>.</p><!--/repo-->
-      <!--norepo--><p>Svelo lokal mit Rust bauen und Desktop-App oder CLI direkt auf Repositories starten.</p><!--/norepo-->
+      <!--repo--><p>Ein Befehl installiert Desktop-App und CLI – geprüft per <code>SHA256SUMS</code>. Lokal, ohne Account, ohne Telemetrie; Updates für die CLI über <code>svelo update</code>.</p><!--/repo-->
+      <!--norepo--><p>Svelo lokal mit Rust bauen und Desktop-App, CLI oder lokalen MCP-Server direkt auf Repositories starten.</p><!--/norepo-->
       <div class="start-links">
-        <a class="text-link" href="docs/getting-started.html">Alle Installationswege <span aria-hidden="true">→</span></a>
-        <a class="text-link repo-link" href="@@REPOSITORY_URL@@" hidden>Quellcode auf GitHub <span aria-hidden="true">↗</span></a>
+        <a class="text-link" href="why/index.html">Warum Svelo <span aria-hidden="true">→</span></a>
+        <a class="text-link" href="compare/index.html">Werkzeuge vergleichen <span aria-hidden="true">→</span></a>
+        <a class="text-link" href="docs/index.html">Alle @@GUIDE_COUNT@@ Anleitungen <span aria-hidden="true">→</span></a>
       </div>
     </div>
     <div class="quickstart-stack">
@@ -552,49 +540,19 @@ svelo review . --base main --format pr-comment</code></pre>
       </div>
       <div class="terminal">
         <div class="terminal-bar">
-          <span class="step-label">2. PROJEKT ANALYSIEREN</span>
+          <span class="step-label">2. REPO PRÜFEN &amp; AGENT ANBINDEN</span>
           <button type="button" class="copy" aria-label="Analyse-Befehle kopieren">Kopieren</button>
         </div>
+        <pre><code>svelo check . --baseline
+svelo agent init</code></pre>
         <!--repo-->
-        <pre><code>svelo check .
-svelo diagram .</code></pre>
         <p>Desktop-App: <code>~/Applications/Svelo.app</code> öffnen (macOS) oder <code>svelo-desktop .</code> starten (Linux / Windows).</p>
         <!--/repo-->
         <!--norepo-->
-        <pre><code>svelo check .
-cargo run --release -p svelo-desktop -- .</code></pre>
-        <p>Über File → Open project… (<strong>Datei → Projekt öffnen…</strong>) lässt sich jederzeit ein anderes Repository laden.</p>
+        <p>Desktop-App: <code>cargo run --release -p svelo-desktop -- .</code> starten.</p>
         <!--/norepo-->
       </div>
     </div>
-  </div>
-</section>
-
-<section class="section documentation-entry wrap" id="guides">
-  <div class="section-heading">
-    <div>
-      <div class="eyebrow">VERGLEICH &amp; HANDBUCH</div>
-      <h2>Anhand klarer Fakten entscheiden, ob Svelo zum Team passt.</h2>
-      <p class="section-lead">Transparenter Vergleich mit etablierten Werkzeugen, geführter Einstieg in die erste Analyse und klare Grenzen statischer Verfahren.</p>
-    </div>
-    <a class="text-link" href="docs/index.html">Alle @@GUIDE_COUNT@@ Anleitungen <span aria-hidden="true">→</span></a>
-  </div>
-  <div class="docs-cards">
-    <a class="doc-card" href="compare/index.html">
-      <span class="tag">VERGLEICH</span>
-      <h2>Architekturwerkzeuge vergleichen</h2>
-      <p>Wie sich Svelo im Vergleich zu Structure101, Sonargraph, jQAssistant und dependency-cruiser einordnet.</p>
-    </a>
-    <a class="doc-card" href="docs/getting-started.html">
-      <span class="tag">HANDBUCH</span>
-      <h2>Erste Analyse durchführen</h2>
-      <p>Svelo installieren, Analyseumfang wählen, World View erkunden und erste Baseline setzen.</p>
-    </a>
-    <a class="doc-card" href="stories/index.html">
-      <span class="tag">HINTERGRUND</span>
-      <h2>Artikel &amp; Praxisbeispiele</h2>
-      <p>Warum fehlende Daten eine Evidenzlücke und kein fehlerfreies Ergebnis sind, plus Code- und Laufzeitanalyse.</p>
-    </a>
   </div>
 </section>
 
@@ -602,10 +560,6 @@ cargo run --release -p svelo-desktop -- .</code></pre>
 <footer class="wrap footer">
   <a class="brand" href="index.html"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>
   <p>Open-Source-Softwarearchitekturanalyse · MIT OR Apache-2.0 · Lokal, keine Telemetrie · Drittprojekte behalten ihre Lizenzen.</p>
-  <a href="about.html">Über die Beispiele</a>
-  <a href="compare/index.html">Vergleich</a>
-  <a class="repo-link" href="@@REPOSITORY_URL@@" hidden>GitHub ↗</a>
-  <a href="#main">Nach oben ↑</a>
 </footer>
 <div id="copy-status" role="status" aria-live="polite"></div>
 </body>

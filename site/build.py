@@ -23,7 +23,7 @@ if out.exists() and any(out.iterdir()):
     parser.error('output directory must be empty; choose a fresh directory')
 out.mkdir(parents=True, exist_ok=True)
 for name in ('index.html', 'about.html', 'styles.css', 'site.js', 'lightbox.js', 'assets', 'examples', 'docs', 'docs.js',
-             'de', 'for', 'compare', 'stories', 'languages'):
+             'de', 'for', 'compare', 'stories', 'languages', 'why'):
     item = source / name
     if not item.exists():
         continue
@@ -67,6 +67,7 @@ def render_header(out, page, locale, counterpart):
     home_file = locale_root / 'index.html'
     home_href = '#' if page == home_file else Path(os.path.relpath(home_file, page.parent)).as_posix()
     home_base = '' if page == home_file else home_href
+    why_href = Path(os.path.relpath(locale_root / 'why/index.html', page.parent)).as_posix()
     compare_href = Path(os.path.relpath(locale_root / 'compare/index.html', page.parent)).as_posix()
     docs_href = Path(os.path.relpath(locale_root / 'docs/index.html', page.parent)).as_posix()
     other_locale = 'en' if de else 'de'
@@ -74,17 +75,20 @@ def render_header(out, page, locale, counterpart):
     other_href = Path(os.path.relpath(other_target, page.parent)).as_posix()
 
     rel_parts = page.relative_to(locale_root).parts if page.is_relative_to(locale_root) else ()
+    in_why = len(rel_parts) >= 1 and rel_parts[0] == 'why'
     in_docs = len(rel_parts) >= 1 and rel_parts[0] == 'docs'
     in_compare = len(rel_parts) >= 1 and rel_parts[0] == 'compare'
-    in_examples = page.is_relative_to(locale_root / 'examples')
+    in_examples = page.is_relative_to(locale_root / 'examples') or page.is_relative_to(locale_root / 'languages')
 
     nav_label = 'Hauptnavigation' if de else 'Main navigation'
     brand_label = 'Svelo Startseite' if de else 'Svelo home'
+    why_label = 'Warum Svelo' if de else 'Why Svelo'
     examples_label = 'Beispiele' if de else 'Examples'
     compare_label = 'Vergleich' if de else 'Compare'
     docs_label = 'Doku' if de else 'Docs'
     cta_label = 'Installieren' if de else 'Install'
 
+    why_cur = ' aria-current="page"' if in_why else ''
     examples_cur = ' aria-current="page"' if in_examples else ''
     compare_cur = ' aria-current="page"' if in_compare else ''
     docs_cur = ' aria-current="page"' if in_docs else ''
@@ -93,6 +97,7 @@ def render_header(out, page, locale, counterpart):
         f'<header class="header wrap">'
         f'<a class="brand" href="{home_href}" aria-label="{brand_label}"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>'
         f'<nav aria-label="{nav_label}">'
+        f'<a href="{why_href}"{why_cur}>{why_label}</a>'
         f'<a href="{home_base}#explore">Tour</a>'
         f'<a href="{home_base}#examples"{examples_cur}>{examples_label}</a>'
         f'<a href="{compare_href}"{compare_cur}>{compare_label}</a>'
@@ -115,6 +120,8 @@ def render_footer(out, page, locale):
                'Drittprojekte behalten ihre Lizenzen.' if de else
                'Open-source software architecture analysis · MIT OR Apache-2.0 · Local, zero telemetry · '
                'Third-party projects retain their own licenses.')
+    why = 'Warum Svelo' if de else 'Why Svelo'
+    languages_label = '12 Sprachen' if de else '12 Languages'
     about = 'Über die Beispiele' if de else 'About &amp; sources'
     compare = 'Vergleich' if de else 'Compare'
     top = 'Nach oben ↑' if de else 'Back to top ↑'
@@ -123,6 +130,8 @@ def render_footer(out, page, locale):
         f'<footer class="wrap footer">'
         f'<a class="brand" href="{home_href}"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="26" height="26"><path class="s-arm" d="M10 14L24 6L38 14V20L24 12L10 20Z"/><path class="s-arm" d="M38 34L24 42L10 34V28L24 36L38 28Z"/><path class="s-mid" d="M10 14L38 28V34L10 20Z"/></svg></span> Svelo</a>'
         f'<p>{summary}</p>'
+        f'<a href="{rel(locale_root / "why/index.html")}">{why}</a>'
+        f'<a href="{rel(locale_root / "languages/index.html")}">{languages_label}</a>'
         f'<a href="{rel(locale_root / "about.html")}">{about}</a>'
         f'<a href="{rel(locale_root / "compare/index.html")}">{compare}</a>'
         f'<a class="repo-link" href="@@REPOSITORY_URL@@" hidden>GitHub ↗</a>'

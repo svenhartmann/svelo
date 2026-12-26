@@ -53,6 +53,12 @@ class BuildTests(unittest.TestCase):
                     self.assertNotIn('@@', text)
                     self.assertIn(f'{len(inventory)} ' + ('languages' if locale == 'en' else 'Sprachen'), text)
                     self.assertEqual('https://raw.githubusercontent.com/example/svelo/' in text, bool(repository))
+                    why_path = out / ('why/index.html' if locale == 'en' else 'de/why/index.html')
+                    self.assertTrue(why_path.is_file(), str(why_path))
+                    why_text = why_path.read_text()
+                    self.assertIn(f'<html lang="{locale}"', why_text)
+                    self.assertIn('aria-current="page"', why_text)
+                    self.assertIn('href="why/index.html"', text)
                 self.assertIn(f'All {guides} guides', (out / 'index.html').read_text())
                 for page in out.rglob('*.html'):
                     self.assertNotIn('@@', page.read_text(), str(page))
