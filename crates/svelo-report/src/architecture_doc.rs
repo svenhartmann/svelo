@@ -468,12 +468,14 @@ mod tests {
             goal: goal.name.clone(),
             priority: String::new(),
             attribute: goal.attribute,
+            sub_attribute: goal.sub_attribute,
             scope: goal.scope.clone(),
             status,
             findings: findings.iter().map(|s| s.to_string()).collect(),
             finding_count_by_severity: Default::default(),
             kpis: vec![],
             evidence_sources: vec![],
+            threshold_breaches: vec![],
             gaps: vec![],
         };
         let goals = &config.architecture.goals;

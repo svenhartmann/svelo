@@ -237,6 +237,7 @@ mod tests {
             goal: "Changeable".into(),
             priority: String::new(),
             attribute: Some(QualityAttribute::Maintainability),
+            sub_attribute: None,
             scope: vec!["app/**".into()],
             status: GoalStatus::Findings,
             findings: (0..35).map(|i| format!("scc-{i}")).collect(),
@@ -246,6 +247,7 @@ mod tests {
                 source: EvidenceSource::ReviewKpis,
                 present: false,
             }],
+            threshold_breaches: vec![],
             gaps: vec![],
         };
         let section = assessment_section(DocLang::De, &config, &[assessment], 30, cell);

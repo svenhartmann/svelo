@@ -1,13 +1,14 @@
 //! Explicit organization intent and observed architecture evidence for agents.
 use crate::adr_drift::AdrDriftReport;
 use crate::model::{Finding, Ref, Severity, Summary};
-use crate::quality_goal::{GoalAssessment, QualityAttribute};
+use crate::quality_goal::{GoalAssessment, QualityAttribute, QualitySubAttribute};
+use crate::quality_goal_thresholds::GoalThresholds;
 use crate::review::OrphanPolicy;
 use crate::rules::{DependencyRule, OwnershipRule};
 use crate::settings::{LayerConfig, RulesConfig};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ArchitectureConfig {
     pub goals: Vec<ArchitectureGoal>,
@@ -138,7 +139,7 @@ pub struct TargetArchitectureReport {
     pub limitations: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ArchitectureGoal {
     pub name: String,
@@ -148,12 +149,21 @@ pub struct ArchitectureGoal {
     /// ISO/IEC 25010 characteristic; absent means unclassified (ADR 0003).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attribute: Option<QualityAttribute>,
+    /// Optional ISO/IEC 25010 sub-characteristic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub_attribute: Option<QualitySubAttribute>,
     /// Node-name globs; empty means the whole system.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scope: Vec<String>,
     /// Free text quality scenario (stimulus, response, measure); shown, not evaluated.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub scenario: String,
+    /// When true, goal findings or threshold breaches fail the quality gate.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub enforce: bool,
+    /// Optional quantitative thresholds checked against collected evidence.
+    #[serde(default, skip_serializing_if = "GoalThresholds::is_empty")]
+    pub thresholds: GoalThresholds,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,4 +219,42 @@ pub struct ArchitectureContext {
     pub adr_drift: Option<AdrDriftReport>,
     pub questions: Vec<String>,
     pub limitations: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::quality_goal::QualitySubAttribute;
+    use crate::quality_goal_thresholds::GoalThresholds;
+
+    #[test]
+    fn architecture_goal_new_fields_default_and_omit_when_empty() {
+        let legacy_json = r#"{"name":"Availability","priority":"P0","rationale":"SLA","attribute":"reliability"}"#;
+        let parsed: ArchitectureGoal = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(parsed.sub_attribute, None);
+        assert!(!parsed.enforce);
+        assert!(parsed.thresholds.is_empty());
+        assert_eq!(serde_json::to_string(&parsed).unwrap(), legacy_json);
+
+        let full = ArchitectureGoal {
+            sub_attribute: Some(QualitySubAttribute::FaultTolerance),
+            enforce: true,
+            thresholds: GoalThresholds {
+                max_flaky_test_percent: Some(0.5),
+                ..Default::default()
+            },
+            ..parsed
+        };
+        let full_json = serde_json::to_string(&full).unwrap();
+        assert!(full_json.contains("\"sub_attribute\":\"fault_tolerance\""));
+        assert!(full_json.contains("\"enforce\":true"));
+        assert!(full_json.contains("\"thresholds\":{\"max_flaky_test_percent\":0.5}"));
+        assert_eq!(
+            serde_json::from_str::<ArchitectureGoal>(&full_json).unwrap(),
+            full
+        );
+        assert!(
+            serde_json::from_str::<ArchitectureGoal>(r#"{"name":"X","unknown_key":true}"#).is_err()
+        );
+    }
 }
