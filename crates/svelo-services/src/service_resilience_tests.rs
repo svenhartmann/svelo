@@ -239,7 +239,8 @@ fn assert_valid_finding(finding: &ResilienceFinding, expected_rule: &str) {
 
 #[test]
 fn k8s_single_replica_detected_for_deployment_and_statefulset() {
-    let _: fn(&Path, &ServiceTopology, &Excludes) -> ResilienceReport = crate::analyze_resilience;
+    let _: fn(&Path, &ServiceTopology, &Excludes) -> ResilienceReport =
+        crate::service_resilience::analyze_resilience;
     let dir = tempfile::tempdir().expect("tempdir");
     write_file(dir.path(), "k8s/workloads.yaml", SINGLE_REPLICA_YAML);
 
