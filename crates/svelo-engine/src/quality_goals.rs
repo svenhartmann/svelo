@@ -20,7 +20,12 @@ pub fn quality_goal_assessment(
     let goals = &config.architecture.goals;
     let needed: BTreeSet<EvidenceSource> = goals
         .iter()
-        .filter_map(|goal| goal.attribute)
+        .filter_map(|goal| {
+            goal.attribute.or_else(|| {
+                goal.sub_attribute
+                    .map(svelo_core::QualitySubAttribute::parent)
+            })
+        })
         .flat_map(svelo_analysis::goal_evidence_sources)
         .copied()
         .collect();
@@ -40,19 +45,7 @@ fn read(
     graph: &Graph,
 ) -> Option<ImportedEvidence> {
     let (status, kpis, advisories) = match source {
-        EvidenceSource::StaticAnalysis
-        | EvidenceSource::ReviewKpis
-        | EvidenceSource::TrustBoundaries
-        | EvidenceSource::RuntimeProfile
-        | EvidenceSource::StaticPerformance
-        | EvidenceSource::ApiContracts
-        | EvidenceSource::DataContracts
-        | EvidenceSource::ResilienceSignals
-        | EvidenceSource::ObservabilitySignals
-        | EvidenceSource::PortabilitySignals
-        | EvidenceSource::TestabilitySignals
-        | EvidenceSource::QualitySarif
-        | EvidenceSource::HotspotProfiles => return None,
+        EvidenceSource::StaticAnalysis | EvidenceSource::ReviewKpis => return None,
         EvidenceSource::DependencyAdvisories => security(root, config),
         EvidenceSource::MeasurementRuns => measurement_runs(root),
         EvidenceSource::TestResults => test_results(root, config, graph),
@@ -61,6 +54,7 @@ fn read(
         EvidenceSource::SearchDefinitions => {
             crate::search_quality::quality_goal_evidence(root, config)
         }
+        other => crate::quality_goals_sources::read_source(other, root, config, graph)?,
     };
     matches!(status.as_str(), "ready" | "partial" | "stale").then_some(ImportedEvidence {
         source,
