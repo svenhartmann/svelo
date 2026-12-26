@@ -360,4 +360,45 @@ mod goal_gate_tests {
             }
         }
     }
+
+    #[tokio::test]
+    async fn mcp_check_rejects_changed_with_fail_on_goal_findings() {
+        let dir = goal_mcp_fixture(
+            "[[architecture.goals]]\n\
+             name = \"Low Coupling\"\n\
+             attribute = \"maintainability\"\n\
+             [architecture.goals.thresholds]\n\
+             max_tangledness = 0.2\n",
+        );
+        let handler = SveloTools::new(dir.path().to_path_buf());
+
+        let err = handler
+            .check(Parameters(CheckParams {
+                changed: Some(vec!["src/app/a.ts".into()]),
+                fail_on_goal_findings: Some(true),
+                ..Default::default()
+            }))
+            .await
+            .expect_err("changed + fail_on_goal_findings: true must fail closed");
+        assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS);
+        assert!(
+            err.message.contains("changed") && err.message.contains("fail_on_goal_findings"),
+            "error message must name conflicting params: {}",
+            err.message
+        );
+
+        for flag in [None, Some(false)] {
+            let reply = handler
+                .check(Parameters(CheckParams {
+                    changed: Some(vec!["src/app/a.ts".into()]),
+                    fail_on_goal_findings: flag,
+                    ..Default::default()
+                }))
+                .await
+                .unwrap_or_else(|e| panic!("changed with flag={flag:?} must succeed: {e:?}"));
+            assert!(reply.len() <= tools::MAX_RESPONSE_BYTES);
+            let doc: Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!(doc["status"], "pass", "flag={flag:?}: {doc}");
+        }
+    }
 }

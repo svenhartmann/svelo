@@ -343,3 +343,45 @@ fn adversarial_goal_name_preserves_text_json_and_sarif_framing() {
     let sarif: Value = serde_json::from_str(&sarif_out).expect("valid SARIF");
     assert!(!sarif["runs"][0]["results"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn changed_conflicts_with_fail_on_goal_findings() {
+    let dir = goal_project(
+        "[[architecture.goals]]\n\
+         name = \"Low Coupling\"\n\
+         attribute = \"maintainability\"\n\
+         [architecture.goals.thresholds]\n\
+         max_tangledness = 0.2\n",
+    );
+    for args in [
+        &[
+            "check",
+            "--changed",
+            "src/app/a.ts",
+            "--fail-on-goal-findings",
+        ][..],
+        &[
+            "check",
+            "--fail-on-goal-findings",
+            "--changed",
+            "src/app/a.ts",
+        ][..],
+    ] {
+        let (code, stdout, stderr) = svelo(dir.path(), args);
+        assert_eq!(
+            code,
+            Some(2),
+            "args={args:?} must fail closed with usage conflict, stdout: {stdout}\nstderr: {stderr}"
+        );
+        assert!(
+            stderr.contains("--changed") && stderr.contains("--fail-on-goal-findings"),
+            "args={args:?} stderr should name conflicting flags: {stderr}"
+        );
+    }
+    let (code, stdout, stderr) = svelo(dir.path(), &["check", "--changed", "src/app/a.ts"]);
+    assert_eq!(
+        code,
+        Some(0),
+        "--changed without --fail-on-goal-findings must still succeed, stdout: {stdout}\nstderr: {stderr}"
+    );
+}
