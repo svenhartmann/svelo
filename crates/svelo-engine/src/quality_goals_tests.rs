@@ -736,3 +736,6 @@ fn security_paths_linear_scaling_over_growing_sarif_and_runtime_inputs() {
         },
     );
 }
+
+#[path = "quality_goals_static_tests.rs"]
+mod quality_goals_static_tests;
