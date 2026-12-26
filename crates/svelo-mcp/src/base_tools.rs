@@ -118,7 +118,7 @@ impl SveloTools {
 
     /// Compact gate answer (Kap. 10.2 `check`).
     #[tool(
-        description = "Gate answer {status, summary, counts, findings}: status is fail on any Error finding unless a baseline accepts its cycle. Optional `changed` runs a fast incremental check on specific changed file paths inside the root. Example: {\"use_baseline\": true} or {\"changed\": [\"src/app/order.ts\"]}."
+        description = "Gate answer {status, summary, counts, findings}: status is fail on any Error finding unless a baseline accepts its cycle. Optional `changed` runs a fast incremental check on specific changed file paths inside the root. Optional fail_on_goal_findings evaluates all declared [[architecture.goals]]. Example: {\"use_baseline\": true} or {\"changed\": [\"src/app/order.ts\"]}."
     )]
     pub(crate) async fn check(
         &self,
@@ -150,16 +150,27 @@ impl SveloTools {
             })
             .transpose()?;
         let server_root = tools::resolve_root(&self.root, None)?;
-        let gates = svelo_engine::check_gate_findings_in(
+        let mut gates = svelo_engine::check_gate_findings_in(
             &run.root,
             &run.loaded.config,
             &run.file_graph,
             &run.report,
             Some(&server_root),
         );
+        if params.fail_on_goal_findings.unwrap_or(false) {
+            gates.retain(|f| f.kind != FindingKind::QualityGoal);
+            gates.extend(svelo_engine::goal_gate_findings(
+                &run.root,
+                &run.loaded.config,
+                &run.file_graph,
+                &run.report,
+                true,
+            ));
+        }
         run.report.findings.extend(gates);
         svelo_engine::apply_convention_baseline(&mut run.report.findings, baseline.as_ref());
         svelo_engine::apply_fitness_baseline(&mut run.report.findings, baseline.as_ref());
+        svelo_engine::apply_goal_baseline(&mut run.report.findings, baseline.as_ref());
         let notes = svelo_engine::view_notes(&run.root, &run.loaded.config)
             .map_err(tools::invalid_params)?;
         let answer = tools::check_value(&run.report, baseline.as_ref(), &notes);

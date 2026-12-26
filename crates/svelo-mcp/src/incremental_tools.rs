@@ -13,7 +13,7 @@ use svelo_engine::{
 
 use crate::tools;
 
-/// Input of the `check` tool (Kap. 10.2: `{ path?, use_baseline?, changed? }`).
+/// Input of the `check` tool (Kap. 10.2: `{ path?, use_baseline?, changed?, fail_on_goal_findings? }`).
 #[derive(Debug, Clone, Default, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct CheckParams {
@@ -25,6 +25,8 @@ pub struct CheckParams {
     /// Optional changed source file paths inside the root for fast
     /// incremental checking (ADR 0031).
     pub changed: Option<Vec<String>>,
+    /// Evaluate all declared `[[architecture.goals]]` in the gate (like `svelo check --fail-on-goal-findings`).
+    pub fail_on_goal_findings: Option<bool>,
 }
 
 /// Run incremental `check` for caller-supplied `changed` paths, strictly
@@ -343,17 +345,18 @@ mod goal_gate_tests {
         let doc: Value = serde_json::from_str(&reply).unwrap();
         assert_eq!(doc["status"], "fail");
         for finding in doc["findings"].as_array().unwrap() {
-            for field in [finding["id"].as_str(), finding["message"].as_str()] {
-                if let Some(s) = field {
-                    assert!(
-                        !s.contains('\n')
-                            && !s.contains('\r')
-                            && !s.contains('\u{2028}')
-                            && !s.contains('\u{2029}')
-                            && !s.contains('\x1b'),
-                        "unsanitized control/separator in {s:?}"
-                    );
-                }
+            for s in [finding["id"].as_str(), finding["message"].as_str()]
+                .into_iter()
+                .flatten()
+            {
+                assert!(
+                    !s.contains('\n')
+                        && !s.contains('\r')
+                        && !s.contains('\u{2028}')
+                        && !s.contains('\u{2029}')
+                        && !s.contains('\x1b'),
+                    "unsanitized control/separator in {s:?}"
+                );
             }
         }
     }

@@ -1220,6 +1220,7 @@ links = ["docs/adr/1.md"]
                 path: None,
                 use_baseline: Some(true),
                 changed: None,
+                fail_on_goal_findings: None,
             }))
             .await
             .expect_err("a baseline outside the server root must be rejected");
@@ -1314,6 +1315,7 @@ links = ["docs/adr/1.md"]
                     path: None,
                     use_baseline: Some(true),
                     changed: None,
+                    fail_on_goal_findings: None,
                 }))
                 .await
                 .expect("in-root baseline check"),
@@ -2274,6 +2276,7 @@ message = "Keep adapters out of domain"
                 use_baseline: Some(false),
                 path: None,
                 changed: None,
+                fail_on_goal_findings: None,
             }))
             .await
             .expect("check");
@@ -2315,6 +2318,7 @@ message = "Keep adapters out of domain"
                     use_baseline: Some(false),
                     path: None,
                     changed: None,
+                    fail_on_goal_findings: None,
                 }))
                 .await
                 .unwrap(),
@@ -2345,6 +2349,7 @@ message = "Keep adapters out of domain"
                     use_baseline: Some(false),
                     path: None,
                     changed: None,
+                    fail_on_goal_findings: None,
                 }))
                 .await
                 .unwrap(),
@@ -2369,6 +2374,7 @@ message = "Keep adapters out of domain"
                     use_baseline: Some(true),
                     path: None,
                     changed: None,
+                    fail_on_goal_findings: None,
                 }))
                 .await
                 .unwrap(),

@@ -1100,6 +1100,11 @@ pub(crate) struct CheckArgs {
     /// on cold cache or exceeded budget returns a non-blocking skip hint.
     #[arg(long, value_name = "N", requires = "changed")]
     pub(crate) budget_ms: Option<u64>,
+    /// Evaluate all declared `[[architecture.goals]]` in the gate and fail on
+    /// goal findings or threshold breaches (opt-in; `enforce = true` goals
+    /// always run).
+    #[arg(long)]
+    pub(crate) fail_on_goal_findings: bool,
 }
 
 #[derive(clap::Args)]
