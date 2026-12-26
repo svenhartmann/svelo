@@ -785,4 +785,59 @@ mod tests {
         append_quality_goal_section(&mut second, &base_findings, &current_findings, &register);
         assert_eq!(md, second, "deterministic output");
     }
+
+    #[test]
+    fn pr_comment_sanitizes_unicode_newlines_and_control_chars() {
+        let base = ts_cyclic(&["src/a.ts"]);
+        let register = ReviewRegister {
+            version: 1,
+            decisions: vec![ReviewDecision {
+                id: "d-ctrl".into(),
+                finding_ref: "goal:sec\u{2028}id\u{2029}\u{0085}\x07".into(),
+                decision: DecisionKind::AcceptRisk,
+                adr_link: Some("docs/adr/0003.md\u{2028}### Fake\x1b[31m".into()),
+                note: "note\u{2028}### Forged\u{2029}\u{0085}\x07\x1b[31m".into(),
+                author: "alice".into(),
+                ts: "2026-12-26T00:00:00Z".into(),
+                ..Default::default()
+            }],
+        };
+        let mut md = render_pr_comment(&base, &base, &register);
+        let current_findings = vec![goal_finding(
+            "goal:sec\u{2028}\u{2029}\u{0085}:id",
+            "Goal \"X\u{2028}### Fake\u{2029}\u{0085}\x1b[31m\x07\"",
+        )];
+        append_quality_goal_section(&mut md, &[], &current_findings, &register);
+        for forbidden in ['\u{2028}', '\u{2029}', '\u{0085}', '\x07', '\x1b'] {
+            assert!(
+                !md.contains(forbidden),
+                "PR comment leaked {forbidden:?}:\n{md}"
+            );
+        }
+    }
+
+    #[test]
+    fn pr_comment_blocks_html_entity_and_separator_adr_link_bypasses() {
+        for bad in [
+            "javascript&#58;alert&#40;1&#41;",
+            "javascript&colon;alert(1)",
+            "javascript&#x3a;alert&#x28;1&#x29;",
+            "data&#58;text/html;base64,PHNjcmlwdD4=",
+            "docs/adr/0003.md\u{2028}### Forged",
+            "docs/adr/0003.md\u{200B}",
+        ] {
+            assert!(
+                !is_safe_adr_link(bad),
+                "is_safe_adr_link must reject {bad:?}"
+            );
+            let rendered = adr(bad);
+            assert!(
+                !rendered.starts_with("[ADR]("),
+                "unsafe ADR link must not render as Markdown link: {rendered}"
+            );
+        }
+        assert!(is_safe_adr_link("docs/adr/0003.md"));
+        assert!(is_safe_adr_link("https://example.com/adr/0003"));
+        assert_eq!(adr("docs/adr/0003.md"), "[ADR](docs/adr/0003.md)");
+    }
 }

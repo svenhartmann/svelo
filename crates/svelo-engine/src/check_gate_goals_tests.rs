@@ -387,3 +387,181 @@ fn goal_gate_findings_scales_linearly_on_count_and_length_axes() {
         "name-length scaling should stay linear (expected ~2x, got {len_ratio:.2}x)"
     );
 }
+
+#[test]
+fn goal_gate_cap_stops_early_without_cloning_excess_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    let graph = empty_graph();
+    let heavy_nodes: Vec<String> = (0..64)
+        .map(|i| format!("src/mod_{i:02}/{}", "x".repeat(240)))
+        .collect();
+    let findings: Vec<Finding> = (0..400)
+        .map(|j| {
+            let mut f = cycle_finding(&format!("scc-{j}"), &[]);
+            f.nodes = heavy_nodes.clone();
+            f
+        })
+        .collect();
+    let report = report_with(findings);
+
+    let make_cfg = |goals_n: usize| {
+        let mut cfg = Config::default();
+        for i in 0..goals_n {
+            cfg.architecture.goals.push(goal(
+                &format!("cap-goal-{i}"),
+                QualityAttribute::Maintainability,
+                true,
+            ));
+        }
+        cfg
+    };
+
+    // 5 goals * 400 findings = 2,000 (exact cap); 40 goals * 400 = 16,000 (8x over cap).
+    let cfg_cap = make_cfg(5);
+    let cfg_over = make_cfg(40);
+    let (small, large) = fastest_pair(
+        3,
+        || {
+            let out = goal_gate_findings(dir.path(), &cfg_cap, &graph, &report, false);
+            assert_eq!(out.len(), crate::check_gate_goals::MAX_GOAL_GATE_FINDINGS);
+        },
+        || {
+            let out = goal_gate_findings(dir.path(), &cfg_over, &graph, &report, false);
+            assert_eq!(
+                out.len(),
+                crate::check_gate_goals::MAX_GOAL_GATE_FINDINGS + 1
+            );
+            assert!(out.iter().any(|f| f.id == "goal:overflow:truncated"));
+        },
+    );
+    assert!(small >= MIN_SMALL_SECS, "small {small}s");
+    let ratio = large / small;
+    assert!(
+        ratio < 2.5,
+        "capped emission must stop early instead of cloning excess findings (got {ratio:.2}x)"
+    );
+}
+
+#[test]
+fn unicode_line_separators_and_baseline_ids_are_sanitized() {
+    let dir = tempfile::tempdir().unwrap();
+    let graph = empty_graph();
+    let mut bad_finding = cycle_finding("scc-1", &["src/a.rs"]);
+    bad_finding.message = Some("bad\u{2028}### Fake\u{2029}line\u{0085}\x1b[31m".into());
+    let report = report_with(vec![bad_finding]);
+
+    let mut cfg = Config::default();
+    cfg.architecture.goals.push(goal(
+        "Goal\u{2028}Break\u{2029}Nel\u{0085}\x07",
+        QualityAttribute::Maintainability,
+        true,
+    ));
+
+    let emitted = goal_gate_findings(dir.path(), &cfg, &graph, &report, false);
+    assert_eq!(emitted.len(), 1, "{emitted:?}");
+    let msg = emitted[0].message.as_deref().expect("message");
+    for forbidden in [
+        '\n', '\r', '\x07', '\x1b', '\u{0085}', '\u{2028}', '\u{2029}',
+    ] {
+        assert!(
+            !emitted[0].id.contains(forbidden),
+            "id leaked {forbidden:?}: {}",
+            emitted[0].id
+        );
+        assert!(
+            !msg.contains(forbidden),
+            "message leaked {forbidden:?}: {msg}"
+        );
+    }
+
+    let baseline = Baseline {
+        schema_version: 1,
+        quality_goals: BTreeSet::from([
+            "goal:evil\n### Forged\u{2028}\u{2029}\u{0085}\x1b[31m:id".into()
+        ]),
+        ..Baseline::default()
+    };
+    let mut findings = Vec::new();
+    apply_goal_baseline(&mut findings, Some(&baseline));
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    let fixed_msg = findings[0].message.as_deref().expect("fixed message");
+    for forbidden in ['\n', '\r', '\x1b', '\u{0085}', '\u{2028}', '\u{2029}'] {
+        assert!(
+            !findings[0].id.contains(forbidden),
+            "baseline id leaked {forbidden:?}: {:?}",
+            findings[0].id
+        );
+        assert!(
+            !fixed_msg.contains(forbidden),
+            "baseline message leaked {forbidden:?}: {fixed_msg:?}"
+        );
+    }
+}
+
+#[test]
+fn accept_risk_rejects_malformed_expiry_and_invisible_adr_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let finding = quality_goal_finding("goal:core:scc-1");
+    let base_decision = ReviewDecision {
+        id: "d-sec-1".into(),
+        finding_ref: finding.id.clone(),
+        decision: DecisionKind::AcceptRisk,
+        adr_link: Some("docs/adr/0003-quality-goal-assessment.md".into()),
+        note: "waiver".into(),
+        author: "alice".into(),
+        ts: "2026-12-26T12:00:00Z".into(),
+        ..Default::default()
+    };
+
+    for bad_date in [
+        "31-12-2020",
+        "TBD",
+        "never",
+        "2026-02-29",
+        "2026-99-99",
+        "+026-01-01",
+    ] {
+        let mut d = base_decision.clone();
+        d.expires_on = Some(bad_date.into());
+        let notes = ViewNotes::from([(finding.id.clone(), d.clone())]);
+        assert!(
+            !accepted_by_note(&notes, &finding),
+            "non-ISO expires_on {bad_date:?} must fail closed"
+        );
+        assert!(gate_fails(std::slice::from_ref(&finding), None, &notes));
+        assert!(
+            check_adr_gate(dir.path(), std::slice::from_ref(&d)).is_err(),
+            "check_adr_gate must reject malformed expires_on {bad_date:?}"
+        );
+    }
+
+    for bad_adr in [
+        "\x07",
+        "\x00",
+        "\x1b",
+        "\u{200B}",
+        "\u{FEFF}",
+        "\u{2028}",
+        "docs/adr/0003.md\n### Forged",
+        "docs/adr/0003.md\u{200B}",
+    ] {
+        let mut d = base_decision.clone();
+        d.adr_link = Some(bad_adr.into());
+        let notes = ViewNotes::from([(finding.id.clone(), d.clone())]);
+        assert!(
+            !accepted_by_note(&notes, &finding),
+            "control/zero-width adr_link {bad_adr:?} must fail closed"
+        );
+        assert!(gate_fails(std::slice::from_ref(&finding), None, &notes));
+        assert!(
+            check_adr_gate(dir.path(), std::slice::from_ref(&d)).is_err(),
+            "check_adr_gate must reject invalid adr_link {bad_adr:?}"
+        );
+    }
+
+    let mut valid_future = base_decision;
+    valid_future.expires_on = Some("2099-12-31".into());
+    check_adr_gate(dir.path(), std::slice::from_ref(&valid_future)).expect("valid future ISO date");
+    let valid_notes = ViewNotes::from([(finding.id.clone(), valid_future)]);
+    assert!(accepted_by_note(&valid_notes, &finding));
+}
