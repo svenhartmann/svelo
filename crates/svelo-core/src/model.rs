@@ -200,6 +200,9 @@ pub enum FindingKind {
     /// A declarative fitness function or built-in rule pack finding (ADR 0032);
     /// its id `fitness:<rule_id>:<sha256>` is what a baseline accepts.
     FitnessRule,
+    /// An enforced quality goal breach or finding (ADR 0003); its id
+    /// `goal:<slug>:<finding_or_metric>` is what a baseline accepts.
+    QualityGoal,
 }
 
 /// A recommendation to break a cycle: cutting the dependency `from` → `to`

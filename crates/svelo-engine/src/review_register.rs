@@ -272,6 +272,18 @@ pub fn check_adr_gate(root: &Path, decisions: &[ReviewDecision]) -> Result<(), S
             "accept-risk on a fitness rule finding (fitness:*) requires a non-empty adr_link (ADR 0032)".into(),
         ));
     }
+    let goal_missing = decisions.iter().any(|d| {
+        d.decision == DecisionKind::AcceptRisk
+            && d.finding_ref.starts_with("goal:")
+            && d.adr_link
+                .as_deref()
+                .is_none_or(|link| link.trim().is_empty())
+    });
+    if goal_missing {
+        return Err(SveloError::Analysis(
+            "accept-risk on a quality goal finding (goal:*) requires a non-empty adr_link (ADR 0003)".into(),
+        ));
+    }
     let missing = decisions.iter().any(|d| {
         d.decision == DecisionKind::AcceptRisk
             && d.adr_link

@@ -334,11 +334,19 @@ pub(crate) fn run_baseline_write(ctx: &BaselineContext<'_>, file: Option<&Path>)
         Ok(ids) => ids,
         Err(err) => return analysis_error(err),
     };
+    let quality_goals = svelo_engine::baseline_goal_ids(&svelo_engine::goal_gate_findings(
+        ctx.root,
+        &ctx.loaded.config,
+        ctx.graph,
+        ctx.report,
+        false,
+    ));
     let baseline = Baseline {
         schema_version: 1,
         hashes,
         conventions,
         fitness_rules,
+        quality_goals,
     };
     let written = match crate::check_cmd::write_baseline(ctx.root, ctx.loaded, file, &baseline) {
         Ok(path) => path,

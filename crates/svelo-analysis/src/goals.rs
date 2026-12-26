@@ -35,6 +35,8 @@ pub fn finding_attribute(kind: FindingKind) -> QualityAttribute {
         FindingKind::SearchQuality => QualityAttribute::Maintainability,
         // Declarative fitness rules encode maintainability/structural policies (ADR 0032).
         FindingKind::FitnessRule => QualityAttribute::Maintainability,
+        // Quality-goal gate findings project goal violations themselves (ADR 0003).
+        FindingKind::QualityGoal => QualityAttribute::Maintainability,
     }
 }
 
@@ -200,6 +202,9 @@ impl Evidence<'_> {
 
     fn collect_static_findings(&self, out: &mut GoalAssessment, scope: &GlobSet) {
         for finding in self.findings {
+            if finding.kind == FindingKind::QualityGoal {
+                continue;
+            }
             let in_scope =
                 out.scope.is_empty() || finding.nodes.iter().any(|node| scope.is_match(node));
             if finding_attribute(finding.kind) == QualityAttribute::Maintainability

@@ -29,12 +29,19 @@ fn text(value: &str) -> String {
     cell(value).replace('@', "\\@")
 }
 
-/// A code span on one line that no backtick inside can close.
+/// A code span on one line that no backtick or control char inside can break.
 fn code(value: &str) -> String {
-    format!(
-        "`{}`",
-        value.replace(['\r', '\n', '\t'], " ").replace('`', "'")
-    )
+    let mut cleaned = String::with_capacity(value.len().min(512));
+    for ch in value.chars().take(512) {
+        if ch.is_control() {
+            cleaned.push(' ');
+        } else if ch == '`' {
+            cleaned.push('\'');
+        } else {
+            cleaned.push(ch);
+        }
+    }
+    format!("`{cleaned}`")
 }
 
 /// Whether a reviewed node is PR-comment material.
@@ -193,20 +200,76 @@ pub fn append_fitness_section(
     current_findings: &[Finding],
     register: &ReviewRegister,
 ) {
+    append_gate_section(
+        out,
+        GateSectionSpec {
+            kind: FindingKind::FitnessRule,
+            prefix: "fitness:",
+            heading: "Fitness-Functions",
+            fallback_message: "fitness rule violation",
+        },
+        base_findings,
+        current_findings,
+        register,
+    );
+}
+
+/// Append the optional `### Qualitätsziele` section to a PR comment Markdown
+/// body. Emits nothing (byte-identical output) when neither `base_findings` nor
+/// `current_findings` contains any `QualityGoal` finding and no accepted
+/// `goal:*` decision exists.
+pub fn append_quality_goal_section(
+    out: &mut String,
+    base_findings: &[Finding],
+    current_findings: &[Finding],
+    register: &ReviewRegister,
+) {
+    append_gate_section(
+        out,
+        GateSectionSpec {
+            kind: FindingKind::QualityGoal,
+            prefix: "goal:",
+            heading: "Qualitätsziele",
+            fallback_message: "quality goal breach",
+        },
+        base_findings,
+        current_findings,
+        register,
+    );
+}
+
+const MAX_PR_SECTION_ITEMS: usize = 200;
+
+struct GateSectionSpec {
+    kind: FindingKind,
+    prefix: &'static str,
+    heading: &'static str,
+    fallback_message: &'static str,
+}
+
+fn append_gate_section(
+    out: &mut String,
+    spec: GateSectionSpec,
+    base_findings: &[Finding],
+    current_findings: &[Finding],
+    register: &ReviewRegister,
+) {
     let base_map: BTreeMap<&str, &Finding> = base_findings
         .iter()
-        .filter(|f| f.kind == FindingKind::FitnessRule)
+        .filter(|f| f.kind == spec.kind)
         .map(|f| (f.id.as_str(), f))
         .collect();
     let cur_map: BTreeMap<&str, &Finding> = current_findings
         .iter()
-        .filter(|f| f.kind == FindingKind::FitnessRule)
+        .filter(|f| f.kind == spec.kind)
         .map(|f| (f.id.as_str(), f))
         .collect();
     let mut accepted: Vec<&svelo_core::ReviewDecision> = register
         .decisions
         .iter()
-        .filter(|d| d.decision == DecisionKind::AcceptRisk && d.finding_ref.starts_with("fitness:"))
+        .filter(|d| {
+            d.decision == DecisionKind::AcceptRisk && d.finding_ref.starts_with(spec.prefix)
+        })
         .collect();
     accepted.sort_by(|a, b| {
         a.finding_ref
@@ -228,17 +291,30 @@ pub fn append_fitness_section(
         .map(|(_, f)| *f)
         .collect();
 
-    out.push_str("\n### Fitness-Functions\n\n");
     out.push_str(&format!(
-        "- Neue Verstöße: {}\n- Behobene Verstöße: {}\n",
+        "\n### {}\n\n- Neue Verstöße: {}\n- Behobene Verstöße: {}\n",
+        spec.heading,
         new_items.len(),
         resolved_items.len()
     ));
-    for finding in &new_items {
-        let msg = finding
-            .message
-            .as_deref()
-            .unwrap_or("fitness rule violation");
+    render_gate_items(
+        out,
+        spec.fallback_message,
+        &new_items,
+        &resolved_items,
+        &accepted,
+    );
+}
+
+fn render_gate_items(
+    out: &mut String,
+    fallback_message: &str,
+    new_items: &[&Finding],
+    resolved_items: &[&Finding],
+    accepted: &[&svelo_core::ReviewDecision],
+) {
+    for finding in new_items.iter().take(MAX_PR_SECTION_ITEMS) {
+        let msg = finding.message.as_deref().unwrap_or(fallback_message);
         out.push_str(&format!(
             "- Neu: {} ({:?}) — {}\n",
             code(&finding.id),
@@ -246,15 +322,24 @@ pub fn append_fitness_section(
             text(msg)
         ));
     }
-    for finding in &resolved_items {
+    push_overflow_line(out, new_items.len(), "weitere neue Verstöße");
+    for finding in resolved_items.iter().take(MAX_PR_SECTION_ITEMS) {
         out.push_str(&format!("- Behoben: {}\n", code(&finding.id)));
     }
-    for decision in &accepted {
+    push_overflow_line(out, resolved_items.len(), "weitere behobene Verstöße");
+    for decision in accepted.iter().take(MAX_PR_SECTION_ITEMS) {
         let adr_str = adr(decision.adr_link.as_deref().unwrap_or_default());
         out.push_str(&format!(
             "- Akzeptiert: {} {adr_str}\n",
             code(&decision.finding_ref)
         ));
+    }
+    push_overflow_line(out, accepted.len(), "weitere akzeptierte Risiken");
+}
+
+fn push_overflow_line(out: &mut String, total: usize, label: &str) {
+    if total > MAX_PR_SECTION_ITEMS {
+        out.push_str(&format!("- … ({} {label})\n", total - MAX_PR_SECTION_ITEMS));
     }
 }
 

@@ -60,6 +60,10 @@ pub struct Baseline {
     /// sorted. Absent in older files and when empty.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub fitness_rules: BTreeSet<String>,
+    /// Ids (`goal:<slug>:<finding_or_metric>`) of accepted enforced quality
+    /// goal findings, sorted. Absent in older files and when empty.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub quality_goals: BTreeSet<String>,
 }
 
 /// The delta between the current SCCs and a [`Baseline`], as produced

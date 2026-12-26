@@ -211,10 +211,11 @@ fn summary_line(r: &Report) -> String {
         FindingKind::Convention,
         FindingKind::SearchQuality,
         FindingKind::FitnessRule,
+        FindingKind::QualityGoal,
     ]
     .into_iter()
     .filter_map(|kind| {
-        // An info convention/search/fitness finding is a diagnostic or baseline-fixed note.
+        // An info convention/search/fitness/quality-goal finding is a diagnostic or baseline-fixed note.
         let n = r
             .findings
             .iter()
@@ -225,6 +226,7 @@ fn summary_line(r: &Report) -> String {
                         FindingKind::Convention
                             | FindingKind::SearchQuality
                             | FindingKind::FitnessRule
+                            | FindingKind::QualityGoal
                     ) && f.severity == Severity::Info)
             })
             .count();
@@ -317,6 +319,7 @@ fn kind_label(kind: FindingKind) -> &'static str {
         FindingKind::Convention => "convention violation",
         FindingKind::SearchQuality => "search quality finding",
         FindingKind::FitnessRule => "fitness rule violation",
+        FindingKind::QualityGoal => "quality goal",
     }
 }
 

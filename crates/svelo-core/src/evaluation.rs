@@ -66,10 +66,11 @@ pub fn finding_kind_name(kind: FindingKind) -> &'static str {
         FindingKind::Convention => "convention",
         FindingKind::SearchQuality => "search_quality",
         FindingKind::FitnessRule => "fitness_rule",
+        FindingKind::QualityGoal => "quality_goal",
     }
 }
 
-const FINDING_KINDS: [FindingKind; 12] = [
+const FINDING_KINDS: [FindingKind; 13] = [
     FindingKind::Cycle,
     FindingKind::LayerViolation,
     FindingKind::MetricThreshold,
@@ -82,6 +83,7 @@ const FINDING_KINDS: [FindingKind; 12] = [
     FindingKind::Convention,
     FindingKind::SearchQuality,
     FindingKind::FitnessRule,
+    FindingKind::QualityGoal,
 ];
 
 impl<'de> Deserialize<'de> for ExpectedKind {

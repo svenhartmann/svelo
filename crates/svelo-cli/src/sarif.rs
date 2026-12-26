@@ -33,7 +33,8 @@ pub(crate) fn to_sarif(
             }
             let mut locations:Vec<_>=finding.evidence.iter().filter_map(|reference|{
                 let path = source_paths.get(&reference.file).map(String::as_str).or_else(|| {
-                    (finding.kind == FindingKind::FitnessRule && !reference.file.is_empty())
+                    (matches!(finding.kind, FindingKind::FitnessRule | FindingKind::QualityGoal)
+                        && !reference.file.is_empty())
                         .then_some(reference.file.as_str())
                 })?;
                 let uri:String=path.bytes().map(|byte|if byte.is_ascii_alphanumeric()||b"-._~/".contains(&byte){(byte as char).to_string()}else{format!("%{byte:02X}")}).collect();
@@ -145,6 +146,12 @@ fn rule_id(finding: &Finding) -> String {
                 .or_else(|| finding.id.strip_prefix("fitness-empty-scope:"))
                 .unwrap_or(&finding.id);
             return format!("svelo/fitness/{}", rest.split(':').next().unwrap_or(rest));
+        }
+        FindingKind::QualityGoal => {
+            let rest = finding.id.strip_prefix("goal:").unwrap_or(&finding.id);
+            let slug = rest.split(':').next().unwrap_or(rest);
+            let slug = if slug.is_empty() { "unknown" } else { slug };
+            return format!("svelo/quality-goal/{slug}");
         }
     };
     id.to_string()

@@ -35,6 +35,7 @@ mod change_context;
 mod change_context_data;
 mod change_context_graph;
 mod check_gate;
+mod check_gate_goals;
 #[cfg(test)]
 mod check_gate_goals_tests;
 mod clustering;
@@ -239,9 +240,10 @@ pub use cache::{
 pub use change_context::{ChangeContext, ChangeContextOptions, build_change_context};
 pub use check_gate::{
     ViewNotes, accepted_by_baseline, accepted_by_note, apply_convention_baseline,
-    apply_fitness_baseline, baseline_convention_ids, baseline_fitness_ids, check_gate_findings,
-    check_gate_findings_in, empty_analysis_error, gate_fails, note_value, note_word, noted_gaps,
-    noted_gaps_value, read_baseline, read_repo_baseline, review_gate_findings, view_notes,
+    apply_fitness_baseline, apply_goal_baseline, baseline_convention_ids, baseline_fitness_ids,
+    baseline_goal_ids, check_gate_findings, check_gate_findings_in, empty_analysis_error,
+    gate_fails, goal_gate_findings, note_value, note_word, noted_gaps, noted_gaps_value,
+    read_baseline, read_repo_baseline, review_gate_findings, view_notes,
 };
 pub use clustering::{DecomposeOptions, analyze_bounded_contexts};
 pub use co_change::{CoChangeFile, CoChangeOptions, CoChangePair, CoChangeReport, co_change};
