@@ -631,4 +631,271 @@ mod tests {
         let doc = render_architecture_doc(&graph, &report(), &Config::default(), None, &[]);
         assert!(doc.contains("| 1. a | · | ≥1 |"));
     }
+
+    fn has_metric(out: &str, metric: &str) -> bool {
+        out.contains(metric) || out.contains(&metric.replace('_', "\\_"))
+    }
+
+    fn has_unescaped(text: &str, needle: char) -> bool {
+        let mut escaped = false;
+        for ch in text.chars() {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == needle {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn assessed_goal(
+        goal: &svelo_core::ArchitectureGoal,
+        status: GoalStatus,
+        threshold_breaches: Vec<svelo_core::GoalThresholdBreach>,
+    ) -> GoalAssessment {
+        GoalAssessment {
+            goal: goal.name.clone(),
+            priority: goal.priority.clone(),
+            attribute: goal.attribute,
+            sub_attribute: goal.sub_attribute,
+            scope: goal.scope.clone(),
+            status,
+            findings: vec![],
+            finding_count_by_severity: Default::default(),
+            kpis: vec![],
+            evidence_sources: vec![],
+            threshold_breaches,
+            gaps: vec![],
+        }
+    }
+
+    fn goal_item(
+        name: &str,
+        attribute: Option<svelo_core::QualityAttribute>,
+        sub_attribute: Option<svelo_core::QualitySubAttribute>,
+    ) -> svelo_core::ArchitectureGoal {
+        svelo_core::ArchitectureGoal {
+            name: name.into(),
+            attribute,
+            sub_attribute,
+            ..Default::default()
+        }
+    }
+
+    fn breach(
+        metric: &str,
+        actual: f64,
+        limit: f64,
+        message: &str,
+    ) -> svelo_core::GoalThresholdBreach {
+        svelo_core::GoalThresholdBreach {
+            metric: metric.into(),
+            actual,
+            limit,
+            message: message.into(),
+        }
+    }
+
+    fn scaling_case(
+        goals_n: usize,
+        breaches_m: usize,
+        msg_len: usize,
+    ) -> (Config, Vec<GoalAssessment>) {
+        use svelo_core::{QualityAttribute, QualitySubAttribute};
+        let mut cfg = Config::default();
+        let msg: String = "a|b`c\u{2028}".chars().cycle().take(msg_len).collect();
+        let mut assessments = Vec::with_capacity(goals_n);
+        for g in 0..goals_n {
+            let item = goal_item(
+                &format!("goal{g}"),
+                Some(QualityAttribute::Reliability),
+                Some(QualitySubAttribute::Availability),
+            );
+            let breaches = (0..breaches_m)
+                .map(|b| breach(&format!("bm{b:03}"), 3.5, 1.5, &msg))
+                .collect();
+            assessments.push(assessed_goal(&item, GoalStatus::Findings, breaches));
+            cfg.architecture.goals.push(item);
+        }
+        (cfg, assessments)
+    }
+
+    #[test]
+    fn goals_render_sub_attribute_including_sub_attribute_only_and_preserve_legacy() {
+        use svelo_core::{QualityAttribute, QualitySubAttribute};
+        let mut config = Config::default();
+        config.architecture.goals = vec![
+            goal_item(
+                "Testable",
+                Some(QualityAttribute::Maintainability),
+                Some(QualitySubAttribute::Testability),
+            ),
+            goal_item("FailSafeOnly", None, Some(QualitySubAttribute::FailSafe)),
+            goal_item("LegacyPlain", Some(QualityAttribute::Reliability), None),
+            goal_item("UnclassifiedGoal", None, None),
+        ];
+        let assessments: Vec<_> = config
+            .architecture
+            .goals
+            .iter()
+            .map(|g| assessed_goal(g, GoalStatus::NoFindings, vec![]))
+            .collect();
+        let doc = render_architecture_doc(&graph(), &report(), &config, None, &assessments);
+        assert!(
+            doc.contains("characteristic: maintainability / testability;"),
+            "{doc}"
+        );
+        assert!(doc.contains("characteristic: safety / fail_safe;"), "{doc}");
+        assert!(
+            doc.contains("- **LegacyPlain** — priority: unspecified; rationale: unspecified; characteristic: reliability; scope: whole system; status: no findings from the available sources\n"),
+            "{doc}"
+        );
+        assert!(doc.contains("characteristic: unspecified;"), "{doc}");
+        assert!(!doc.to_lowercase().contains("threshold breach"), "{doc}");
+    }
+
+    #[test]
+    fn goals_render_threshold_breaches_deterministically_and_omit_when_empty() {
+        use svelo_core::{QualityAttribute, QualitySubAttribute};
+        let mut config = Config::default();
+        config.architecture.goals = vec![
+            goal_item(
+                "Latency",
+                Some(QualityAttribute::PerformanceEfficiency),
+                Some(QualitySubAttribute::TimeBehaviour),
+            ),
+            goal_item("Quiet", Some(QualityAttribute::Reliability), None),
+        ];
+        let breaches = vec![
+            breach("max_p95_latency_ms", 420.5, 250.5, "p95 latency exceeded"),
+            breach("max_flaky_test_percent", 4.5, 1.5, "flaky ratio exceeded"),
+        ];
+        let assessments = vec![
+            assessed_goal(
+                &config.architecture.goals[0],
+                GoalStatus::Findings,
+                breaches,
+            ),
+            assessed_goal(
+                &config.architecture.goals[1],
+                GoalStatus::NoFindings,
+                vec![],
+            ),
+        ];
+        let mut g = graph();
+        let first = render_architecture_doc(&g, &report(), &config, None, &assessments);
+        g.nodes.reverse();
+        g.edges.reverse();
+        assert_eq!(
+            first,
+            render_architecture_doc(&g, &report(), &config, None, &assessments)
+        );
+        assert!(
+            has_metric(&first, "max_p95_latency_ms")
+                && has_metric(&first, "max_flaky_test_percent")
+        );
+        assert!(
+            first.contains("420.5") || first.contains("420\\.5"),
+            "{first}"
+        );
+        assert!(
+            first.contains("250.5") || first.contains("250\\.5"),
+            "{first}"
+        );
+        assert!(first.find("p95 latency exceeded") < first.find("flaky ratio exceeded"));
+        let quiet_tail = first.split("- **Quiet**").nth(1).unwrap();
+        let quiet_block = quiet_tail.split("\n\n").next().unwrap();
+        assert!(
+            !quiet_block.to_lowercase().contains("breach"),
+            "{quiet_block}"
+        );
+    }
+
+    fn assert_safe_breach_doc(doc: &str) {
+        let forbidden = [
+            '\r', '\0', '\u{0007}', '\u{001b}', '\u{007f}', '\u{0085}', '\u{2028}', '\u{2029}',
+        ];
+        for bad in forbidden {
+            assert!(!doc.contains(bad), "unstripped {bad:?} in:\n{doc}");
+        }
+        assert!(!doc.contains("<script>") && !doc.contains("[a](b)"));
+        assert!(!doc.lines().any(|l| {
+            let t = l.trim_start();
+            t.starts_with("## Forged") || t.starts_with("- evil") || t.starts_with("#h")
+        }));
+        let lines: Vec<_> = doc.lines().filter(|l| l.contains("Forged")).collect();
+        assert_eq!(lines.len(), 1, "hostile breach must stay on one line");
+        assert!(
+            !has_unescaped(lines[0], '|'),
+            "unescaped pipe: {}",
+            lines[0]
+        );
+        assert!(!lines[0].contains("`code`") && !lines[0].contains("bad`tick"));
+        let shown = (0..100)
+            .filter(|i| doc.contains(&format!("bm{i:03}")))
+            .count();
+        assert!(
+            (1..=50).contains(&shown),
+            "expected bounded breaches, got {shown}"
+        );
+        let hidden = 100 - shown;
+        assert!(
+            doc.contains(&format!("{hidden} more")) || doc.contains(&format!("{shown} of 100")),
+            "expected overflow count ({hidden} more or {shown} of 100)"
+        );
+    }
+
+    #[test]
+    fn goals_escape_untrusted_breaches_and_bound_oversized_list() {
+        use svelo_core::QualityAttribute;
+        let mut config = Config::default();
+        config.architecture.goals = vec![
+            goal_item("Adversarial", Some(QualityAttribute::Security), None),
+            goal_item("Flood", Some(QualityAttribute::Reliability), None),
+        ];
+        let hostile = breach(
+            "m|bad`tick\n#h\u{2028}x\u{2029}y\u{0085}z\u{001b}w\0",
+            4.5,
+            1.5,
+            "msg|pipe `code` <script>x</script> [a](b)\n## Forged\r\n- evil\u{2028}L\u{2029}P\u{0085}N\u{0007}\u{007f}",
+        );
+        let flood: Vec<_> = (0..100)
+            .map(|i| breach(&format!("bm{i:03}"), 2.5, 1.5, &format!("exceeded {i}")))
+            .collect();
+        let assessments = vec![
+            assessed_goal(
+                &config.architecture.goals[0],
+                GoalStatus::Findings,
+                vec![hostile],
+            ),
+            assessed_goal(&config.architecture.goals[1], GoalStatus::Findings, flood),
+        ];
+        let doc = render_architecture_doc(&graph(), &report(), &config, None, &assessments);
+        assert_safe_breach_doc(&doc);
+    }
+
+    #[test]
+    fn goals_breach_rendering_scales_linearly_in_count_and_length() {
+        use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
+        let (g, r) = (graph(), report());
+        let (cfg_s, as_s) = scaling_case(8, 8, 32);
+        let (cfg_l, as_l) = scaling_case(16, 16, 32);
+        assert!(render_architecture_doc(&g, &r, &cfg_s, None, &as_s).contains("bm000"));
+        let run = |c: &Config, a: &[GoalAssessment]| {
+            drop(std::hint::black_box(render_architecture_doc(
+                &g, &r, c, None, a,
+            )))
+        };
+        let (small, large) = fastest_pair(3, || run(&cfg_s, &as_s), || run(&cfg_l, &as_l));
+        assert!(small >= MIN_SMALL_SECS, "small {small}s");
+        assert!(large / small < 8.0, "G*B ratio {:.2}x", large / small);
+
+        let (cfg_ls, as_ls) = scaling_case(4, 4, 1_500);
+        let (cfg_ll, as_ll) = scaling_case(4, 4, 3_000);
+        let (s_len, l_len) = fastest_pair(3, || run(&cfg_ls, &as_ls), || run(&cfg_ll, &as_ll));
+        assert!(s_len >= MIN_SMALL_SECS, "s_len {s_len}s");
+        assert!(l_len / s_len < 3.5, "length ratio {:.2}x", l_len / s_len);
+    }
 }

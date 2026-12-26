@@ -211,10 +211,55 @@ fn evidence_lines(l: DocLang, out: &mut String, a: &GoalAssessment) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use svelo_core::{EvidenceSource, GoalEvidenceSource, QualityAttribute};
+    use crate::arc42_text::cell as prod_cell;
+    use svelo_core::{
+        EvidenceSource, GoalEvidenceSource, GoalThresholdBreach, QualityAttribute,
+        QualitySubAttribute,
+    };
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
 
     fn cell(text: &str) -> String {
         text.replace('*', "\\*")
+    }
+
+    fn has_metric(out: &str, metric: &str) -> bool {
+        out.contains(metric) || out.contains(&metric.replace('_', "\\_"))
+    }
+
+    fn has_unescaped(text: &str, needle: char) -> bool {
+        let mut escaped = false;
+        for ch in text.chars() {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == needle {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn sample_assessment(
+        goal: &ArchitectureGoal,
+        status: GoalStatus,
+        sources: Vec<GoalEvidenceSource>,
+        threshold_breaches: Vec<GoalThresholdBreach>,
+    ) -> GoalAssessment {
+        GoalAssessment {
+            goal: goal.name.clone(),
+            priority: goal.priority.clone(),
+            attribute: goal.attribute,
+            sub_attribute: goal.sub_attribute,
+            scope: goal.scope.clone(),
+            status,
+            findings: vec![],
+            finding_count_by_severity: Default::default(),
+            kpis: vec![],
+            evidence_sources: sources,
+            threshold_breaches,
+            gaps: vec![],
+        }
     }
 
     #[test]
@@ -266,5 +311,264 @@ mod tests {
         );
         let rows = goal_rows(DocLang::De, &config, &[], 30, cell);
         assert!(rows[1].ends_with("| nicht angegeben | Gesamtsystem | unbekannt |"));
+    }
+
+    fn goal(
+        name: &str,
+        attribute: Option<QualityAttribute>,
+        sub_attribute: Option<QualitySubAttribute>,
+    ) -> ArchitectureGoal {
+        ArchitectureGoal {
+            name: name.into(),
+            attribute,
+            sub_attribute,
+            ..Default::default()
+        }
+    }
+
+    fn breach(metric: &str, actual: f64, limit: f64, message: &str) -> GoalThresholdBreach {
+        GoalThresholdBreach {
+            metric: metric.into(),
+            actual,
+            limit,
+            message: message.into(),
+        }
+    }
+
+    fn scaling_case(
+        goals_n: usize,
+        breaches_m: usize,
+        msg_len: usize,
+    ) -> (Config, Vec<GoalAssessment>) {
+        let mut cfg = Config::default();
+        let msg: String = "a|b`c\u{2028}".chars().cycle().take(msg_len).collect();
+        let mut assessments = Vec::with_capacity(goals_n);
+        for g in 0..goals_n {
+            let item = goal(
+                &format!("goal{g}"),
+                Some(QualityAttribute::Reliability),
+                Some(QualitySubAttribute::Availability),
+            );
+            let breaches = (0..breaches_m)
+                .map(|b| breach(&format!("bm{b:03}"), 3.5, 1.5, &msg))
+                .collect();
+            assessments.push(sample_assessment(
+                &item,
+                GoalStatus::Findings,
+                vec![],
+                breaches,
+            ));
+            cfg.architecture.goals.push(item);
+        }
+        (cfg, assessments)
+    }
+
+    fn assert_safe_breach_output(out: &str, more_word: &str) {
+        let forbidden = [
+            '\r', '\0', '\u{0007}', '\u{001b}', '\u{007f}', '\u{0085}', '\u{2028}', '\u{2029}',
+        ];
+        for bad in forbidden {
+            assert!(!out.contains(bad), "unstripped {bad:?} in:\n{out}");
+        }
+        assert!(
+            !out.contains("<script>") && !out.contains("[a](b)"),
+            "{out}"
+        );
+        assert!(!out.lines().any(|l| {
+            let t = l.trim_start();
+            t.starts_with("## Forged") || t.starts_with("- evil") || t.starts_with("#h")
+        }));
+        let lines: Vec<_> = out.lines().filter(|l| l.contains("Forged")).collect();
+        assert_eq!(
+            lines.len(),
+            1,
+            "hostile breach must stay on one line:\n{out}"
+        );
+        assert!(
+            !has_unescaped(lines[0], '|'),
+            "unescaped pipe: {}",
+            lines[0]
+        );
+        assert!(!lines[0].contains("`code`") && !lines[0].contains("bad`tick"));
+        let shown = (0..100)
+            .filter(|i| out.contains(&format!("bm{i:03}")))
+            .count();
+        assert!(
+            (1..=50).contains(&shown),
+            "expected bounded breaches, got {shown}"
+        );
+        let hidden = 100 - shown;
+        assert!(out.contains(&format!("{hidden} {more_word}")), "{out}");
+    }
+
+    const NEW_SOURCES: [(EvidenceSource, bool); 11] = [
+        (EvidenceSource::TrustBoundaries, true),
+        (EvidenceSource::RuntimeProfile, false),
+        (EvidenceSource::StaticPerformance, true),
+        (EvidenceSource::ApiContracts, false),
+        (EvidenceSource::DataContracts, true),
+        (EvidenceSource::ResilienceSignals, false),
+        (EvidenceSource::ObservabilitySignals, true),
+        (EvidenceSource::PortabilitySignals, false),
+        (EvidenceSource::TestabilitySignals, true),
+        (EvidenceSource::QualitySarif, false),
+        (EvidenceSource::HotspotProfiles, true),
+    ];
+
+    #[test]
+    fn chapter_one_and_ten_render_sub_attribute_and_new_evidence_sources_en_and_de() {
+        let mut config = Config::default();
+        config.architecture.goals = vec![
+            goal(
+                "Testable",
+                Some(QualityAttribute::Maintainability),
+                Some(QualitySubAttribute::Testability),
+            ),
+            goal("FailSafeOnly", None, Some(QualitySubAttribute::FailSafe)),
+            goal("LegacyPlain", Some(QualityAttribute::Reliability), None),
+            goal("UnclassifiedGoal", None, None),
+        ];
+        let sources = NEW_SOURCES
+            .iter()
+            .map(|&(source, present)| GoalEvidenceSource { source, present })
+            .collect();
+        let assessments = vec![sample_assessment(
+            &config.architecture.goals[0],
+            GoalStatus::NoFindings,
+            sources,
+            vec![],
+        )];
+        for (lang, label, present_w, missing_w) in [
+            (DocLang::En, "Characteristic", "present", "missing"),
+            (DocLang::De, "Merkmal", "vorhanden", "fehlt"),
+        ] {
+            let rows = goal_rows(lang, &config, &assessments, 30, prod_cell);
+            assert!(rows[0].contains("| maintainability / testability |"));
+            assert!(rows[1].contains("| safety / fail_safe |"));
+            assert!(rows[2].contains("| reliability |"));
+            let sec = assessment_section(lang, &config, &assessments, 30, prod_cell);
+            assert!(sec.contains(&format!("- {label}: maintainability / testability ·")));
+            assert!(sec.contains(&format!("- {label}: safety / fail_safe ·")));
+            assert!(sec.contains(&format!("- {label}: reliability ·")));
+            for (src, present) in NEW_SOURCES {
+                let state = if present { present_w } else { missing_w };
+                assert!(sec.contains(&format!("`{}` {state}", src.as_str())));
+            }
+            let qs = goal_questions(lang, &config, prod_cell);
+            assert_eq!(qs.len(), 1, "sub_attribute-only goal needs no question");
+            assert!(qs[0].contains("UnclassifiedGoal"));
+        }
+    }
+
+    #[test]
+    fn chapter_ten_renders_threshold_breaches_en_and_de_and_omits_when_empty() {
+        let mut config = Config::default();
+        config.architecture.goals = vec![
+            goal(
+                "Latency",
+                Some(QualityAttribute::PerformanceEfficiency),
+                Some(QualitySubAttribute::TimeBehaviour),
+            ),
+            goal("Quiet", Some(QualityAttribute::Reliability), None),
+        ];
+        let breaches = vec![
+            breach("max_p95_latency_ms", 420.5, 250.5, "p95 latency exceeded"),
+            breach("max_flaky_test_percent", 4.5, 1.5, "flaky ratio exceeded"),
+        ];
+        let assessments = vec![
+            sample_assessment(
+                &config.architecture.goals[0],
+                GoalStatus::Findings,
+                vec![],
+                breaches,
+            ),
+            sample_assessment(
+                &config.architecture.goals[1],
+                GoalStatus::NoFindings,
+                vec![],
+                vec![],
+            ),
+        ];
+        let en = assessment_section(DocLang::En, &config, &assessments, 30, prod_cell);
+        assert!(en.to_lowercase().contains("threshold breach"), "{en}");
+        assert!(has_metric(&en, "max_p95_latency_ms") && has_metric(&en, "max_flaky_test_percent"));
+        assert!(en.contains("420.5") && en.contains("250.5"), "{en}");
+        assert!(en.find("p95 latency exceeded") < en.find("flaky ratio exceeded"));
+        let quiet_en = en.split("#### Quiet").nth(1).unwrap();
+        assert!(!quiet_en.to_lowercase().contains("threshold"), "{quiet_en}");
+
+        let de = assessment_section(DocLang::De, &config, &assessments, 30, prod_cell);
+        assert!(de.to_lowercase().contains("schwellenwert"), "{de}");
+        assert!(!de.to_lowercase().contains("threshold breach"), "{de}");
+        assert!(
+            de.contains("420.5") && de.contains("p95 latency exceeded"),
+            "{de}"
+        );
+        let quiet_de = de.split("#### Quiet").nth(1).unwrap();
+        assert!(
+            !quiet_de.to_lowercase().contains("schwellenwert"),
+            "{quiet_de}"
+        );
+    }
+
+    #[test]
+    fn chapter_ten_escapes_untrusted_breaches_and_bounds_oversized_list() {
+        let mut config = Config::default();
+        config.architecture.goals = vec![
+            goal("Adversarial", Some(QualityAttribute::Security), None),
+            goal("Flood", Some(QualityAttribute::Reliability), None),
+        ];
+        let hostile = breach(
+            "m|bad`tick\n#h\u{2028}x\u{2029}y\u{0085}z\u{001b}w\0",
+            4.5,
+            1.5,
+            "msg|pipe `code` <script>x</script> [a](b)\n## Forged\r\n- evil\u{2028}L\u{2029}P\u{0085}N\u{0007}\u{007f}",
+        );
+        let flood: Vec<_> = (0..100)
+            .map(|i| breach(&format!("bm{i:03}"), 2.5, 1.5, &format!("exceeded {i}")))
+            .collect();
+        let assessments = vec![
+            sample_assessment(
+                &config.architecture.goals[0],
+                GoalStatus::Findings,
+                vec![],
+                vec![hostile],
+            ),
+            sample_assessment(
+                &config.architecture.goals[1],
+                GoalStatus::Findings,
+                vec![],
+                flood,
+            ),
+        ];
+        for (lang, more_word) in [(DocLang::En, "more"), (DocLang::De, "weitere")] {
+            let out = assessment_section(lang, &config, &assessments, 30, prod_cell);
+            assert_safe_breach_output(&out, more_word);
+        }
+    }
+
+    #[test]
+    fn chapter_ten_breach_rendering_scales_linearly_in_count_and_length() {
+        let (cfg_s, as_s) = scaling_case(8, 8, 32);
+        let (cfg_l, as_l) = scaling_case(16, 16, 32);
+        assert!(assessment_section(DocLang::En, &cfg_s, &as_s, 30, prod_cell).contains("bm000"));
+        let run = |c: &Config, a: &[GoalAssessment]| {
+            drop(std::hint::black_box(assessment_section(
+                DocLang::En,
+                c,
+                a,
+                30,
+                prod_cell,
+            )))
+        };
+        let (small, large) = fastest_pair(3, || run(&cfg_s, &as_s), || run(&cfg_l, &as_l));
+        assert!(small >= MIN_SMALL_SECS, "small {small}s");
+        assert!(large / small < 8.0, "G*B ratio {:.2}x", large / small);
+
+        let (cfg_ls, as_ls) = scaling_case(4, 4, 1_500);
+        let (cfg_ll, as_ll) = scaling_case(4, 4, 3_000);
+        let (s_len, l_len) = fastest_pair(3, || run(&cfg_ls, &as_ls), || run(&cfg_ll, &as_ll));
+        assert!(s_len >= MIN_SMALL_SECS, "s_len {s_len}s");
+        assert!(l_len / s_len < 3.5, "length ratio {:.2}x", l_len / s_len);
     }
 }
