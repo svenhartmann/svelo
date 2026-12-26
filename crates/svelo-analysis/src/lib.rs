@@ -85,6 +85,9 @@ mod sdp;
 mod simulate;
 mod simulate_add;
 mod tangles;
+mod testability;
+#[cfg(test)]
+mod testability_tests;
 #[cfg(test)]
 pub(crate) mod tests_helpers;
 mod zones;
@@ -149,6 +152,11 @@ pub use scc::{Scc, find_sccs, index_sccs};
 pub use sdp::sdp_violations;
 pub use simulate::{SimDelta, SimNodeKind, SimOp, apply_ops, simulate, simulate_applied};
 pub use tangles::{hub_gini, tangledness, tangledness_with_sccs};
+pub use testability::{
+    HIGH_CONCRETE_FAN_OUT_THRESHOLD, HIGH_FAN_IN_THRESHOLD, RULE_HIGH_CONCRETE_FAN_OUT,
+    RULE_UNTESTED_MODULE, TESTABILITY_LIMITATION, TestabilityFinding, TestabilityReport,
+    analyze_testability,
+};
 pub use zones::zone_stats;
 
 #[cfg(test)]
