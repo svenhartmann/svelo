@@ -141,3 +141,173 @@ fn mutation(root: &Path, config: &Config, graph: &Graph) -> Snapshot {
     );
     (report.status, kpis, vec![])
 }
+
+#[cfg(test)]
+mod goal_config_tests {
+    use super::*;
+    use svelo_core::{GoalThresholds, QualityAttribute, QualitySubAttribute, SveloError};
+
+    fn load_toml(content: &str) -> Result<Config, SveloError> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("svelo.toml"), content).expect("write toml");
+        crate::config::load_config(None, dir.path()).map(|loaded| loaded.config)
+    }
+
+    #[test]
+    fn load_config_accepts_2023_aliases_matching_sub_attributes_and_sub_attribute_only() {
+        let cfg = load_toml(
+            r#"
+[[architecture.goals]]
+name = "Fail safe shutdown"
+attribute = "safety"
+sub_attribute = "fail_safe"
+
+[[architecture.goals]]
+name = "Clear UI"
+attribute = "interaction_capability"
+
+[[architecture.goals]]
+name = "Scale out"
+attribute = "flexibility"
+sub_attribute = "scalability"
+
+[[architecture.goals]]
+name = "Observable ops"
+attribute = "reliability"
+sub_attribute = "operability"
+enforce = true
+[architecture.goals.thresholds]
+min_coverage_percent = 80.0
+max_flaky_test_percent = 0.0
+min_mutation_killed_percent = 100.0
+max_p95_latency_ms = 250.0
+max_findings = 0
+
+[[architecture.goals]]
+name = "Sub-attribute only"
+sub_attribute = "testability"
+"#,
+        )
+        .expect("valid ISO/IEC 25010:2023 goal config");
+        let goals = &cfg.architecture.goals;
+        assert_eq!(goals[0].attribute, Some(QualityAttribute::Safety));
+        assert_eq!(goals[0].sub_attribute, Some(QualitySubAttribute::FailSafe));
+        assert_eq!(goals[1].attribute, Some(QualityAttribute::Usability));
+        assert_eq!(goals[2].attribute, Some(QualityAttribute::Portability));
+        assert_eq!(
+            goals[2].sub_attribute,
+            Some(QualitySubAttribute::Scalability)
+        );
+        assert!(goals[3].enforce);
+        assert_eq!(goals[3].thresholds.max_p95_latency_ms, Some(250.0));
+        assert_eq!(goals[4].attribute, None);
+        assert_eq!(
+            goals[4].sub_attribute,
+            Some(QualitySubAttribute::Testability)
+        );
+    }
+
+    #[test]
+    fn load_config_rejects_mismatched_attribute_and_sub_attribute() {
+        for (attr, sub) in [
+            ("security", "modularity"),
+            ("maintainability", "fail_safe"),
+            ("portability", "confidentiality"),
+            ("flexibility", "time_behaviour"),
+            ("interaction_capability", "availability"),
+        ] {
+            let toml = format!(
+                "[[architecture.goals]]\nname = \"Mismatch\"\nattribute = \"{attr}\"\nsub_attribute = \"{sub}\"\n"
+            );
+            let err = load_toml(&toml).expect_err(&format!("({attr}, {sub}) must fail"));
+            assert!(matches!(err, SveloError::Config(_)), "got {err:?}");
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_negative_non_finite_and_out_of_range_thresholds() {
+        for line in [
+            "max_p95_latency_ms = -1.0",
+            "max_flaky_test_percent = -0.1",
+            "min_coverage_percent = -5.0",
+            "min_coverage_percent = 100.1",
+            "min_mutation_killed_percent = 150.0",
+            "max_flaky_test_percent = 100.01",
+            "min_coverage_percent = nan",
+            "max_p95_latency_ms = inf",
+            "max_p95_latency_ms = -inf",
+        ] {
+            let toml = format!(
+                "[[architecture.goals]]\nname = \"G\"\nattribute = \"reliability\"\n[architecture.goals.thresholds]\n{line}\n"
+            );
+            let err = load_toml(&toml).expect_err(line);
+            assert!(matches!(err, SveloError::Config(_)), "{line}: {err:?}");
+        }
+        let mut cfg = Config::default();
+        cfg.architecture.goals.push(svelo_core::ArchitectureGoal {
+            name: "Programmatic".into(),
+            attribute: Some(QualityAttribute::Reliability),
+            thresholds: GoalThresholds {
+                min_coverage_percent: Some(f64::NAN),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        assert!(matches!(
+            crate::config::validate_config(&cfg),
+            Err(SveloError::Config(_))
+        ));
+    }
+
+    #[test]
+    fn adversarial_goal_configs_are_rejected_and_legacy_toml_stays_byte_identical() {
+        for bad in [
+            "[[architecture.goals]]\nname = \"A\"\nunknown_flag = true\n",
+            "[[architecture.goals]]\nname = \"A\"\n[architecture.goals.thresholds]\nunknown_limit = 5\n",
+            "[[architecture.goals]]\nname = \"A\"\n[architecture.goals.thresholds]\nmax_findings = -1\n",
+            "[[architecture.goals]]\nname = \"A\"\n[architecture.goals.thresholds]\nmax_p95_latency_ms = 1e309\n",
+            "[[architecture.goals]]\nname = \"A\"\nattribute = \"security\\n[rules]\"\n",
+            "[[architecture.goals]]\nname = \"A\"\nsub_attribute = \"../../etc/passwd\"\n",
+        ] {
+            let err = load_toml(bad).expect_err(bad);
+            assert!(matches!(err, SveloError::Config(_)), "{bad}: {err:?}");
+        }
+        let legacy = load_toml(
+            "[[architecture.goals]]\nname = \"Maintainable\"\npriority = \"high\"\nrationale = \"Keep velocity\"\nattribute = \"maintainability\"\n",
+        )
+        .expect("legacy config");
+        let serialized = toml::to_string(&legacy.architecture).expect("serialize");
+        assert!(!serialized.contains("sub_attribute"), "{serialized}");
+        assert!(!serialized.contains("enforce"), "{serialized}");
+        assert!(!serialized.contains("thresholds"), "{serialized}");
+    }
+
+    #[test]
+    fn new_evidence_sources_are_non_producing_stubs_in_quality_goals() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cfg = Config::default();
+        let graph = Graph {
+            schema_version: 1,
+            root: dir.path().to_string_lossy().into_owned(),
+            nodes: vec![],
+            edges: vec![],
+            review_kpis: None,
+            semantic: None,
+        };
+        for source in [
+            EvidenceSource::TrustBoundaries,
+            EvidenceSource::RuntimeProfile,
+            EvidenceSource::StaticPerformance,
+            EvidenceSource::ApiContracts,
+            EvidenceSource::DataContracts,
+            EvidenceSource::ResilienceSignals,
+            EvidenceSource::ObservabilitySignals,
+            EvidenceSource::PortabilitySignals,
+            EvidenceSource::TestabilitySignals,
+            EvidenceSource::QualitySarif,
+            EvidenceSource::HotspotProfiles,
+        ] {
+            assert_eq!(read(source, dir.path(), &cfg, &graph), None, "{source:?}");
+        }
+    }
+}

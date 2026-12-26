@@ -210,3 +210,41 @@ pub struct ArchitectureContext {
     pub questions: Vec<String>,
     pub limitations: Vec<String>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::quality_goal::QualitySubAttribute;
+    use crate::quality_goal_thresholds::GoalThresholds;
+
+    #[test]
+    fn architecture_goal_new_fields_default_and_omit_when_empty() {
+        let legacy_json = r#"{"name":"Availability","priority":"P0","rationale":"SLA","attribute":"reliability"}"#;
+        let parsed: ArchitectureGoal = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(parsed.sub_attribute, None);
+        assert!(!parsed.enforce);
+        assert!(parsed.thresholds.is_empty());
+        assert_eq!(serde_json::to_string(&parsed).unwrap(), legacy_json);
+
+        let full = ArchitectureGoal {
+            sub_attribute: Some(QualitySubAttribute::FaultTolerance),
+            enforce: true,
+            thresholds: GoalThresholds {
+                max_flaky_test_percent: Some(0.5),
+                ..Default::default()
+            },
+            ..parsed
+        };
+        let full_json = serde_json::to_string(&full).unwrap();
+        assert!(full_json.contains("\"sub_attribute\":\"fault_tolerance\""));
+        assert!(full_json.contains("\"enforce\":true"));
+        assert!(full_json.contains("\"thresholds\":{\"max_flaky_test_percent\":0.5}"));
+        assert_eq!(
+            serde_json::from_str::<ArchitectureGoal>(&full_json).unwrap(),
+            full
+        );
+        assert!(
+            serde_json::from_str::<ArchitectureGoal>(r#"{"name":"X","unknown_key":true}"#).is_err()
+        );
+    }
+}

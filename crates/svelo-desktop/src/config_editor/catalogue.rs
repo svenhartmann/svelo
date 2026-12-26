@@ -1165,3 +1165,32 @@ pub fn children(scope: &str) -> impl Iterator<Item = &'static Field> + '_ {
 pub fn parent_of(path: &str) -> &str {
     path.rfind('.').map_or("", |i| &path[..i])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{FILE_ONLY, QUALITY_ATTRIBUTES};
+
+    #[test]
+    fn catalogue_lists_safety_and_marks_new_goal_fields_file_only() {
+        assert!(QUALITY_ATTRIBUTES.contains(&"safety"));
+        for classic in [
+            "functional_suitability",
+            "performance_efficiency",
+            "compatibility",
+            "usability",
+            "reliability",
+            "security",
+            "maintainability",
+            "portability",
+        ] {
+            assert!(QUALITY_ATTRIBUTES.contains(&classic), "missing {classic}");
+        }
+        for field in [
+            "architecture.goals[].sub_attribute",
+            "architecture.goals[].enforce",
+            "architecture.goals[].thresholds",
+        ] {
+            assert!(FILE_ONLY.contains(&field), "missing FILE_ONLY {field}");
+        }
+    }
+}
