@@ -32,6 +32,8 @@ pub mod service_observability;
 mod service_observability_scan;
 #[cfg(test)]
 mod service_observability_tests;
+#[cfg(test)]
+mod service_portability_tests;
 mod service_projects;
 pub mod service_resilience;
 #[cfg(test)]
