@@ -30,7 +30,14 @@ crate|rdeps-lib)
     [ -n "$base" ] || usage
     shift 2
     files=$(git diff --name-only "$base"...HEAD) || die "cannot diff against $base"
-    touched=$(printf '%s\n' "$files" | sed -n 's#^crates/\([^/]*\)/.*#\1#p')
+    touched=$(
+        printf '%s\n' "$files" | sed -n 's#^crates/\([^/]*\)/.*#\1#p' | sort -u |
+            while IFS= read -r crate; do
+                if [ -f "crates/$crate/Cargo.toml" ]; then
+                    printf '%s\n' "$crate"
+                fi
+            done
+    )
     for crate in $touched "$@"; do
         tree=$(cargo tree --workspace -i "$crate" -e normal,build,dev --prefix none --format '{p}') ||
             die "cargo tree failed for $crate"
