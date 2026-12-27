@@ -73,7 +73,7 @@ fn clean_cell(cell: Cell, text: &str) -> String {
     cell(&cleaned)
 }
 
-fn sanitize_breach(text: &str) -> String {
+fn sanitize_text(text: &str, in_code: bool) -> String {
     let mut out = String::with_capacity(text.len().min(MAX_BREACH_CHARS));
     let mut chars = text.chars();
     for ch in chars.by_ref().take(MAX_BREACH_CHARS) {
@@ -81,9 +81,10 @@ fn sanitize_breach(text: &str) -> String {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
+            '`' if in_code => out.push('\''),
             c if is_line_sep(c) => out.push(' '),
             c if c.is_control() => {}
-            '\\' | '`' | '*' | '_' | '[' | ']' | '(' | ')' | '|' | '~' | '!' | '#' => {
+            '\\' | '`' | '*' | '_' | '[' | ']' | '(' | ')' | '|' | '~' | '!' | '#' if !in_code => {
                 out.push('\\');
                 out.push(ch);
             }
@@ -223,7 +224,7 @@ fn finding_lines(l: DocLang, out: &mut String, a: &GoalAssessment) {
         .findings
         .iter()
         .take(FINDING_IDS)
-        .map(|id| format!("`{}`", id.replace('`', "'")))
+        .map(|id| format!("`{}`", sanitize_text(id, true)))
         .collect();
     let more = a.findings.len().saturating_sub(FINDING_IDS);
     let rest = if more > 0 {
@@ -234,7 +235,7 @@ fn finding_lines(l: DocLang, out: &mut String, a: &GoalAssessment) {
     let by_severity: Vec<_> = a
         .finding_count_by_severity
         .iter()
-        .map(|(severity, n)| format!("{severity} {n}"))
+        .map(|(severity, n)| format!("{} {n}", sanitize_text(severity, false)))
         .collect();
     let _ = writeln!(
         out,
@@ -261,10 +262,10 @@ fn breach_lines(l: DocLang, out: &mut String, a: &GoalAssessment) {
         let _ = writeln!(
             out,
             "  - {} ({} vs. {limit_word} {}): {}",
-            sanitize_breach(&b.metric),
+            sanitize_text(&b.metric, false),
             b.actual,
             b.limit,
-            sanitize_breach(&b.message)
+            sanitize_text(&b.message, false)
         );
     }
     let more = a.threshold_breaches.len().saturating_sub(BREACH_LIMIT);
