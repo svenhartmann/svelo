@@ -74,7 +74,7 @@ pub fn read_repo_file(root: &Path, relative: &Path, limit: u64) -> std::io::Resu
         ));
     }
     let mut bytes = Vec::with_capacity(len.min(limit) as usize);
-    file.take(limit + 1).read_to_end(&mut bytes)?;
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > limit {
         return Err(std::io::Error::other(
             "repository file exceeds its size limit",
@@ -102,7 +102,7 @@ pub fn read_repo_prefix(
     }
     let (file, len) = open_repo_file(root, relative)?;
     let mut bytes = Vec::with_capacity(len.min(limit) as usize);
-    file.take(limit + 1).read_to_end(&mut bytes)?;
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
     let complete = bytes.len() as u64 <= limit;
     if !complete {
         bytes.truncate(limit as usize);

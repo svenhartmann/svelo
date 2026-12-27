@@ -1,6 +1,6 @@
 //! Blanking of comments and literal contents for the language readers of
 //! ADR 0021/0022: offsets and lines stay those of the source.
-use crate::lang_text::{is_id, matching, next_nonws};
+use crate::lang_text::{is_id, next_nonws};
 
 /// `src` with every region `region_at` finds replaced by spaces (line breaks
 /// kept), so offsets and lines stay those of the source. `region_at(b, i)`
@@ -39,6 +39,9 @@ pub fn blank(b: &mut [u8], from: usize, to: usize) {
 
 /// Offset of `pat` at or after `from`.
 pub fn find(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
+    if pat.is_empty() {
+        return (from <= b.len()).then_some(from);
+    }
     b.get(from..)?
         .windows(pat.len())
         .position(|w| w == pat)
@@ -47,16 +50,33 @@ pub fn find(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
 
 /// Offset of the line break ending the line of `i`, or the end.
 pub fn line_end(b: &[u8], i: usize) -> usize {
+    let i = i.min(b.len());
     b[i..]
         .iter()
         .position(|&c| c == b'\n')
         .map_or(b.len(), |p| i + p)
 }
 
+fn matching_parens(b: &[u8]) -> Vec<usize> {
+    let mut close = vec![0usize; b.len()];
+    let mut stack = Vec::new();
+    for (i, &c) in b.iter().enumerate() {
+        if c == b'(' {
+            stack.push(i);
+        } else if c == b')'
+            && let Some(open) = stack.pop()
+        {
+            close[open] = i;
+        }
+    }
+    close
+}
+
 /// `raw` with every `@a.B(…)` (Java annotation, TypeScript decorator) replaced
 /// by spaces; offsets unchanged.
 pub fn blank_at_markers(raw: &str) -> String {
     let mut b = raw.as_bytes().to_vec();
+    let mut parens: Option<Vec<usize>> = None;
     let mut k = 0;
     while k < b.len() {
         if b[k] != b'@' {
@@ -67,7 +87,10 @@ pub fn blank_at_markers(raw: &str) -> String {
             .find(|&j| !(is_id(b[j]) || b[j] == b'.'))
             .unwrap_or(b.len());
         if let Some(o) = next_nonws(&b, end).filter(|&o| b[o] == b'(') {
-            end = matching(&b, o).map_or(end, |c| c + 1);
+            let table = parens.get_or_insert_with(|| matching_parens(&b));
+            if table[o] > o {
+                end = table[o] + 1;
+            }
         }
         blank(&mut b, k, end);
         k = end;
