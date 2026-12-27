@@ -71,8 +71,7 @@ graph LR
 ```mermaid
 graph TD
     subgraph L3["Layer 3 — Interfaces"]
-        CLI["svelo-cli (bin)"]
-        MCP["svelo-mcp (lib)"]
+        CLI["svelo-cli (bin + mcp)"]
         DESK["svelo-desktop (bin)"]
     end
     subgraph L2["Layer 2 — Orchestration"]
@@ -99,10 +98,8 @@ graph TD
         TSUP["svelo-test-support (dev)"]
     end
 
-    CLI --> MCP
     CLI --> ENG
     CLI --> UPD
-    MCP --> ENG
     DESK --> ENG
     DESK --> UPD
     DESK --> DUI
@@ -148,15 +145,15 @@ graph TD
     STO --> CORE
 ```
 
-Inter-layer edges only lead from a higher to a lower layer; Layer 1 has no internal
-edges, while Layer 2 forms an acyclic orchestration DAG (`svelo-engine` above
-`services`, `semantic`, `search`, `terraform`, `flow-*`, `flow-backend`, `flow-clike`,
-and `flow-common`) and Layer 3 has `svelo-cli → svelo-mcp`. The allowlist in
-`scripts/checks/check_architecture.py` is the complete list of edges (the diagram groups
-the seven reader crates `svelo-flow-*` into one node; only `-jvm` and `-dotnet`
-depend on `-clike`, and only `-server` depends on `svelo-extract`) (Section 12).
-`svelo-mcp` is a library; the `svelo` binary starts the MCP server through the
-`svelo mcp` subcommand.
+Inter-layer edges only lead from a higher to a lower layer; Layer 1 and Layer 3 have
+no internal crate edges, while Layer 2 forms an acyclic orchestration DAG (`svelo-engine`
+above `services`, `semantic`, `search`, `terraform`, `flow-*`, `flow-backend`, `flow-clike`,
+and `flow-common`). The allowlist in `scripts/checks/check_architecture.py` is the complete
+list of edges (the diagram groups the seven reader crates `svelo-flow-*` into one node; only
+`-jvm` and `-dotnet` depend on `-clike`, and only `-server` depends on `svelo-extract`)
+(Section 12). The stdio MCP server lives in `svelo-cli/src/mcp` ([ADR 0037](docs/adr/0037-mcp-module-in-cli.md));
+the `svelo` binary starts it through the `svelo mcp` subcommand and a `[[dependency_rules]]`
+guard (`cli-no-mcp-internals`) keeps CLI command modules decoupled from MCP internals.
 
 ---
 
@@ -247,8 +244,7 @@ svelo/
 │   ├── svelo-services/       # L2: service topology, datastores, SQL/DDL tables, deployments, GraphQL contracts (ADR 0026)
 │   ├── svelo-semantic/       # L2: compiler call/type analyzers, SCIP indexing, code metrics, performance, confinement (ADR 0026)
 │   ├── svelo-engine/         # L2: load config, orchestrate pipeline, graph cache, UI-flow/domain/review facades
-│   ├── svelo-mcp/            # L3: MCP server (stdio), tool registration
-│   ├── svelo-cli/            # L3: Binary `svelo`, clap commands
+│   ├── svelo-cli/            # L3: Binary `svelo`, clap commands, and stdio MCP server (`src/mcp/`, ADR 0037)
 │   └── svelo-desktop/        # L3: native desktop app (Slint)
 ├── fixtures/                  # test projects (ts-cyclic, py-layers, rs-clean, java-packages, …)
 └── .github/workflows/ci.yml   # fmt, clippy, test, architecture check
@@ -273,12 +269,11 @@ svelo/
 | `svelo-services` | Static service topology, datastores, SQL/DDL tables & access readers, Kubernetes/Helm/Terraform deployments, trace correlation, GraphQL contracts ([ADR 0026](docs/adr/0026-engine-domain-crates.md)) | `sqlparser`, `hcl-edit`, `roxmltree`, `serde`, `serde_json`, `serde_yaml_ng`, `sha2`, `ignore`, `tempfile`, `toml`, `tracing`, `rustix` |
 | `svelo-semantic` | Compiler-backed call/type extraction, Rust SCIP indexing, Rust import resolution, code metrics, class cohesion, structural performance, source fingerprinting, compiler confinement ([ADR 0026](docs/adr/0026-engine-domain-crates.md)) | `scip`, `protobuf`, `syn`, `quote`, `proc-macro2`, `hcl-edit`, `serde`, `serde_json`, `sha2`, `ignore`, `tempfile`, `toml`, `tracing`, `landlock` (Linux), `windows-sys` (Windows) |
 | `svelo-engine` | `analyze(path, config) -> Report`, config parsing **and declared/derived/default resolution** (Section 11), graph cache, UI-flow/domain/review/arc42 orchestration, DB sync | `toml`, `serde`, `serde_json`, `serde_yaml_ng`, `globset`, `ignore`, `sha2`, `roxmltree`, `tempfile`, `tracing`, `tracing-subscriber`, `rustix` |
-| `svelo-mcp` | MCP tools, JSON schemas, pagination guard | `rmcp` (official MCP Rust SDK), `tokio` (only here), `schemars` |
-| `svelo-cli` | Argument parsing, exit codes, format selection | `clap`, `anyhow` |
+| `svelo-cli` | Argument parsing, exit codes, format selection, and integrated stdio MCP server/tools (`src/mcp/`, [ADR 0037](docs/adr/0037-mcp-module-in-cli.md)) | `clap`, `anyhow`, `rmcp` (official MCP Rust SDK), `tokio` (only in `src/mcp`), `schemars` |
 | `svelo-desktop` | Native desktop app on the engine API ([ADR 0002](docs/adr/0002-native-desktop-ui.md)) | `slint`, `rfd` |
 
-`tokio` is a direct dependency of `svelo-mcp` only. `svelo-engine` and
-layers 0–1 are synchronous.
+`tokio` is a direct dependency of `svelo-cli` only (confined to its `mcp` module).
+`svelo-engine` and layers 0–1 are synchronous.
 
 ---
 
@@ -541,7 +536,7 @@ review-decision tools. Decision: ADR 0031; the default changed from `full` to
 ### 10.2 Tool interface
 
 The server reports its current tools and their schemas through MCP
-`tools/list`; the definitions are in `crates/svelo-mcp/src/`. Response limits
+`tools/list`; the definitions are in `crates/svelo-cli/src/mcp/`. Response limits
 are in Section 10.1. Finding queries share `generate_review` with the CLI; they
 neither introduce a second error classification nor save reviews or decisions.
 

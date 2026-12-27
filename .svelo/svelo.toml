@@ -133,11 +133,6 @@ name = "engine"
 contains = ["svelo-engine", "svelo-engine/**"]
 may_depend_on = ["flow-rust", "flow-server", "flow-node", "flow-web", "flow-python", "flow-dotnet", "flow-jvm", "core", "extract", "flow-common", "flow-clike", "flow-backend", "analysis", "report", "store", "search", "semantic", "services", "test-support"]
 
-[[layers]]
-name = "mcp"
-contains = ["svelo-mcp", "svelo-mcp/**"]
-may_depend_on = ["engine"]
-
 # Self-update from GitHub releases, shared by the CLI and the desktop app; it
 # depends on no other svelo crate.
 [[layers]]
@@ -148,7 +143,7 @@ may_depend_on = []
 [[layers]]
 name = "cli"
 contains = ["svelo-cli", "svelo-cli/**"]
-may_depend_on = ["engine", "mcp", "update"]
+may_depend_on = ["engine", "update"]
 
 [[layers]]
 name = "desktop-ui"
@@ -280,6 +275,27 @@ to = [
 ]
 severity = "error"
 message = "Leaf desktop helpers (coverage_detail, sequence_diagram, navigation_bridge) must not depend on UI feature modules."
+
+[[dependency_rules]]
+name = "cli-no-mcp-internals"
+from = [
+    "svelo-cli/src/*_cmd.rs",
+    "svelo-cli/src/*_cmd/**",
+    "svelo-cli/src/args.rs",
+    "svelo-cli/src/cycle_view.rs",
+    "svelo-cli/src/db.rs",
+    "svelo-cli/src/output.rs",
+    "svelo-cli/src/project_files.rs",
+    "svelo-cli/src/rules_cmd_tests.rs",
+    "svelo-cli/src/sarif.rs",
+    "svelo-cli/src/view_util.rs",
+]
+to = [
+    "svelo-cli/src/mcp.rs",
+    "svelo-cli/src/mcp/**",
+]
+severity = "error"
+message = "Only svelo-cli/src/main.rs may dispatch to svelo-cli/src/mcp; CLI command and helper modules must not import MCP internals."
 
 # No source file may take part in a cycle: child modules import from the module
 # that defines an item, never back through their crate root.

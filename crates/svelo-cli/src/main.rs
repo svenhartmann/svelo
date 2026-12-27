@@ -59,6 +59,7 @@ mod export_cmd;
 mod history_cmd;
 mod impact_cmd;
 mod insights_cmd;
+mod mcp;
 mod preflight_cmd;
 mod project_files;
 mod quality_cmd;
@@ -465,15 +466,15 @@ fn mcp(cli: &Cli, root: &Path, profile: McpProfileArg) -> i32 {
         Err(err) => return analysis_error(err),
     };
     let profile = match profile {
-        McpProfileArg::Full => svelo_mcp::McpProfile::Full,
-        McpProfileArg::Compact => svelo_mcp::McpProfile::Compact,
+        McpProfileArg::Full => mcp::McpProfile::Full,
+        McpProfileArg::Compact => mcp::McpProfile::Compact,
     };
     let response_format = if !cli.format_explicit {
         profile.default_response_format()
     } else {
         match cli.format {
-            Format::Compact => svelo_mcp::McpResponseFormat::Compact,
-            Format::Json => svelo_mcp::McpResponseFormat::Json,
+            Format::Compact => mcp::McpResponseFormat::Compact,
+            Format::Json => mcp::McpResponseFormat::Json,
             other => {
                 return usage(format!(
                     "invalid value '{}' for '--format': mcp supports compact and json",
@@ -482,7 +483,7 @@ fn mcp(cli: &Cli, root: &Path, profile: McpProfileArg) -> i32 {
             }
         }
     };
-    match svelo_mcp::run_stdio_server_with_options(root, profile, response_format) {
+    match mcp::run_stdio_server_with_options(root, profile, response_format) {
         Ok(()) => EXIT_OK,
         Err(err) => analysis_error(err),
     }

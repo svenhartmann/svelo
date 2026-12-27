@@ -1,7 +1,7 @@
 //! `svelo-engine` — L2: loads the config, orchestrates the
 //! extract → analyze → report pipeline and caches the graph. Lands in T21–T23.
 //!
-//! Synchronous by design: async lives only in `svelo-mcp`.
+//! Synchronous by design: async lives only in `svelo-cli::mcp` (ADR 0037).
 
 mod atlas;
 mod blame;
@@ -415,8 +415,8 @@ pub use workspace_sources::{
 /// ([`svelo_analysis::Baseline`], [`svelo_analysis::cycle_hash`]) the
 /// CLI's `check --baseline` and `baseline write|diff` need (Kap. 9).
 pub use svelo_analysis as analysis;
-/// Facade for L3 consumers (Kap. 3.2: CLI→ENG and MCP→ENG are the only
-/// edges into the lower layers): lets `svelo-cli`/`svelo-mcp` name
+/// Facade for L3 consumers (Kap. 3.2: CLI→ENG and DESK→ENG are the only
+/// edges into the lower layers): lets `svelo-cli` (including `mcp`) name
 /// [`svelo_core`] types without a direct dependency.
 pub use svelo_core as core;
 /// Facade for L3 consumers, mirroring [`core`] for the renderers.
