@@ -313,6 +313,60 @@ impl Scanner<'_, '_> {
             ) if kw == "macro_rules" && bang.as_char() == '!'
         )
     }
+    fn out_of_line_mod(&mut self, item: &syn::ItemMod, name: &str, module: Vec<String>) {
+        let explicit = item.attrs.iter().find_map(|attr| {
+            if !attr.path().is_ident("path") {
+                return None;
+            }
+            if let syn::Meta::NameValue(value) = &attr.meta
+                && let syn::Expr::Lit(value) = &value.value
+                && let syn::Lit::Str(path) = &value.lit
+            {
+                return Some(path.value());
+            }
+            None
+        });
+        let candidates = if let Some(path) = explicit {
+            // #[path] in an out-of-line module is relative to its source directory.
+            vec![
+                Path::new(&*self.file)
+                    .parent()
+                    .unwrap_or(Path::new(""))
+                    .join(path),
+            ]
+        } else {
+            vec![
+                self.directory.join(format!("{name}.rs")),
+                self.directory.join(name).join("mod.rs"),
+            ]
+        };
+        let targets: Vec<_> = candidates
+            .iter()
+            .filter_map(|path| normalize(path))
+            .filter(|path| self.unit.sources.contains_key(path))
+            .collect();
+        if targets.len() == 1 {
+            let target = &targets[0];
+            let line = item.span().start().line as u32;
+            self.unit.edges.push((
+                self.file.to_string(),
+                target.clone(),
+                Ref {
+                    file: self.file.to_string(),
+                    line,
+                    raw: format!("mod {name};"),
+                },
+            ));
+            self.unit.file(target, module, module_directory(target));
+        } else if targets.is_empty() {
+            self.unit
+                .modules
+                .entry(module.clone())
+                .or_default()
+                .insert(self.file.to_string());
+            self.unit.opaque_modules.insert(module);
+        }
+    }
 }
 impl<'ast> Visit<'ast> for Scanner<'_, '_> {
     fn visit_item(&mut self, item: &'ast Item) {
@@ -341,7 +395,7 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
         syn::visit::visit_path(self, path);
     }
     fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
-        if item.ident.is_none() && opaque::is_opaque_macro(&item.mac.path) {
+        if opaque::is_opaque_macro(item) {
             self.unit.opaque_modules.insert(self.module.to_vec());
         }
         syn::visit::visit_item_macro(self, item);
@@ -390,51 +444,7 @@ impl<'ast> Visit<'ast> for Scanner<'_, '_> {
             self.module = previous;
             self.directory = directory;
         } else {
-            let explicit = item.attrs.iter().find_map(|attr| {
-                if !attr.path().is_ident("path") {
-                    return None;
-                }
-                if let syn::Meta::NameValue(value) = &attr.meta
-                    && let syn::Expr::Lit(value) = &value.value
-                    && let syn::Lit::Str(path) = &value.lit
-                {
-                    return Some(path.value());
-                }
-                None
-            });
-            let candidates = if let Some(path) = explicit {
-                // #[path] in an out-of-line module is relative to its source directory.
-                vec![
-                    Path::new(&*self.file)
-                        .parent()
-                        .unwrap_or(Path::new(""))
-                        .join(path),
-                ]
-            } else {
-                vec![
-                    self.directory.join(format!("{name}.rs")),
-                    self.directory.join(&name).join("mod.rs"),
-                ]
-            };
-            let targets: Vec<_> = candidates
-                .iter()
-                .filter_map(|path| normalize(path))
-                .filter(|path| self.unit.sources.contains_key(path))
-                .collect();
-            if targets.len() == 1 {
-                let target = &targets[0];
-                let line = item.span().start().line as u32;
-                self.unit.edges.push((
-                    self.file.to_string(),
-                    target.clone(),
-                    Ref {
-                        file: self.file.to_string(),
-                        line,
-                        raw: format!("mod {name};"),
-                    },
-                ));
-                self.unit.file(target, module, module_directory(target));
-            }
+            self.out_of_line_mod(item, &name, module);
         }
     }
 }
@@ -520,7 +530,7 @@ fn resolve(unit: &Unit<'_>, import: &Import) -> Option<String> {
     if let Some(files) = matches {
         return (files.len() == 1).then(|| files.first().unwrap().clone());
     }
-    if let Some(file) = unit.aliases.other_file(&base, &import.file) {
+    if let Some(file) = unit.aliases.other_file(&base, &import.file, &import.module) {
         return Some(file);
     }
     // Associated items and enum variants belong to their declared type's file;
@@ -529,7 +539,10 @@ fn resolve(unit: &Unit<'_>, import: &Import) -> Option<String> {
     while len > (scope + 1).max(1) {
         len -= 1;
         let prefix = &base[..len];
-        if let Some(file) = unit.aliases.other_file(prefix, &import.file) {
+        if let Some(file) = unit
+            .aliases
+            .other_file(prefix, &import.file, &import.module)
+        {
             return Some(file);
         }
         if let Some(files) = unit.names.get(prefix) {
