@@ -57,10 +57,17 @@ impl AliasMap {
         self.0.get(module).is_some_and(|m| m.contains_key(name))
     }
 
-    pub(super) fn other_file(&self, path: &[String], exclude_file: &str) -> Option<String> {
+    pub(super) fn other_file(
+        &self,
+        path: &[String],
+        exclude_file: &str,
+        exclude_module: &[String],
+    ) -> Option<String> {
         let (name, parent) = path.split_last()?;
         match self.0.get(parent)?.get(name.as_str())? {
-            AliasTarget::One(file) if &**file != exclude_file => Some(file.to_string()),
+            AliasTarget::One(file) if &**file != exclude_file || parent != exclude_module => {
+                Some(file.to_string())
+            }
             AliasTarget::One(_) | AliasTarget::Many => None,
         }
     }

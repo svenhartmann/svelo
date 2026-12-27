@@ -21,11 +21,10 @@ pub(super) fn is_reexport_vis(vis: &Visibility) -> bool {
     }
 }
 
-/// Whether a macro path names a module-generating macro (`include_modules!`, `include!`, `include_proto!`).
-pub(super) fn is_opaque_macro(path: &syn::Path) -> bool {
-    path.segments.last().is_some_and(|seg| {
-        seg.ident == "include_modules" || seg.ident == "include" || seg.ident == "include_proto"
-    })
+/// Whether an item-level macro invocation may generate items in its containing module.
+/// `macro_rules!` definitions alone declare no items.
+pub(super) fn is_opaque_macro(item: &syn::ItemMacro) -> bool {
+    item.ident.is_none() && !item.mac.path.is_ident("macro_rules")
 }
 
 /// Record every glob branch inside a re-exporting `use` tree.

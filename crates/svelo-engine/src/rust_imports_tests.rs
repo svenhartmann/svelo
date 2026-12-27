@@ -449,3 +449,206 @@ fn opaque_grouped_nested_transitive_and_non_opaque_boundaries() {
     assert!(!linked(&g, "caller.rs", "plain.rs"));
     assert!(!linked(&g, "caller.rs", "fn_inc.rs"));
 }
+fn graph_with_excludes(
+    files: &[(&str, &str)],
+    excludes: &[&str],
+) -> (svelo_core::Graph, Vec<String>) {
+    let root = tempfile::tempdir().unwrap();
+    for (name, source) in files {
+        let path = root.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
+    }
+    let patterns: Vec<String> = excludes.iter().map(|s| (*s).to_owned()).collect();
+    let sources = svelo_extract::walk(root.path(), &patterns).unwrap();
+    build_graph(root.path(), &sources, &Config::default()).unwrap()
+}
+#[test]
+fn same_file_cross_module_aliases_resolve_while_same_module_missing_still_warns() {
+    let (g, warnings) = graph(&[
+        (
+            "src/lib.rs",
+            concat!(
+                "mod backend;\n",
+                "mod blazor;\n",
+                "use ext_root::helper;\n",
+                "use self::Missing;\n",
+                "use crate::MissingCrate;\n",
+                "mod child {\n",
+                "    use super::helper::run;\n",
+                "    use self::MissingChild;\n",
+                "    use super::MissingParent;\n",
+                "}\n",
+            ),
+        ),
+        (
+            "src/backend.rs",
+            concat!(
+                "use ext_clike::lex;\n",
+                "mod inner {\n",
+                "    use super::lex::{literal, words};\n",
+                "    use super::lex::{\n",
+                "        named,\n",
+                "        positional,\n",
+                "    };\n",
+                "    mod deep {\n",
+                "        use super::super::lex::split_top;\n",
+                "    }\n",
+                "}\n",
+            ),
+        ),
+        (
+            "src/blazor.rs",
+            concat!(
+                "mod text {\n",
+                "    pub(super) use ext_common::lang::{balanced, ident_start};\n",
+                "    pub(super) use ext_common::text::collapse as words;\n",
+                "}\n",
+                "mod parse {\n",
+                "    use super::text::{balanced, ident_start, words};\n",
+                "}\n",
+            ),
+        ),
+    ]);
+    assert_eq!(warnings.len(), 4, "{warnings:?}");
+    for expected in [
+        "self::Missing",
+        "crate::MissingCrate",
+        "self::MissingChild",
+        "super::MissingParent",
+    ] {
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("unresolved Rust-local import") && w.contains(expected)),
+            "missing warning for {expected}: {warnings:?}"
+        );
+    }
+    assert!(g.edges.iter().all(|e| e.from != e.to));
+    assert!(linked(&g, "lib.rs", "backend.rs"));
+    assert!(linked(&g, "lib.rs", "blazor.rs"));
+    assert!(!linked(&g, "backend.rs", "blazor.rs"));
+}
+#[test]
+fn item_level_macro_invocations_mark_module_opaque_without_fn_body_or_def_lookalikes() {
+    let (g, warnings) = graph(&[
+        (
+            "src/lib.rs",
+            "mod findings; mod context; mod flags; mod tls; mod cfg_mod; mod plain_fn_macro; mod macro_def_only; mod caller;",
+        ),
+        (
+            "src/findings.rs",
+            concat!(
+                "macro_rules! es_gaps {\n",
+                "    ($($name:ident => $text:expr,)+) => {\n",
+                "        pub enum EsGap { $($name,)+ }\n",
+                "    };\n",
+                "}\n",
+                "es_gaps! {\n",
+                "    SavedObjects => \"saved\",\n",
+                "    Unread => \"unread\",\n",
+                "}\n",
+            ),
+        ),
+        (
+            "src/context.rs",
+            "use crate::findings::EsGap;\npub fn check() { let _ = EsGap::SavedObjects; }\n",
+        ),
+        (
+            "src/flags.rs",
+            "bitflags::bitflags! { pub struct Flags: u32 { const A = 1; } }\n",
+        ),
+        (
+            "src/tls.rs",
+            "thread_local! { pub static SLOT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }\n",
+        ),
+        (
+            "src/cfg_mod.rs",
+            "cfg_if::cfg_if! { if #[cfg(unix)] { pub struct Platform; } }\n",
+        ),
+        (
+            "src/plain_fn_macro.rs",
+            "pub fn log() { println!(\"not an item macro\"); }\n",
+        ),
+        (
+            "src/macro_def_only.rs",
+            "macro_rules! only_defined { () => { pub struct NeverExpanded; }; }\n",
+        ),
+        (
+            "src/caller.rs",
+            concat!(
+                "use crate::flags::Flags;\n",
+                "use crate::tls::SLOT;\n",
+                "use crate::cfg_mod::Platform;\n",
+                "use crate::plain_fn_macro::MissingFnMacro;\n",
+                "use crate::macro_def_only::NeverExpanded;\n",
+            ),
+        ),
+    ]);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    for expected in [
+        "crate::plain_fn_macro::MissingFnMacro",
+        "crate::macro_def_only::NeverExpanded",
+    ] {
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("unresolved Rust-local import") && w.contains(expected)),
+            "missing warning for {expected}: {warnings:?}"
+        );
+    }
+    assert!(linked(&g, "context.rs", "findings.rs"));
+    assert!(!linked(&g, "findings.rs", "context.rs"));
+    assert!(linked(&g, "caller.rs", "flags.rs"));
+    assert!(linked(&g, "caller.rs", "tls.rs"));
+    assert!(linked(&g, "caller.rs", "cfg_mod.rs"));
+    assert!(!linked(&g, "caller.rs", "plain_fn_macro.rs"));
+    assert!(!linked(&g, "caller.rs", "macro_def_only.rs"));
+}
+#[test]
+fn excluded_out_of_line_mod_registers_opaque_while_ambiguous_mod_still_warns() {
+    let (g, warnings) = graph_with_excludes(
+        &[
+            (
+                "src/lib.rs",
+                "mod worker; mod excluded_child; mod ambig; mod caller; mod ambig_caller;",
+            ),
+            (
+                "src/worker.rs",
+                concat!(
+                    "#[cfg(test)]\n",
+                    "#[path = \"../../../svelo-update/tests/stub/mod.rs\"]\n",
+                    "pub mod stub;\n",
+                    "#[cfg(test)]\n",
+                    "mod tests {\n",
+                    "    use super::stub;\n",
+                    "    use super::stub::Server;\n",
+                    "}\n",
+                ),
+            ),
+            ("src/excluded_child.rs", "pub struct Helper;"),
+            ("src/ambig.rs", "pub struct FromFile;"),
+            ("src/ambig/mod.rs", "pub struct FromDir;"),
+            (
+                "src/caller.rs",
+                "use crate::worker::stub::Server;\nuse crate::excluded_child::Helper;\n",
+            ),
+            ("src/ambig_caller.rs", "use crate::ambig::Missing;\n"),
+        ],
+        &["**/excluded_child.rs"],
+    );
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("unresolved Rust-local import")
+                && w.contains("crate::ambig::Missing")),
+        "{warnings:?}"
+    );
+    assert!(g.edges.iter().all(|e| e.from != e.to));
+    assert!(linked(&g, "caller.rs", "worker.rs"));
+    assert!(linked(&g, "caller.rs", "lib.rs"));
+    assert!(!linked(&g, "ambig_caller.rs", "lib.rs"));
+    assert!(!linked(&g, "ambig_caller.rs", "ambig.rs"));
+    assert!(!linked(&g, "ambig_caller.rs", "ambig/mod.rs"));
+}
