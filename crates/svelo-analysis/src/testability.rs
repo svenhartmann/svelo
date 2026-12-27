@@ -2,6 +2,7 @@
 //! and [`Report`] without filesystem access or test execution.
 
 use std::borrow::Cow;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -49,6 +50,21 @@ pub struct TestabilityReport {
     pub findings: Vec<TestabilityFinding>,
 }
 
+/// Optional static hints collected outside the dependency graph (e.g. inline
+/// `#[cfg(test)]` files, out-of-line `#[cfg(test)] mod` targets, and disk
+/// `tests/*.rs` files excluded from the architecture graph).
+#[derive(Debug, Default, Clone)]
+pub struct TestabilityHints {
+    /// Graph file node names that contain inline tests (e.g. Rust `#[cfg(test)]`).
+    pub inline_tested: HashSet<String>,
+    /// Graph file node names that are test-only modules (e.g. out-of-line
+    /// `#[cfg(test)] mod <name>;` targets) excluded from production counts.
+    pub excluded_test_files: HashSet<String>,
+    /// Additional graph-relative test file paths discovered outside the graph
+    /// (e.g. `crates/*/tests/*.rs` when `**/tests/**` is excluded from the graph).
+    pub extra_test_files: Vec<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FileRole {
     Production,
@@ -65,17 +81,57 @@ struct FileInfo<'a> {
     ext: &'a str,
 }
 
+impl FileInfo<'_> {
+    fn is_rust_facade(self) -> bool {
+        self.ext == "rs" && matches!(self.stem, "lib" | "mod" | "main")
+    }
+
+    fn is_rust_child_of(self, parent: Self) -> bool {
+        if parent.ext != "rs" || self.ext != "rs" || parent.stem.is_empty() {
+            return false;
+        }
+        let rest = if parent.dir.is_empty() {
+            self.dir
+        } else {
+            let Some(after_dir) = self.dir.strip_prefix(parent.dir) else {
+                return false;
+            };
+            let Some(after_slash) = after_dir.strip_prefix('/') else {
+                return false;
+            };
+            after_slash
+        };
+        rest.strip_prefix(parent.stem)
+            .is_some_and(|tail| tail.is_empty() || tail.starts_with('/'))
+    }
+}
+
 #[derive(Default)]
 struct TestIndex<'a> {
     by_dir_stem: HashSet<(Cow<'a, str>, &'a str)>,
     by_root_stem_ext: HashSet<(&'a str, &'a str, &'a str)>,
+    split_by_dir_ext: HashMap<(&'a str, &'a str), Vec<&'a str>>,
 }
 
 impl<'a> TestIndex<'a> {
     fn insert_test(&mut self, dir: &'a str, stem: &'a str, ext: &'a str) {
+        if stem.is_empty() {
+            return;
+        }
         self.by_dir_stem.insert((Cow::Borrowed(dir), stem));
+        self.split_by_dir_ext
+            .entry((dir, ext))
+            .or_default()
+            .push(stem);
         self.insert_stripped_test_dir(dir, stem);
         self.insert_mirrored_dirs(dir, stem, ext);
+    }
+
+    fn finish(&mut self) {
+        for stems in self.split_by_dir_ext.values_mut() {
+            stems.sort_unstable();
+            stems.dedup();
+        }
     }
 
     fn insert_stripped_test_dir(&mut self, dir: &str, stem: &'a str) {
@@ -127,7 +183,35 @@ impl<'a> TestIndex<'a> {
             return true;
         }
         let root_prefix = prod_root_prefix(dir);
-        self.by_root_stem_ext.contains(&(root_prefix, stem, ext))
+        if self.by_root_stem_ext.contains(&(root_prefix, stem, ext)) {
+            return true;
+        }
+        self.has_split_sibling(dir, stem, ext)
+    }
+
+    fn has_split_sibling(&self, dir: &'a str, stem: &'a str, ext: &'a str) -> bool {
+        let Some(stems) = self.split_by_dir_ext.get(&(dir, ext)) else {
+            return false;
+        };
+        let idx = stems.partition_point(|cand| Self::cmp_with_underscore(cand, stem).is_lt());
+        stems.get(idx).is_some_and(|cand| {
+            cand.len() > stem.len() && cand.starts_with(stem) && cand.as_bytes()[stem.len()] == b'_'
+        })
+    }
+
+    fn cmp_with_underscore(cand: &str, stem: &str) -> Ordering {
+        let (a, b) = (cand.as_bytes(), stem.as_bytes());
+        let common = a.len().min(b.len());
+        match a[..common].cmp(&b[..common]) {
+            Ordering::Equal => {
+                if a.len() <= b.len() {
+                    Ordering::Less
+                } else {
+                    a[b.len()].cmp(&b'_')
+                }
+            }
+            ord => ord,
+        }
     }
 }
 
@@ -139,19 +223,48 @@ struct GraphIndex<'a> {
 
 /// Analyze static testability signals in `O(V + E)` time without touching the filesystem.
 pub fn analyze_testability(graph: &Graph, report: &Report) -> TestabilityReport {
-    analyze_testability_with_inline_tests(graph, report, &HashSet::new())
+    analyze_testability_with_hints(graph, report, &TestabilityHints::default())
 }
 
 /// Analyze static testability signals in `O(V + E)` time, additionally treating
 /// file node names in `inline_tested` (e.g. Rust modules declaring `#[cfg(test)]`)
-/// as covered by unit tests and exempting Rust module-facade hubs (`lib.rs`, `mod.rs`)
-/// from `testability-high-concrete-fan-out`.
+/// as covered by unit tests and exempting Rust module-facade hubs (`lib.rs`,
+/// `mod.rs`, `main.rs`) and Rust-2018 parent-module child edges from
+/// `testability-high-concrete-fan-out`.
 pub fn analyze_testability_with_inline_tests(
     graph: &Graph,
     report: &Report,
     inline_tested: &HashSet<String>,
 ) -> TestabilityReport {
-    let indexed = index_graph(graph);
+    let empty_excluded = HashSet::new();
+    analyze_with(graph, report, inline_tested, &empty_excluded, &[])
+}
+
+/// Analyze static testability signals in `O(V + E)` time using externally
+/// gathered [`TestabilityHints`] (inline tests, out-of-line `#[cfg(test)] mod`
+/// exclusions, and extra disk `tests/*.rs` paths).
+pub fn analyze_testability_with_hints(
+    graph: &Graph,
+    report: &Report,
+    hints: &TestabilityHints,
+) -> TestabilityReport {
+    analyze_with(
+        graph,
+        report,
+        &hints.inline_tested,
+        &hints.excluded_test_files,
+        &hints.extra_test_files,
+    )
+}
+
+fn analyze_with(
+    graph: &Graph,
+    report: &Report,
+    inline_tested: &HashSet<String>,
+    excluded_test_files: &HashSet<String>,
+    extra_test_files: &[String],
+) -> TestabilityReport {
+    let indexed = index_graph(graph, excluded_test_files, extra_test_files);
     let in_cycle = collect_cyclic_flags(graph, report, &indexed.id_to_idx);
     let (fan_in, fan_out) = count_degrees(graph, &indexed.id_to_idx, &indexed.infos);
 
@@ -172,8 +285,11 @@ pub fn analyze_testability_with_inline_tests(
         out.production_modules += 1;
         let tested = indexed.test_index.has_test(info.dir, info.stem, info.ext)
             || inline_tested.contains(&node.name);
-        let is_rust_facade = info.ext == "rs" && matches!(info.stem, "lib" | "mod");
-        let concrete_fan_out = if is_rust_facade { 0 } else { fan_out[idx] };
+        let concrete_fan_out = if info.is_rust_facade() {
+            0
+        } else {
+            fan_out[idx]
+        };
         evaluate_node(
             &node.name,
             tested,
@@ -188,14 +304,18 @@ pub fn analyze_testability_with_inline_tests(
     out
 }
 
-fn index_graph(graph: &Graph) -> GraphIndex<'_> {
+fn index_graph<'a>(
+    graph: &'a Graph,
+    excluded_test_files: &HashSet<String>,
+    extra_test_files: &'a [String],
+) -> GraphIndex<'a> {
     let mut id_to_idx = HashMap::with_capacity(graph.nodes.len());
     let mut infos = Vec::with_capacity(graph.nodes.len());
     let mut test_index = TestIndex::default();
 
     for (idx, node) in graph.nodes.iter().enumerate() {
         id_to_idx.insert(node.id, idx);
-        let info = if node.kind == NodeKind::File {
+        let mut info = if node.kind == NodeKind::File {
             classify_file(&node.name)
         } else {
             FileInfo {
@@ -207,9 +327,19 @@ fn index_graph(graph: &Graph) -> GraphIndex<'_> {
         };
         if info.role == FileRole::Test {
             test_index.insert_test(info.dir, info.stem, info.ext);
+        } else if info.role == FileRole::Production && excluded_test_files.contains(&node.name) {
+            info.role = FileRole::Test;
         }
         infos.push(info);
     }
+
+    for extra in extra_test_files {
+        let info = classify_file(extra);
+        if info.role == FileRole::Test {
+            test_index.insert_test(info.dir, info.stem, info.ext);
+        }
+    }
+    test_index.finish();
 
     GraphIndex {
         id_to_idx,
@@ -347,8 +477,13 @@ fn count_degrees(
             continue;
         }
         if infos[from_idx].role == FileRole::Production {
-            fan_out[from_idx] += 1;
-            if infos[to_idx].role == FileRole::Production {
+            let to = infos[to_idx];
+            if matches!(to.role, FileRole::Production | FileRole::External)
+                && !to.is_rust_child_of(infos[from_idx])
+            {
+                fan_out[from_idx] += 1;
+            }
+            if to.role == FileRole::Production {
                 fan_in[to_idx] += 1;
             }
         }
@@ -367,32 +502,42 @@ fn classify_file(path: &str) -> FileInfo<'_> {
     }
     let normalized = path.strip_prefix("./").unwrap_or(path);
     let (dir, base, ext) = split_path(normalized);
-    match classify_dir(dir) {
-        Some(FileRole::Fixture) => FileInfo {
+    if matches!(classify_dir(dir), Some(FileRole::Fixture)) || is_test_helper_stem(base) {
+        return FileInfo {
             role: FileRole::Fixture,
             dir,
             stem: base,
             ext,
-        },
-        Some(FileRole::Test) => FileInfo {
+        };
+    }
+    if is_standalone_test_stem(base) {
+        return FileInfo {
+            role: FileRole::Test,
+            dir,
+            stem: "",
+            ext,
+        };
+    }
+    if matches!(classify_dir(dir), Some(FileRole::Test)) {
+        return FileInfo {
             role: FileRole::Test,
             dir,
             stem: strip_test_affix(base, ext).unwrap_or(base),
             ext,
+        };
+    }
+    match strip_test_affix(base, ext) {
+        Some(subject) => FileInfo {
+            role: FileRole::Test,
+            dir,
+            stem: subject,
+            ext,
         },
-        _ => match strip_test_affix(base, ext) {
-            Some(subject) => FileInfo {
-                role: FileRole::Test,
-                dir,
-                stem: subject,
-                ext,
-            },
-            None => FileInfo {
-                role: FileRole::Production,
-                dir,
-                stem: base,
-                ext,
-            },
+        None => FileInfo {
+            role: FileRole::Production,
+            dir,
+            stem: base,
+            ext,
         },
     }
 }
@@ -437,12 +582,51 @@ fn classify_dir(dir: &str) -> Option<FileRole> {
 }
 
 fn is_fixture_segment(seg: &str) -> bool {
-    seg.eq_ignore_ascii_case("fixtures")
-        || seg.eq_ignore_ascii_case("fixture")
-        || seg.eq_ignore_ascii_case("__fixtures__")
-        || seg.eq_ignore_ascii_case("testdata")
-        || seg.eq_ignore_ascii_case("test_data")
-        || seg.eq_ignore_ascii_case("testfixtures")
+    const SUFFIX: &str = "-test-support";
+    const FIXTURE_DIRS: [&str; 13] = [
+        "fixtures",
+        "fixture",
+        "__fixtures__",
+        "testdata",
+        "test_data",
+        "testfixtures",
+        "test_support",
+        "test-support",
+        "test_utils",
+        "test-utils",
+        "test_helpers",
+        "test-helpers",
+        "testhelpers",
+    ];
+    FIXTURE_DIRS.iter().any(|dir| seg.eq_ignore_ascii_case(dir))
+        || (seg.len() > SUFFIX.len()
+            && seg.is_char_boundary(seg.len() - SUFFIX.len())
+            && seg[seg.len() - SUFFIX.len()..].eq_ignore_ascii_case(SUFFIX))
+}
+
+fn is_test_helper_stem(base: &str) -> bool {
+    const HELPER_STEMS: [&str; 10] = [
+        "test_helper",
+        "test_helpers",
+        "tests_helper",
+        "tests_helpers",
+        "spec_helper",
+        "spec_helpers",
+        "test_support",
+        "test_util",
+        "test_utils",
+        "conftest",
+    ];
+    HELPER_STEMS
+        .iter()
+        .any(|stem| base.eq_ignore_ascii_case(stem))
+}
+
+fn is_standalone_test_stem(base: &str) -> bool {
+    const STANDALONE: [&str; 4] = ["test", "tests", "spec", "specs"];
+    STANDALONE
+        .iter()
+        .any(|stem| base.eq_ignore_ascii_case(stem))
 }
 
 fn strip_test_affix<'a>(base: &'a str, ext: &str) -> Option<&'a str> {
