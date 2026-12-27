@@ -118,3 +118,139 @@ fn unquote(raw: &str) -> String {
         s.to_string()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_and_comment_only_files_default_to_line_one() {
+        for input in ["", "\n\n   \n", "# leading comment\n  # indented comment\n"] {
+            let mut map = LineMap::scan(input);
+            assert_eq!(map.root_line, 1);
+            assert_eq!(map.kind_line, 1);
+            assert_eq!(map.take_name_line("missing"), 1);
+        }
+    }
+
+    #[test]
+    fn resolves_top_level_kind_and_ignores_indented_kind() {
+        let yaml = "\n# header\nversion: 1.0\nschema:\n  kind: Table\nkind: DataContract\n";
+        let map = LineMap::scan(yaml);
+        assert_eq!(map.root_line, 3);
+        assert_eq!(map.kind_line, 6);
+
+        let indented_only = "\nmetadata:\n  kind: Table\n\tkind: View\n";
+        let fallback = LineMap::scan(indented_only);
+        assert_eq!(fallback.root_line, 2);
+        assert_eq!(fallback.kind_line, 2);
+
+        let quoted_double = "\n\"kind\": \"DataContract\",\n";
+        assert_eq!(LineMap::scan(quoted_double).kind_line, 2);
+
+        let quoted_single = "\n'kind': 'DataContract'\n";
+        assert_eq!(LineMap::scan(quoted_single).kind_line, 2);
+    }
+
+    #[test]
+    fn resolves_yaml_list_quoted_and_json_names_in_fifo_order() {
+        let doc = "\
+# ODCS contract
+kind: DataContract
+schema:
+  - name: orders
+    properties:
+      - name: id
+      - \"name\": \"customer_id\",
+      - 'name': 'line_item'
+      - rename: ignored_rename
+      - namespace: ignored_ns
+  - name: invoices
+    properties:
+      - name: id
+";
+        let mut map = LineMap::scan(doc);
+        assert_eq!(map.root_line, 2);
+        assert_eq!(map.kind_line, 2);
+        assert_eq!(map.take_name_line("orders"), 4);
+        assert_eq!(map.take_name_line("id"), 6);
+        assert_eq!(map.take_name_line("id"), 13);
+        assert_eq!(map.take_name_line("id"), 2);
+        assert_eq!(map.take_name_line("customer_id"), 7);
+        assert_eq!(map.take_name_line("line_item"), 8);
+        assert_eq!(map.take_name_line("invoices"), 11);
+        assert_eq!(map.take_name_line("ignored_rename"), 2);
+        assert_eq!(map.take_name_line("ignored_ns"), 2);
+    }
+
+    #[test]
+    fn handles_inline_comments_and_hash_inside_quotes_or_tokens() {
+        let doc = "\
+# name: ghost
+kind: DataContract # top comment
+schema:
+  - name: orders # inline comment
+  - name: \"a # kept\" # trailing comment
+  - name: 'b # kept' # trailing comment
+  - name: foo#bar # hash inside token stays
+";
+        let mut map = LineMap::scan(doc);
+        assert_eq!(map.root_line, 2);
+        assert_eq!(map.kind_line, 2);
+        assert_eq!(map.take_name_line("ghost"), 2);
+        assert_eq!(map.take_name_line("orders"), 4);
+        assert_eq!(map.take_name_line("a # kept"), 5);
+        assert_eq!(map.take_name_line("b # kept"), 6);
+        assert_eq!(map.take_name_line("foo#bar"), 7);
+    }
+
+    #[test]
+    fn resolves_multiline_name_values_across_comments_and_blanks() {
+        let doc = "\
+kind: DataContract
+schema:
+  - name:
+      orders
+  - name: # value follows below
+      # comment between key and value
+
+      \"shipments\", # trailing comment
+  - name:
+      'item_code'
+";
+        let mut map = LineMap::scan(doc);
+        assert_eq!(map.take_name_line("orders"), 4);
+        assert_eq!(map.take_name_line("shipments"), 8);
+        assert_eq!(map.take_name_line("item_code"), 10);
+    }
+
+    #[test]
+    fn scan_scales_linearly_with_line_count() {
+        use std::fmt::Write as _;
+        let build = |n: usize| {
+            let mut s = String::from("kind: DataContract\nschema:\n");
+            for i in 0..n {
+                let _ = writeln!(s, "  - name: table_{i} # comment {i}");
+            }
+            s
+        };
+        let small = build(1_000);
+        let large = build(4_000);
+        let (t_small, t_large) = svelo_test_support::test_clock::fastest_pair(
+            3,
+            || {
+                let mut m = LineMap::scan(&small);
+                assert_eq!(m.take_name_line("table_999"), 1_002);
+            },
+            || {
+                let mut m = LineMap::scan(&large);
+                assert_eq!(m.take_name_line("table_3999"), 4_002);
+            },
+        );
+        let ratio = t_large / t_small;
+        assert!(
+            ratio < 8.0,
+            "expected linear scan ratio < 8.0, got {ratio:.2}"
+        );
+    }
+}
