@@ -740,3 +740,6 @@ fn rust_inline_cfg_test_suppresses_untested_module_but_comment_lookalike_does_no
         a.findings
     );
 }
+
+#[path = "quality_goals_testability_tests.rs"]
+mod quality_goals_testability_tests;
