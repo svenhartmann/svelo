@@ -843,3 +843,322 @@ fn rust_call_loops_attach_scip_resolved_targets() {
     );
     assert_eq!(built[0].loop_depth, 2);
 }
+
+fn write_temp_files(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (rel, content) in files {
+        let path = dir.path().join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, content).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn rust_out_of_line_cfg_test_mod_excluded_while_prod_kept() {
+    let dir = write_temp_files(&[
+        (
+            "src/lib.rs",
+            r#"
+mod prod;
+#[cfg(test)]
+mod helper_tests;
+#[cfg(all(test, unix))]
+mod unix_tests;
+#[cfg(not(test))]
+mod prod_only;
+
+pub fn entry() {
+    prod::prod_nested();
+}
+"#,
+        ),
+        (
+            "src/prod.rs",
+            r#"
+pub fn prod_leaf(x: i32) -> i32 {
+    x
+}
+
+pub fn prod_single(xs: &[i32]) {
+    for x in xs {
+        prod_leaf(*x);
+    }
+}
+
+pub fn prod_nested() {
+    for i in 0..3 {
+        for j in 0..3 {
+            prod_leaf(i + j);
+        }
+    }
+}
+"#,
+        ),
+        (
+            "src/helper_tests.rs",
+            r#"
+pub struct TestFixture;
+
+impl TestFixture {
+    pub fn helper_nested_loop() {
+        for i in 0..4 {
+            for j in 0..4 {
+                let _ = i + j;
+            }
+        }
+    }
+}
+
+fn helper_free_fn() {
+    for i in 0..2 {
+        for j in 0..2 {
+            let _ = i * j;
+        }
+    }
+}
+"#,
+        ),
+        (
+            "src/unix_tests.rs",
+            r#"
+fn unix_only_nested() {
+    for i in 0..2 {
+        for j in 0..2 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+        (
+            "src/prod_only.rs",
+            r#"
+pub fn non_test_nested() {
+    for i in 0..2 {
+        for j in 0..2 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+    ]);
+
+    let report = crate::rust_calls::analyze_with(dir.path(), &Config::default(), None);
+    assert_sorted_loops(&report);
+    let mut names: Vec<&str> = report.methods.iter().map(|m| m.name.as_str()).collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "entry",
+            "non_test_nested",
+            "prod_leaf",
+            "prod_nested",
+            "prod_single"
+        ],
+        "out-of-line #[cfg(test)] modules must be excluded while prod modules stay"
+    );
+    assert!(
+        !report
+            .classes
+            .iter()
+            .any(|c| c.file.ends_with("helper_tests.rs") || c.file.ends_with("unix_tests.rs")),
+        "test-only classes must not be collected: {:?}",
+        report.classes
+    );
+    assert_eq!(method_loop(&report, "prod_leaf"), 0);
+    assert_eq!(method_loop(&report, "prod_single"), 1);
+    assert_eq!(method_loop(&report, "prod_nested"), 2);
+    assert_eq!(method_loop(&report, "non_test_nested"), 2);
+
+    let loops = crate::loop_depth::analyze_loop_depth(&report);
+    let mut hotspots: Vec<&str> = loops
+        .nested_loop_hotspots
+        .iter()
+        .map(|h| h.name.as_str())
+        .collect();
+    hotspots.sort();
+    assert_eq!(hotspots, ["non_test_nested", "prod_nested"]);
+}
+
+#[test]
+fn rust_nested_out_of_line_cfg_test_children_excluded() {
+    let dir = write_temp_files(&[
+        (
+            "src/lib.rs",
+            r#"
+mod prod;
+#[cfg(test)]
+mod t;
+#[cfg(test)]
+mod dir_t;
+#[cfg(test)]
+mod inline_t {
+    mod inline_child;
+}
+"#,
+        ),
+        (
+            "src/prod.rs",
+            r#"
+pub fn prod_work() {
+    for i in 0..2 {
+        for j in 0..2 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+        (
+            "src/t.rs",
+            r#"
+mod sub;
+
+fn parent_test_loop() {
+    for i in 0..2 {
+        for j in 0..2 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+        (
+            "src/t/sub.rs",
+            r#"
+pub fn nested_child_test_loop() {
+    for i in 0..2 {
+        for j in 0..2 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+        ("src/dir_t/mod.rs", "mod leaf;\n"),
+        (
+            "src/dir_t/leaf.rs",
+            r#"
+pub fn dir_child_test_loop() {
+    for i in 0..2 {
+        for j in 0..2 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+        (
+            "src/inline_t/inline_child.rs",
+            r#"
+pub fn inline_child_test_loop() {
+    for i in 0..2 {
+        for j in 0..2 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+    ]);
+
+    let report = crate::rust_calls::analyze_with(dir.path(), &Config::default(), None);
+    assert_sorted_loops(&report);
+    let names: Vec<&str> = report.methods.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["prod_work"],
+        "transitive out-of-line #[cfg(test)] children must be excluded"
+    );
+    let loops = crate::loop_depth::analyze_loop_depth(&report);
+    let hotspots: Vec<&str> = loops
+        .nested_loop_hotspots
+        .iter()
+        .map(|h| h.name.as_str())
+        .collect();
+    assert_eq!(hotspots, ["prod_work"]);
+}
+
+#[test]
+fn rust_file_declared_in_prod_and_tests_stays_analyzed() {
+    let dir = write_temp_files(&[
+        (
+            "src/lib.rs",
+            r#"
+mod shared;
+mod shared_via_child;
+
+#[cfg(test)]
+#[path = "shared.rs"]
+mod shared_in_cfg_test;
+
+#[cfg(test)]
+mod test_root;
+"#,
+        ),
+        (
+            "src/shared.rs",
+            r#"
+pub fn shared_nested_loop() {
+    for i in 0..3 {
+        for j in 0..3 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+        (
+            "src/shared_via_child.rs",
+            r#"
+pub fn shared_child_nested() {
+    for i in 0..3 {
+        for j in 0..3 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+        (
+            "src/test_root.rs",
+            r#"
+#[path = "shared_via_child.rs"]
+mod reused_in_test;
+
+fn test_only_nested() {
+    for i in 0..3 {
+        for j in 0..3 {
+            let _ = i + j;
+        }
+    }
+}
+"#,
+        ),
+    ]);
+
+    let report = crate::rust_calls::analyze_with(dir.path(), &Config::default(), None);
+    assert_sorted_loops(&report);
+    let mut names: Vec<&str> = report.methods.iter().map(|m| m.name.as_str()).collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["shared_child_nested", "shared_nested_loop"],
+        "files declared both productively and in tests must stay analyzed while test-only files are excluded"
+    );
+    assert_eq!(method_loop(&report, "shared_nested_loop"), 2);
+    assert_eq!(method_loop(&report, "shared_child_nested"), 2);
+    let loops = crate::loop_depth::analyze_loop_depth(&report);
+    let mut hotspots: Vec<&str> = loops
+        .nested_loop_hotspots
+        .iter()
+        .map(|h| h.name.as_str())
+        .collect();
+    hotspots.sort();
+    assert_eq!(hotspots, ["shared_child_nested", "shared_nested_loop"]);
+}
