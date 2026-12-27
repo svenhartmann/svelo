@@ -684,3 +684,59 @@ fn security_paths_linear_scaling_across_repo_size_and_file_length() {
         },
     );
 }
+
+#[test]
+fn rust_inline_cfg_test_suppresses_untested_module_but_comment_lookalike_does_not() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_file(
+        dir.path(),
+        "crates/demo/src/real_tested.rs",
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn works() { assert_eq!(super::add(1, 2), 3); }\n}\n",
+    );
+    write_file(
+        dir.path(),
+        "crates/demo/src/comment_only.rs",
+        "// #[cfg(test)]\n/* #[cfg(test)] */\npub const NOTE: &str = \"#[cfg(test)]\";\npub fn nope() {}\n",
+    );
+    let mut b = GraphBuilder::new();
+    let real = b.ensure_path("demo/src/real_tested.rs", Some("rust"));
+    let fake = b.ensure_path("demo/src/comment_only.rs", Some("rust"));
+    for i in 0..4 {
+        let caller = b.ensure_path(&format!("demo/src/caller_{i}.rs"), Some("rust"));
+        add_edge(&mut b, caller, real);
+        add_edge(&mut b, caller, fake);
+    }
+    let graph = b.build(dir.path().to_string_lossy().into_owned());
+    let mut cfg = Config::default();
+    cfg.project.source_roots = vec!["crates".into()];
+    cfg.architecture.goals = vec![goal(
+        "Test",
+        Attr::Maintainability,
+        Some(Sub::Testability),
+        &[],
+    )];
+
+    let out = assess(dir.path(), &cfg, Some(&graph));
+    assert_eq!(out.len(), 1);
+    let a = &out[0];
+    assert_eq!(
+        kpi_val(a, "testability_signals.modules_with_tests"),
+        Some(1.0)
+    );
+    assert_eq!(
+        kpi_val(a, "testability_signals.untested_high_fan_in"),
+        Some(1.0)
+    );
+    assert!(
+        !a.findings.iter().any(|f| f.contains("real_tested.rs")),
+        "inline #[cfg(test)] module must not be flagged: {:?}",
+        a.findings
+    );
+    assert!(
+        a.findings
+            .iter()
+            .any(|f| f == "testability-untested-module:demo/src/comment_only.rs"),
+        "comment/string lookalike must still be flagged: {:?}",
+        a.findings
+    );
+}

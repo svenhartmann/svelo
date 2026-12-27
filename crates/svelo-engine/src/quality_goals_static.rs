@@ -8,7 +8,7 @@
 //! `crate::*` re-exports) so no file cycle is introduced under `deny_cycles = "file"`.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use svelo_core::{
@@ -344,7 +344,11 @@ pub(super) fn portability_signals(ctx: &SourceCtx<'_>, topology: &ServiceTopolog
     (status.into(), kpis, advisories.into_vec())
 }
 
-pub(super) fn testability_signals(graph: &Graph, findings: &[Finding]) -> Snapshot {
+pub(super) fn testability_signals(
+    graph: &Graph,
+    findings: &[Finding],
+    inline_tested: &HashSet<String>,
+) -> Snapshot {
     if graph.nodes.is_empty() {
         return absent();
     }
@@ -371,7 +375,8 @@ pub(super) fn testability_signals(graph: &Graph, findings: &[Finding]) -> Snapsh
         semantic: None,
         review_kpis: None,
     };
-    let report = svelo_analysis::analyze_testability(graph, &cycle_report);
+    let report =
+        svelo_analysis::analyze_testability_with_inline_tests(graph, &cycle_report, inline_tested);
     if report.production_modules == 0 && report.findings.is_empty() {
         return absent();
     }

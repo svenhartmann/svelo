@@ -139,6 +139,18 @@ struct GraphIndex<'a> {
 
 /// Analyze static testability signals in `O(V + E)` time without touching the filesystem.
 pub fn analyze_testability(graph: &Graph, report: &Report) -> TestabilityReport {
+    analyze_testability_with_inline_tests(graph, report, &HashSet::new())
+}
+
+/// Analyze static testability signals in `O(V + E)` time, additionally treating
+/// file node names in `inline_tested` (e.g. Rust modules declaring `#[cfg(test)]`)
+/// as covered by unit tests and exempting Rust module-facade hubs (`lib.rs`, `mod.rs`)
+/// from `testability-high-concrete-fan-out`.
+pub fn analyze_testability_with_inline_tests(
+    graph: &Graph,
+    report: &Report,
+    inline_tested: &HashSet<String>,
+) -> TestabilityReport {
     let indexed = index_graph(graph);
     let in_cycle = collect_cyclic_flags(graph, report, &indexed.id_to_idx);
     let (fan_in, fan_out) = count_degrees(graph, &indexed.id_to_idx, &indexed.infos);
@@ -158,11 +170,15 @@ pub fn analyze_testability(graph: &Graph, report: &Report) -> TestabilityReport 
             continue;
         }
         out.production_modules += 1;
+        let tested = indexed.test_index.has_test(info.dir, info.stem, info.ext)
+            || inline_tested.contains(&node.name);
+        let is_rust_facade = info.ext == "rs" && matches!(info.stem, "lib" | "mod");
+        let concrete_fan_out = if is_rust_facade { 0 } else { fan_out[idx] };
         evaluate_node(
             &node.name,
-            indexed.test_index.has_test(info.dir, info.stem, info.ext),
+            tested,
             fan_in[idx],
-            fan_out[idx],
+            concrete_fan_out,
             in_cycle[idx],
             &mut out,
         );

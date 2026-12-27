@@ -62,7 +62,7 @@ pub fn goal_gate_findings(
                 .filter(|(g, _)| fail_all_goals || g.enforce)
                 .map(|(_, a)| a.findings.len() + a.threshold_breaches.len())
                 .sum();
-            emitter.add_omitted(remaining);
+            emitter.add_omitted(remaining, true, false);
             break;
         }
         emitter.collect_goal(assessment);
@@ -106,6 +106,8 @@ struct GoalEmitter<'a> {
     seen: HashSet<String>,
     out: Vec<Finding>,
     omitted: usize,
+    hit_per_goal_cap: bool,
+    hit_total_cap: bool,
 }
 
 impl<'a> GoalEmitter<'a> {
@@ -115,6 +117,8 @@ impl<'a> GoalEmitter<'a> {
             seen: HashSet::new(),
             out: Vec::new(),
             omitted: 0,
+            hit_per_goal_cap: false,
+            hit_total_cap: false,
         }
     }
 
@@ -122,8 +126,13 @@ impl<'a> GoalEmitter<'a> {
         self.out.len() >= MAX_GOAL_GATE_FINDINGS
     }
 
-    fn add_omitted(&mut self, count: usize) {
+    fn add_omitted(&mut self, count: usize, total_cap: bool, per_goal_cap: bool) {
+        if count == 0 {
+            return;
+        }
         self.omitted = self.omitted.saturating_add(count);
+        self.hit_total_cap |= total_cap;
+        self.hit_per_goal_cap |= per_goal_cap;
     }
 
     fn collect_goal(&mut self, assessment: &GoalAssessment) {
@@ -131,7 +140,11 @@ impl<'a> GoalEmitter<'a> {
             return;
         }
         if self.is_full() {
-            self.add_omitted(assessment.findings.len() + assessment.threshold_breaches.len());
+            self.add_omitted(
+                assessment.findings.len() + assessment.threshold_breaches.len(),
+                true,
+                false,
+            );
             return;
         }
         let slug = slugify_goal(&assessment.goal);
@@ -154,7 +167,8 @@ impl<'a> GoalEmitter<'a> {
         let mut emitted = 0usize;
         for (idx, finding_id) in ids.iter().enumerate() {
             if self.is_full() || emitted >= MAX_FINDINGS_PER_GOAL {
-                self.add_omitted(ids.len() - idx);
+                let hit_total = self.is_full();
+                self.add_omitted(ids.len() - idx, hit_total, !hit_total);
                 break;
             }
             let suffix = sanitize_suffix(finding_id);
@@ -200,7 +214,7 @@ impl<'a> GoalEmitter<'a> {
         attr: &str,
     ) {
         if self.is_full() {
-            self.add_omitted(assessment.threshold_breaches.len());
+            self.add_omitted(assessment.threshold_breaches.len(), true, false);
             return;
         }
         let mut breaches: Vec<&GoalThresholdBreach> =
@@ -209,7 +223,8 @@ impl<'a> GoalEmitter<'a> {
         let mut emitted = 0usize;
         for (idx, breach) in breaches.iter().enumerate() {
             if self.is_full() || emitted >= MAX_FINDINGS_PER_GOAL {
-                self.add_omitted(breaches.len() - idx);
+                let hit_total = self.is_full();
+                self.add_omitted(breaches.len() - idx, hit_total, !hit_total);
                 break;
             }
             let suffix = sanitize_suffix(&breach.metric);
@@ -230,7 +245,7 @@ impl<'a> GoalEmitter<'a> {
         message: String,
     ) -> bool {
         if self.is_full() {
-            self.add_omitted(1);
+            self.add_omitted(1, true, false);
             return false;
         }
         if !self.seen.insert(id.clone()) {
@@ -245,13 +260,20 @@ impl<'a> GoalEmitter<'a> {
         self.out
             .sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.id.cmp(&b.id)));
         if self.omitted > 0 {
+            let cap = match (self.hit_per_goal_cap, self.hit_total_cap) {
+                (true, true) => {
+                    format!("{MAX_FINDINGS_PER_GOAL} per goal / {MAX_GOAL_GATE_FINDINGS} total")
+                }
+                (true, false) => format!("{MAX_FINDINGS_PER_GOAL} per goal"),
+                (false, _) => format!("{MAX_GOAL_GATE_FINDINGS}"),
+            };
             self.out.push(goal_finding(
                 "goal:overflow:truncated".into(),
                 Severity::Info,
                 Vec::new(),
                 Vec::new(),
                 format!(
-                    "Quality goal gate output truncated at {MAX_GOAL_GATE_FINDINGS}; {} additional findings omitted.",
+                    "Quality goal gate output truncated at {cap}; {} additional findings omitted.",
                     self.omitted
                 ),
             ));

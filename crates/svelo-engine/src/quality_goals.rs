@@ -152,10 +152,21 @@ fn test_results(root: &Path, config: &Config, graph: &Graph) -> Snapshot {
 
 fn coverage(root: &Path, config: &Config, graph: &Graph) -> Snapshot {
     let report = crate::test_coverage::read_test_coverage(root, config, graph);
-    let kpis = vec![
+    let mut kpis = vec![
         kpi("files", count(report.files.len())),
         kpi("unmatched_files", count(report.unmatched_files)),
     ];
+    let (covered, total) = report
+        .files
+        .iter()
+        .filter_map(|f| f.lines.as_ref().filter(|l| l.covered <= l.total))
+        .fold((0u64, 0u64), |(c, t), l| {
+            (c.saturating_add(l.covered), t.saturating_add(l.total))
+        });
+    if total > 0 {
+        let pct = ((covered as f64) * 100.0 / (total as f64)).clamp(0.0, 100.0);
+        kpis.push(kpi("coverage_percent", pct));
+    }
     (report.status, kpis, vec![])
 }
 
@@ -341,5 +352,83 @@ sub_attribute = "testability"
         ] {
             assert_eq!(read(source, dir.path(), &cfg, &graph), None, "{source:?}");
         }
+    }
+
+    #[test]
+    fn coverage_snapshot_emits_coverage_percent_and_triggers_min_coverage_threshold() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join(".svelo")).expect("mkdir .svelo");
+        let sha = "a".repeat(64);
+        let json = format!(
+            r#"{{
+              "schema_version": 1,
+              "status": "ready",
+              "format": "lcov",
+              "files": [
+                {{
+                  "node": "src/a.rs",
+                  "path": "src/a.rs",
+                  "lines": {{ "covered": 30, "total": 100 }},
+                  "branches": null,
+                  "source_sha256": "{sha}",
+                  "status": "unchanged_since_import"
+                }},
+                {{
+                  "node": "src/b.rs",
+                  "path": "src/b.rs",
+                  "lines": {{ "covered": 10, "total": 100 }},
+                  "branches": null,
+                  "source_sha256": "{sha}",
+                  "status": "unchanged_since_import"
+                }}
+              ],
+              "unmatched_files": 0,
+              "diagnostics": []
+            }}"#
+        );
+        std::fs::write(dir.path().join(".svelo/coverage.json"), json).expect("write coverage.json");
+        let cfg = load_toml(
+            "[[architecture.goals]]\n\
+             name = \"Reliable\"\n\
+             attribute = \"reliability\"\n\
+             [architecture.goals.thresholds]\n\
+             min_coverage_percent = 50.0\n",
+        )
+        .expect("config");
+        let graph = Graph {
+            schema_version: 1,
+            root: dir.path().to_string_lossy().into_owned(),
+            nodes: vec![],
+            edges: vec![],
+            review_kpis: None,
+            semantic: None,
+        };
+        let assessments = quality_goal_assessment(dir.path(), &cfg, &graph, &[], None);
+        assert_eq!(assessments.len(), 1);
+        let a = &assessments[0];
+        assert!(
+            a.evidence_sources
+                .iter()
+                .any(|s| s.source == EvidenceSource::Coverage && s.present),
+            "coverage snapshot must load as present: {a:?}"
+        );
+        let pct = a
+            .kpis
+            .iter()
+            .find(|m| m.name == "coverage.coverage_percent")
+            .map(|m| m.value);
+        assert_eq!(
+            pct,
+            Some(20.0),
+            "expected coverage.coverage_percent=20.0: {a:?}"
+        );
+        assert_eq!(a.status, svelo_core::GoalStatus::Findings, "{a:?}");
+        assert!(
+            a.threshold_breaches
+                .iter()
+                .any(|b| b.metric == "coverage_percent" && (b.actual - 20.0).abs() < 1e-6),
+            "expected coverage_percent breach: {:?}",
+            a.threshold_breaches
+        );
     }
 }

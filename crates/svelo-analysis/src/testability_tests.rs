@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use svelo_core::{
     Finding, FindingKind, Graph, GraphBuilder, NodeId, QualitySubAttribute, Ref, Report, Severity,
@@ -6,7 +6,10 @@ use svelo_core::{
 };
 use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
 
-use crate::testability::{TestabilityFinding, TestabilityReport, analyze_testability};
+use crate::testability::{
+    TestabilityFinding, TestabilityReport, analyze_testability,
+    analyze_testability_with_inline_tests,
+};
 
 fn empty_report() -> Report {
     Report {
@@ -471,4 +474,41 @@ fn scales_linearly_with_graph_size() {
         ratio < 10.0,
         "4x graph size should scale linearly, got ratio={ratio:.2} (small={small:.4}s, large={large:.4}s)"
     );
+}
+
+#[test]
+fn inline_tested_modules_and_rust_facades_are_not_false_positives() {
+    let mut files: Vec<String> = vec![
+        "src/core/engine.rs".into(),
+        "src/core/lib.rs".into(),
+        "src/core/sub/mod.rs".into(),
+        "src/core/god.rs".into(),
+    ];
+    let mut edges: Vec<(String, String)> = Vec::new();
+    for i in 0..13 {
+        let dep = format!("src/deps/d_{i:02}.rs");
+        files.push(dep.clone());
+        edges.push(("src/core/lib.rs".into(), dep.clone()));
+        edges.push(("src/core/sub/mod.rs".into(), dep.clone()));
+        edges.push(("src/core/god.rs".into(), dep.clone()));
+        if i < 4 {
+            edges.push((dep, "src/core/engine.rs".into()));
+        }
+    }
+    let file_refs: Vec<&str> = files.iter().map(String::as_str).collect();
+    let edge_refs: Vec<(&str, &str)> = edges
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let graph = build_graph(&file_refs, &edge_refs);
+    let report = empty_report();
+    let inline_tested = HashSet::from(["src/core/engine.rs".to_string()]);
+
+    let result = analyze_testability_with_inline_tests(&graph, &report, &inline_tested);
+    assert_eq!(result.modules_with_tests, 1);
+    assert_eq!(result.untested_high_fan_in, 0);
+    assert_eq!(result.high_concrete_fan_out, 1);
+    assert_eq!(result.findings.len(), 1, "{:?}", result.findings);
+    assert_eq!(result.findings[0].node, "src/core/god.rs");
+    assert_valid_finding(&result.findings[0], "testability-high-concrete-fan-out");
 }

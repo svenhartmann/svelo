@@ -565,3 +565,33 @@ fn accept_risk_rejects_malformed_expiry_and_invisible_adr_links() {
     let valid_notes = ViewNotes::from([(finding.id.clone(), valid_future)]);
     assert!(accepted_by_note(&valid_notes, &finding));
 }
+
+#[test]
+fn per_goal_cap_overflow_notice_names_per_goal_limit_not_total_limit() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut cfg = Config::default();
+    cfg.architecture.goals.push(ArchitectureGoal {
+        name: "Maintainability".into(),
+        attribute: Some(QualityAttribute::Maintainability),
+        enforce: true,
+        ..Default::default()
+    });
+    let findings: Vec<Finding> = (0..550)
+        .map(|i| cycle_finding(&format!("scc-{i:04}"), &["src/a.rs", "src/b.rs"]))
+        .collect();
+    let report = report_with(findings);
+    let out = goal_gate_findings(dir.path(), &cfg, &empty_graph(), &report, false);
+    let overflow = out
+        .iter()
+        .find(|f| f.id == "goal:overflow:truncated")
+        .expect("overflow notice");
+    let msg = overflow.message.as_deref().unwrap_or("");
+    assert!(
+        msg.contains("500 per goal") && msg.contains("50 additional findings omitted"),
+        "expected per-goal cap notice, got: {msg}"
+    );
+    assert!(
+        !msg.contains("2000"),
+        "total cap 2000 was not reached and must not be claimed: {msg}"
+    );
+}
