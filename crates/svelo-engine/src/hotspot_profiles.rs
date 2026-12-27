@@ -5,8 +5,10 @@
 //! (instability and cycle membership), and opt-in `CodeMetricsReport`
 //! complexity into a deterministically sorted [`HotspotProfilesReport`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
+
+const MAX_REPO_CONTRIBUTORS: usize = 4096;
 
 use svelo_analysis::{HotspotInput, classify_hotspots, compute_metrics, find_sccs};
 use svelo_core::{
@@ -29,6 +31,15 @@ pub fn analyze_hotspot_profiles(
     config: &Config,
     calls: Option<&CallAnalysis>,
 ) -> Result<HotspotProfilesReport, SveloError> {
+    analyze_hotspot_profiles_with_contributors(root, config, calls).map(|(report, _)| report)
+}
+
+#[tracing::instrument(skip_all)]
+pub(crate) fn analyze_hotspot_profiles_with_contributors(
+    root: &Path,
+    config: &Config,
+    calls: Option<&CallAnalysis>,
+) -> Result<(HotspotProfilesReport, Option<usize>), SveloError> {
     crate::config::validate_review_since(&config.review.git_since)?;
     crate::fitness_validate::deep::validate_hotspot_thresholds(
         config.review.hotspot_thresholds.as_ref(),
@@ -43,7 +54,7 @@ pub fn analyze_hotspot_profiles(
     let metrics = compute_metrics(&file_view, &sccs);
     let code = calls.map(code_metrics);
     let thresholds = config.review.hotspot_thresholds.clone().unwrap_or_default();
-    Ok(analyze_hotspot_profiles_with_graph(
+    Ok(build_report_with_contributors(
         &graph,
         &sources,
         &knowledge,
@@ -63,6 +74,17 @@ pub fn analyze_hotspot_profiles_with_graph(
     code: Option<&CodeMetricsReport>,
     thresholds: &HotspotThresholdsConfig,
 ) -> HotspotProfilesReport {
+    build_report_with_contributors(graph, sources, knowledge, metrics, code, thresholds).0
+}
+
+fn build_report_with_contributors(
+    graph: &Graph,
+    sources: &ReviewSources,
+    knowledge: &KnowledgeReport,
+    metrics: &BTreeMap<String, ModuleMetrics>,
+    code: Option<&CodeMetricsReport>,
+    thresholds: &HotspotThresholdsConfig,
+) -> (HotspotProfilesReport, Option<usize>) {
     let node_names: BTreeMap<NodeId, &str> = graph
         .nodes
         .iter()
@@ -83,7 +105,14 @@ pub fn analyze_hotspot_profiles_with_graph(
         &complexity,
     );
     let git_available = sources.git.status == GitStatus::Available;
-    let mut report = classify_hotspots(&inputs, thresholds, git_available, complexity.any_measured);
+    let repo_contributors = distinct_repo_contributors(sources, knowledge);
+    let mut report = classify_hotspots(
+        &inputs,
+        thresholds,
+        git_available,
+        complexity.any_measured,
+        repo_contributors,
+    );
     if git_available
         && (sources.git.shallow || sources.git.truncated)
         && let Some(msg) = &sources.git.message
@@ -92,7 +121,36 @@ pub fn analyze_hotspot_profiles_with_graph(
     {
         report.limitations.push(msg.clone());
     }
-    report
+    (report, repo_contributors)
+}
+
+fn distinct_repo_contributors(
+    sources: &ReviewSources,
+    knowledge: &KnowledgeReport,
+) -> Option<usize> {
+    if sources.git.status != GitStatus::Available
+        || sources.git.shallow
+        || sources.git.truncated
+        || knowledge.status != "ready"
+    {
+        return None;
+    }
+    let mut authors: HashSet<&str> = HashSet::new();
+    let mut max_file_contributors = 0usize;
+    for file in &knowledge.files {
+        max_file_contributors = max_file_contributors.max(file.contributors);
+        for contributor in &file.authors {
+            let author = contributor.author.trim();
+            if author.is_empty() {
+                continue;
+            }
+            if authors.len() >= MAX_REPO_CONTRIBUTORS {
+                return Some(authors.len().max(max_file_contributors));
+            }
+            authors.insert(author);
+        }
+    }
+    Some(authors.len().max(max_file_contributors))
 }
 
 fn build_inputs(

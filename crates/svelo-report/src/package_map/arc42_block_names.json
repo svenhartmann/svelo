@@ -1,8 +1,8 @@
 [
   {
     "case": "this repository, level 2 (source roots below the crates)",
-    "names": ["svelo-analysis/src", "svelo-cli/src", "svelo-cli", "svelo-core/src", "svelo-desktop/src", "svelo-desktop", "svelo-engine/src/semantic_calls", "svelo-engine/src", "svelo-extract/src/kotlin", "svelo-extract/src", "svelo-mcp/src", "svelo-report/src", "svelo-store/src"],
-    "labels": ["svelo-analysis", "svelo-cli/src", "svelo-cli", "svelo-core", "svelo-desktop/src", "svelo-desktop", "svelo-engine/semantic_calls", "svelo-engine", "svelo-extract/kotlin", "svelo-extract", "svelo-mcp", "svelo-report", "svelo-store"]
+    "names": ["svelo-analysis/src", "svelo-cli/src", "svelo-cli", "svelo-core/src", "svelo-desktop/src", "svelo-desktop", "svelo-engine/src/semantic_calls", "svelo-engine/src", "svelo-extract/src/kotlin", "svelo-extract/src", "svelo-report/src", "svelo-store/src"],
+    "labels": ["svelo-analysis", "svelo-cli/src", "svelo-cli", "svelo-core", "svelo-desktop/src", "svelo-desktop", "svelo-engine/semantic_calls", "svelo-engine", "svelo-extract/kotlin", "svelo-extract", "svelo-report", "svelo-store"]
   },
   {
     "case": "this repository, level 2 with the crates directory",

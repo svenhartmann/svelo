@@ -512,3 +512,277 @@ fn inline_tested_modules_and_rust_facades_are_not_false_positives() {
     assert_eq!(result.findings[0].node, "src/core/god.rs");
     assert_valid_finding(&result.findings[0], "testability-high-concrete-fan-out");
 }
+
+#[test]
+fn excludes_test_and_fixture_targets_from_production_fan_out() {
+    let mut files = vec![
+        "src/app/service.rs",
+        "src/app/over_coupled.rs",
+        "src/app/service_tests.rs",
+        "tests/integration.rs",
+        "fixtures/mock.rs",
+        "src/app/test_helpers.rs",
+        "ext/pkg0/*",
+        "ext/pkg1/*",
+    ];
+    let prod_deps: Vec<String> = (0..10).map(|i| format!("src/dep/d{i:02}.rs")).collect();
+    files.extend(prod_deps.iter().map(String::as_str));
+
+    let mut edges: Vec<(&str, &str)> = Vec::new();
+    // service.rs: 9 internal + 2 external = 11 production/external (< 12),
+    // plus 4 test/fixture targets that must not push fan_out >= 12.
+    for dep in prod_deps.iter().take(9) {
+        edges.push(("src/app/service.rs", dep.as_str()));
+    }
+    for extra in [
+        "ext/pkg0/*",
+        "ext/pkg1/*",
+        "src/app/service_tests.rs",
+        "tests/integration.rs",
+        "fixtures/mock.rs",
+        "src/app/test_helpers.rs",
+    ] {
+        edges.push(("src/app/service.rs", extra));
+    }
+    // over_coupled.rs: 10 internal + 2 external = 12 (>= 12), plus 2 test/fixture targets.
+    for dep in &prod_deps {
+        edges.push(("src/app/over_coupled.rs", dep.as_str()));
+    }
+    for extra in [
+        "ext/pkg0/*",
+        "ext/pkg1/*",
+        "src/app/service_tests.rs",
+        "fixtures/mock.rs",
+    ] {
+        edges.push(("src/app/over_coupled.rs", extra));
+    }
+
+    let graph = build_graph(&files, &edges);
+    let result = analyze_testability(&graph, &empty_report());
+
+    assert_eq!(result.high_concrete_fan_out, 1, "{result:?}");
+    assert_eq!(result.findings.len(), 1, "{result:?}");
+    assert_valid_finding(&result.findings[0], "testability-high-concrete-fan-out");
+    assert_eq!(result.findings[0].node, "src/app/over_coupled.rs");
+    assert!(
+        result.findings[0]
+            .message
+            .contains("12 concrete outgoing dependencies"),
+        "test/fixture targets must be excluded from fan_out count: {}",
+        result.findings[0].message
+    );
+}
+
+#[test]
+fn exempts_rust_main_and_parent_module_hubs_but_flags_overcoupled_parents_and_lookalikes() {
+    let mut files: Vec<String> = [
+        "crates/app/src/main.rs",
+        "src/cli/dispatch.rs",
+        "src/cli/dispatch/sub/leaf.rs",
+        "src/cli/god_parent.rs",
+        "src/cli/god_parent/child_0.rs",
+        "src/cli/god_parent/child_1.rs",
+        "src/cli/foo.rs",
+        "src/main.py",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    let mut edges: Vec<(String, String)> = [
+        ("src/cli/dispatch.rs", "src/cli/dispatch/sub/leaf.rs"),
+        ("src/cli/god_parent.rs", "src/cli/god_parent/child_0.rs"),
+        ("src/cli/god_parent.rs", "src/cli/god_parent/child_1.rs"),
+    ]
+    .into_iter()
+    .map(|(a, b)| (a.into(), b.into()))
+    .collect();
+    for i in 0..14 {
+        let shared = format!("src/shared/s{i:02}.rs");
+        files.push(shared.clone());
+        edges.push(("crates/app/src/main.rs".into(), shared.clone()));
+        if i < 3 {
+            edges.push(("src/cli/dispatch.rs".into(), shared.clone()));
+        }
+        if i < 12 {
+            let child = format!("src/cli/dispatch/c{i:02}.rs");
+            let look = format!("src/cli/foobar/m{i:02}.rs");
+            files.extend([child.clone(), look.clone()]);
+            edges.push(("src/cli/dispatch.rs".into(), child));
+            edges.push(("src/cli/god_parent.rs".into(), shared.clone()));
+            edges.push(("src/cli/foo.rs".into(), look));
+            edges.push(("src/main.py".into(), shared));
+        }
+    }
+    let fref: Vec<&str> = files.iter().map(String::as_str).collect();
+    let eref: Vec<(&str, &str)> = edges
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let res = analyze_testability(&build_graph(&fref, &eref), &empty_report());
+    let flagged: BTreeSet<&str> = res
+        .findings
+        .iter()
+        .filter(|f| f.rule == "testability-high-concrete-fan-out")
+        .map(|f| f.node.as_str())
+        .collect();
+    assert_eq!(
+        flagged,
+        BTreeSet::from(["src/cli/foo.rs", "src/cli/god_parent.rs", "src/main.py"]),
+        "{res:?}"
+    );
+    assert_eq!(res.high_concrete_fan_out, 3, "{res:?}");
+}
+
+#[test]
+fn classifies_test_helper_stems_dirs_standalone_and_keeps_production_lookalikes() {
+    let non_prod = [
+        "src/h/test_helper.rs",
+        "src/h/test_helpers.rs",
+        "src/h/tests_helper.rs",
+        "src/h/tests_helpers.rs",
+        "src/h/spec_helper.rb",
+        "src/h/spec_helpers.rb",
+        "src/h/test_support.rs",
+        "src/h/test_util.rs",
+        "src/h/test_utils.rs",
+        "src/h/conftest.py",
+        "src/py/test_helper.py",
+        "src/test_support/clock.rs",
+        "src/test-support/clock.rs",
+        "svelo-test-support/src/test_clock.rs",
+        "src/test_utils/builders.rs",
+        "src/test-utils/builders.rs",
+        "src/test_helpers/stubs.rs",
+        "src/testhelpers/stubs.rs",
+        "src/s1/test.rs",
+        "src/s2/tests.rs",
+        "src/s3/spec.ts",
+        "src/s4/specs.rb",
+    ];
+    let prod_lookalikes = [
+        "svelo-engine/src/test_coverage.rs",
+        "svelo-engine/src/test_evidence.rs",
+        "svelo-mcp/src/test_coverage_tools.rs",
+        "src/test_coverage/parser.rs",
+        "src/py/helper.py",
+    ];
+    let callers = [
+        "src/app/c0.rs",
+        "src/app/c1.rs",
+        "src/app/c2.rs",
+        "src/app/c3.rs",
+    ];
+    let mut files = Vec::new();
+    files.extend_from_slice(&non_prod);
+    files.extend_from_slice(&prod_lookalikes);
+    files.extend_from_slice(&callers);
+    let mut edges = Vec::new();
+    for &target in non_prod.iter().chain(prod_lookalikes.iter()) {
+        for &caller in &callers {
+            edges.push((caller, target));
+        }
+    }
+    let result = analyze_testability(&build_graph(&files, &edges), &empty_report());
+    let flagged: BTreeSet<&str> = result.findings.iter().map(|f| f.node.as_str()).collect();
+    let expected: BTreeSet<&str> = prod_lookalikes.into_iter().collect();
+    assert_eq!(flagged, expected, "{result:?}");
+    assert_eq!(
+        result.production_modules,
+        callers.len() + expected.len(),
+        "{result:?}"
+    );
+    assert_eq!(result.untested_high_fan_in, expected.len(), "{result:?}");
+}
+
+#[test]
+fn recognizes_split_sibling_test_files_without_matching_lookalikes() {
+    let covered = [
+        "src/parser/decl.rs",
+        "src/parser/plan.rs",
+        "src/engine/plan_validation.rs",
+    ];
+    let split_tests = [
+        "src/parser/decl_rules_tests.rs",
+        "src/parser/plan_merge_test.rs",
+        "src/engine/plan_validation_layer_edge_tests.rs",
+    ];
+    let uncovered_lookalikes = [
+        "src/parser/de.rs",
+        "src/parser/decl_other.rs",
+        "src/parser/rules.rs",
+        "src/other/decl.rs",
+        "src/parser/untested.rs",
+    ];
+    let prod_sibling = ["src/parser/untested_extra.rs"];
+    let callers = [
+        "src/app/c0.rs",
+        "src/app/c1.rs",
+        "src/app/c2.rs",
+        "src/app/c3.rs",
+    ];
+    let mut files = Vec::new();
+    files.extend_from_slice(&covered);
+    files.extend_from_slice(&split_tests);
+    files.extend_from_slice(&uncovered_lookalikes);
+    files.extend_from_slice(&prod_sibling);
+    files.extend_from_slice(&callers);
+    let mut edges = Vec::new();
+    for &target in covered.iter().chain(uncovered_lookalikes.iter()) {
+        for &caller in &callers {
+            edges.push((caller, target));
+        }
+    }
+    let result = analyze_testability(&build_graph(&files, &edges), &empty_report());
+    let flagged: BTreeSet<&str> = result.findings.iter().map(|f| f.node.as_str()).collect();
+    let expected: BTreeSet<&str> = uncovered_lookalikes.into_iter().collect();
+    assert_eq!(flagged, expected, "{result:?}");
+    assert_eq!(result.modules_with_tests, covered.len(), "{result:?}");
+    assert_eq!(result.untested_high_fan_in, expected.len(), "{result:?}");
+}
+
+#[test]
+fn split_siblings_and_parent_hubs_scale_linearly() {
+    let make = |groups: usize| {
+        let (mut files, mut edges) = (Vec::new(), Vec::new());
+        for g in 0..groups {
+            let hub = format!("src/g{g:04}/hub.rs");
+            let decl = format!("src/g{g:04}/decl.rs");
+            let helper = format!("src/g{g:04}/test_helpers.rs");
+            files.extend([hub.clone(), decl.clone(), helper.clone()]);
+            files.push(format!("src/g{g:04}/decl_rules_tests.rs"));
+            edges.push((hub.clone(), helper));
+            for c in 0..14 {
+                let child = format!("src/g{g:04}/hub/c{c:02}.rs");
+                files.push(child.clone());
+                edges.push((hub.clone(), child.clone()));
+                if c < 4 {
+                    edges.push((child, decl.clone()));
+                }
+            }
+        }
+        let f: Vec<&str> = files.iter().map(String::as_str).collect();
+        let e: Vec<(&str, &str)> = edges
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        build_graph(&f, &e)
+    };
+    let (sg, lg, rep) = (make(30), make(120), empty_report());
+    let chk = analyze_testability(&sg, &rep);
+    assert_eq!(
+        (
+            chk.untested_high_fan_in,
+            chk.high_concrete_fan_out,
+            chk.modules_with_tests
+        ),
+        (0, 0, 30)
+    );
+    let run = |g: &Graph| {
+        for _ in 0..3 {
+            std::hint::black_box(analyze_testability(g, &rep).modules_with_tests);
+        }
+    };
+    let (small, large) = fastest_pair(3, || run(&sg), || run(&lg));
+    assert!(small >= MIN_SMALL_SECS, "small={small}s");
+    assert!(large / small < 10.0, "ratio={:.2}", large / small);
+}

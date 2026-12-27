@@ -74,15 +74,15 @@ fn kpi_val(assessment: &GoalAssessment, name: &str) -> Option<f64> {
         .map(|k| k.value)
 }
 
-fn run_git(root: &Path, args: &[&str], unix_ts: Option<i64>) {
+fn run_git(root: &Path, args: &[&str], commit: Option<(&str, &str, i64)>) {
     let mut cmd = Command::new("git");
     cmd.current_dir(root).args(args);
-    if let Some(ts) = unix_ts {
+    if let Some((name, email, ts)) = commit {
         let date = format!("{ts} +0000");
-        cmd.env("GIT_AUTHOR_NAME", "Alice")
-            .env("GIT_AUTHOR_EMAIL", "alice@example.invalid")
-            .env("GIT_COMMITTER_NAME", "Alice")
-            .env("GIT_COMMITTER_EMAIL", "alice@example.invalid")
+        cmd.env("GIT_AUTHOR_NAME", name)
+            .env("GIT_AUTHOR_EMAIL", email)
+            .env("GIT_COMMITTER_NAME", name)
+            .env("GIT_COMMITTER_EMAIL", email)
             .env("GIT_AUTHOR_DATE", &date)
             .env("GIT_COMMITTER_DATE", &date);
     }
@@ -472,13 +472,27 @@ fn seed_hotspot_repo(root: &Path) {
             "// {i}\nuse crate::ua::a;\npub fn b(n:i32)->i32{{if n>0{{a(n-1)}}else{{0}}}}\n{pad}"
         );
         write_file(root, "src/solo.rs", &solo);
+        run_git(root, &["add", "src/solo.rs"], None);
+        run_git(
+            root,
+            &["commit", "--quiet", "-m", &format!("solo{i}")],
+            Some((
+                "Alice",
+                "alice@example.invalid",
+                1_735_689_600 + i * 950_400,
+            )),
+        );
         write_file(root, "src/ua.rs", &ua);
         write_file(root, "src/ub.rs", &ub);
         run_git(root, &["add", "--all"], None);
         run_git(
             root,
-            &["commit", "--quiet", "-m", &format!("c{i}")],
-            Some(1_735_689_600 + i * 950_400),
+            &["commit", "--quiet", "-m", &format!("team{i}")],
+            Some((
+                "Bob",
+                "bob@example.invalid",
+                1_735_689_600 + i * 950_400 + 60,
+            )),
         );
     }
 }
@@ -508,6 +522,12 @@ fn hotspot_profiles_wired_into_maintainability_with_git_and_partial_without_git(
     assert_eq!(out.status, GoalStatus::Findings);
     assert!(!out.findings.is_empty());
     assert!(kpi_val(&out, "hotspot_profiles.bus_factor_1_hotspots").is_some_and(|v| v >= 1.0));
+    assert!(kpi_val(&out, "hotspot_profiles.bus_factor_risk").is_some_and(|v| v >= 1.0));
+    assert!(
+        out.findings
+            .iter()
+            .any(|f| f.starts_with("hotspot:bus_factor_risk:"))
+    );
 
     let nogit = tempfile::tempdir().unwrap();
     write_file(nogit.path(), "src/lib.rs", "pub fn ok() -> i32 { 1 }\n");

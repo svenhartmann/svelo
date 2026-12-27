@@ -133,11 +133,6 @@ name = "engine"
 contains = ["svelo-engine", "svelo-engine/**"]
 may_depend_on = ["flow-rust", "flow-server", "flow-node", "flow-web", "flow-python", "flow-dotnet", "flow-jvm", "core", "extract", "flow-common", "flow-clike", "flow-backend", "analysis", "report", "store", "search", "semantic", "services", "test-support"]
 
-[[layers]]
-name = "mcp"
-contains = ["svelo-mcp", "svelo-mcp/**"]
-may_depend_on = ["engine"]
-
 # Self-update from GitHub releases, shared by the CLI and the desktop app; it
 # depends on no other svelo crate.
 [[layers]]
@@ -148,7 +143,7 @@ may_depend_on = []
 [[layers]]
 name = "cli"
 contains = ["svelo-cli", "svelo-cli/**"]
-may_depend_on = ["engine", "mcp", "update"]
+may_depend_on = ["engine", "update"]
 
 [[layers]]
 name = "desktop-ui"
@@ -281,6 +276,27 @@ to = [
 severity = "error"
 message = "Leaf desktop helpers (coverage_detail, sequence_diagram, navigation_bridge) must not depend on UI feature modules."
 
+[[dependency_rules]]
+name = "cli-no-mcp-internals"
+from = [
+    "svelo-cli/src/*_cmd.rs",
+    "svelo-cli/src/*_cmd/**",
+    "svelo-cli/src/args.rs",
+    "svelo-cli/src/cycle_view.rs",
+    "svelo-cli/src/db.rs",
+    "svelo-cli/src/output.rs",
+    "svelo-cli/src/project_files.rs",
+    "svelo-cli/src/rules_cmd_tests.rs",
+    "svelo-cli/src/sarif.rs",
+    "svelo-cli/src/view_util.rs",
+]
+to = [
+    "svelo-cli/src/mcp.rs",
+    "svelo-cli/src/mcp/**",
+]
+severity = "error"
+message = "Only svelo-cli/src/main.rs may dispatch to svelo-cli/src/mcp; CLI command and helper modules must not import MCP internals."
+
 # No source file may take part in a cycle: child modules import from the module
 # that defines an item, never back through their crate root.
 [rules]
@@ -387,15 +403,64 @@ RETURN f1.path AS file, r.line AS line, m1.name AS caller, f2.path AS target_fil
 # Review gates from R30/R31, active on the product source. Gates fire on values
 # STRICTLY greater than these ceilings (see check_cmd review gates), so the
 # current tree passes and a structural regression turns CI red. Ceiling values
-# are a dated baseline of the product source, not invented: at commit R42 the
-# product (crates/) measured 0 SDP violations, tangledness 0.0 and no propagation
-# cost (health 100). adr_required_on_accept_risk makes `review --record` demand
-# an ADR for accepted risks (R31 CLI gate).
+# reflect the product baseline after ADR 0037 (2026-12-27): 0 SDP violations,
+# tangledness 0.0, and Health 100.0. adr_required_on_accept_risk makes
+# `review --record` demand an ADR for accepted risks (R31 CLI gate).
 [review]
-max_sdp_violations = 5
-max_tangledness = 0.10
+max_sdp_violations = 0
+max_tangledness = 0.0
 max_propagation_cost = 0.20
 adr_required_on_accept_risk = true
+
+# ISO/IEC 25010:2023 product quality goals (ADR 0003).
+# Enforced goals block `svelo check`; advisory goals (`enforce = false`) track
+# evidence in `svelo review` and arc42 without breaking slim builds or local
+# runs that lack optional artifacts (such as `.svelo/coverage.json`).
+
+[[architecture.goals]]
+name = "Acyclic and analysable crate graph"
+priority = "high"
+rationale = "Keep the workspace free of file/module tangles and bounded in propagation cost."
+attribute = "maintainability"
+sub_attribute = "analysability"
+enforce = true
+[architecture.goals.thresholds]
+max_tangledness = 0.0
+max_propagation_cost = 0.20
+
+[[architecture.goals]]
+name = "Reproducible, pinned container images"
+priority = "high"
+rationale = "Avoid unpinned container image references across deployment manifests."
+attribute = "portability"
+enforce = true
+[architecture.goals.thresholds]
+max_unpinned_images = 0
+
+[[architecture.goals]]
+name = "Clean crate and submodule modularity"
+priority = "high"
+rationale = "Advisory in slim builds without `--features db` so unmeasured Cypher info findings stay non-blocking."
+attribute = "maintainability"
+sub_attribute = "modularity"
+enforce = false
+
+[[architecture.goals]]
+name = "High testability and bounded fan-out"
+priority = "medium"
+rationale = "Track test coverage and concrete fan-out hotspots in `svelo review` and arc42."
+attribute = "maintainability"
+sub_attribute = "testability"
+enforce = false
+
+[[architecture.goals]]
+name = "Reliable test coverage baseline"
+priority = "medium"
+rationale = "Evaluated live when `.svelo/coverage.json` is present; surfaces as an evidence gap otherwise."
+attribute = "reliability"
+enforce = false
+[architecture.goals.thresholds]
+min_coverage_percent = 70.0
 
 [arc42]
 shown_diagrams = ["building-blocks@svelo-desktop/src", "building-blocks@svelo-analysis/src"]

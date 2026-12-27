@@ -750,4 +750,258 @@ mod tests {
         assert!(graph.edges.is_empty());
         assert_eq!(result.skipped_supertypes, 1);
     }
+
+    #[test]
+    fn empty_analysis_is_a_noop_and_preserves_existing_edges() {
+        let (_root, files, config, mut graph) = fixture(&[
+            ("A.cs", "namespace P;\nclass A {}"),
+            ("B.cs", "namespace P;\nclass B {}"),
+        ]);
+        let from = graph.nodes.iter().find(|n| n.name == "P/A.cs").unwrap().id;
+        let to = graph.nodes.iter().find(|n| n.name == "P/B.cs").unwrap().id;
+        graph.edges.push(Edge {
+            from,
+            to,
+            refs: vec![Ref {
+                file: "A.cs".into(),
+                line: 1,
+                raw: "using P.B;".into(),
+            }],
+            count: Some(1),
+        });
+        let before = graph.clone();
+        let summary = apply_semantic_dependencies(
+            &files,
+            &config,
+            &mut graph,
+            &CallAnalysis::default(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(summary, ProjectionSummary::default());
+        assert_eq!(graph, before);
+    }
+
+    #[test]
+    fn projection_is_deterministic_across_input_order_and_disambiguates_columns() {
+        let (_root, files, config, base_graph) = fixture(&[
+            ("A.cs", "namespace P;\nclass A {}"),
+            ("B.cs", "namespace P;\nclass B {}"),
+            ("C.cs", "namespace P;\nclass C {}"),
+        ]);
+        let mut c1 = call("a", "b", "A.cs", "B.First()");
+        c1.column = 4;
+        let mut c2 = call("a", "b", "A.cs", "B.Second()");
+        c2.column = 18;
+        let c3 = call("b", "c", "B.cs", "C.Run()");
+        let c4 = call("c", "a", "C.cs", "A.Run()");
+        let forward = analysis(
+            vec![
+                class("a", "A.cs", "P/A.cs"),
+                class("b", "B.cs", "P/B.cs"),
+                class("c", "C.cs", "P/C.cs"),
+            ],
+            vec![c1.clone(), c2.clone(), c3.clone(), c4.clone()],
+        );
+        let reversed = analysis(
+            vec![
+                class("c", "C.cs", "P/C.cs"),
+                class("b", "B.cs", "P/B.cs"),
+                class("a", "A.cs", "P/A.cs"),
+            ],
+            vec![c4, c3, c2, c1],
+        );
+
+        let mut g_fwd = base_graph.clone();
+        let mut g_rev = base_graph;
+        let s_fwd =
+            apply_semantic_dependencies(&files, &config, &mut g_fwd, &forward, None).unwrap();
+        let s_rev =
+            apply_semantic_dependencies(&files, &config, &mut g_rev, &reversed, None).unwrap();
+        assert_eq!(s_fwd, s_rev);
+        assert_eq!(s_fwd.projected_calls, 4);
+        assert_eq!(g_fwd, g_rev);
+
+        let ab_edge = g_fwd
+            .edges
+            .iter()
+            .find(|e| {
+                g_fwd.node_name(e.from) == Some("P/A.cs") && g_fwd.node_name(e.to) == Some("P/B.cs")
+            })
+            .unwrap();
+        assert_eq!(ab_edge.refs.len(), 2);
+        assert_eq!(ab_edge.count, Some(2));
+    }
+
+    #[test]
+    fn merging_preserves_none_count_and_counts_only_new_refs() {
+        let (_root, files, config, mut graph) = fixture(&[
+            ("A.cs", "namespace P;\nclass A {}"),
+            ("B.cs", "namespace P;\nclass B {}"),
+        ]);
+        let a = graph.nodes.iter().find(|n| n.name == "P/A.cs").unwrap().id;
+        let b = graph.nodes.iter().find(|n| n.name == "P/B.cs").unwrap().id;
+        graph.edges.push(Edge {
+            from: a,
+            to: b,
+            refs: vec![Ref {
+                file: "A.cs".into(),
+                line: 1,
+                raw: "using P.B;".into(),
+            }],
+            count: None,
+        });
+        graph.edges.push(Edge {
+            from: b,
+            to: a,
+            refs: vec![Ref {
+                file: "B.cs".into(),
+                line: 1,
+                raw: "using P.A;".into(),
+            }],
+            count: Some(5),
+        });
+        let calls = analysis(
+            vec![class("a", "A.cs", "P/A.cs"), class("b", "B.cs", "P/B.cs")],
+            vec![
+                call("a", "b", "A.cs", "B.Run()"),
+                call("b", "a", "B.cs", "A.Run()"),
+                call("b", "a", "B.cs", "A.Run()"),
+            ],
+        );
+        let summary =
+            apply_semantic_dependencies(&files, &config, &mut graph, &calls, None).unwrap();
+        assert_eq!(summary.added_edges, 0);
+        assert_eq!(summary.projected_calls, 2);
+
+        let ab = graph
+            .edges
+            .iter()
+            .find(|e| e.from == a && e.to == b)
+            .unwrap();
+        let ba = graph
+            .edges
+            .iter()
+            .find(|e| e.from == b && e.to == a)
+            .unwrap();
+        assert_eq!(ab.count, None);
+        assert_eq!(ab.refs.len(), 2);
+        assert_eq!(ba.count, Some(6));
+        assert_eq!(ba.refs.len(), 2);
+    }
+
+    #[test]
+    fn ambiguous_type_uses_and_mismatched_methods_are_skipped() {
+        let (_root, files, config, mut graph) = fixture(&[
+            ("A.cs", "namespace P;\nclass A {}"),
+            ("B.cs", "namespace P;\nclass B {}"),
+        ]);
+        let mut partial_b = class("b", "B.cs", "P/B.cs");
+        partial_b.declaration_files = Some(vec!["B.cs".into(), "B.Extra.cs".into()]);
+        let mut mismatch = call("a", "b", "A.cs", "B.Run()");
+        mismatch.to_method = Some("wrong#M()".into());
+
+        let mut calls = analysis(
+            vec![class("a", "A.cs", "P/A.cs"), partial_b],
+            vec![mismatch],
+        );
+        calls.methods.push(CallMethod {
+            id: "wrong#M()".into(),
+            class_id: "a".into(),
+            name: "M".into(),
+            signature: "M()".into(),
+            file: "A.cs".into(),
+            line: 2,
+            end_line: None,
+            is_static: false,
+            complexity: None,
+        });
+        calls.details = Some(
+            serde_json::from_value(serde_json::json!({
+                "definition": "source-types-state/v1",
+                "class_states": [],
+                "type_uses": [
+                    {"from_class":"a","from_method":null,"to_class":"b","target_label":"b","role":"field","resolution":"project","file":"A.cs","line":2,"code":"B"},
+                    {"from_class":"a","from_method":null,"to_class":"missing","target_label":"missing","role":"field","resolution":"project","file":"A.cs","line":3,"code":"Missing"},
+                    {"from_class":"a","from_method":null,"to_class":"a","target_label":"a","role":"field","resolution":"project","file":"A.cs","line":4,"code":"A"}
+                ]
+            }))
+            .unwrap(),
+        );
+        let summary =
+            apply_semantic_dependencies(&files, &config, &mut graph, &calls, None).unwrap();
+        assert!(graph.edges.is_empty());
+        assert_eq!(summary.skipped_project_calls, 1);
+        assert_eq!(summary.skipped_type_uses, 2);
+        assert_eq!(summary.projected_type_uses, 0);
+    }
+
+    #[test]
+    fn integrate_graph_and_named_populate_semantic_coverage_deterministically() {
+        let (empty_root, empty_files, empty_cfg, mut empty_graph) = fixture(&[]);
+        integrate_graph(
+            empty_root.path(),
+            &empty_files,
+            &empty_cfg,
+            &mut empty_graph,
+        )
+        .unwrap();
+        assert!(empty_graph.semantic.is_some());
+        assert!(empty_graph.edges.is_empty());
+
+        let (root, files, config, graph) = fixture(&[
+            ("src/lib.rs", "mod b;\npub fn entry() { b::work(); }\n"),
+            ("src/b.rs", "pub fn work() {}\n"),
+        ]);
+        let (_, names, _) =
+            crate::pipeline::build_graph_named(root.path(), &files, &config).unwrap();
+        let mut g_plain = graph.clone();
+        let mut g_named = graph;
+        integrate_graph(root.path(), &files, &config, &mut g_plain).unwrap();
+        integrate_graph_named(root.path(), &files, &config, &mut g_named, Some(&names)).unwrap();
+        assert!(g_plain.semantic.is_some());
+        assert_eq!(g_plain, g_named);
+    }
+
+    #[test]
+    fn apply_semantic_dependencies_scales_linearly_with_call_count() {
+        let (_root, files, config, base_graph) = fixture(&[
+            ("A.cs", "namespace P;\nclass A {}"),
+            ("B.cs", "namespace P;\nclass B {}"),
+        ]);
+        let make_calls = |n: u32| {
+            let calls = (0..n)
+                .map(|i| {
+                    let mut c = call("a", "b", "A.cs", &format!("B.M{i}()"));
+                    c.line = i + 1;
+                    c.column = (i % 40) + 1;
+                    c
+                })
+                .collect();
+            analysis(
+                vec![class("a", "A.cs", "P/A.cs"), class("b", "B.cs", "P/B.cs")],
+                calls,
+            )
+        };
+        let small = make_calls(200);
+        let large = make_calls(800);
+        let (t_small, t_large) = svelo_test_support::test_clock::fastest_pair(
+            3,
+            || {
+                let mut g = base_graph.clone();
+                let s = apply_semantic_dependencies(&files, &config, &mut g, &small, None).unwrap();
+                assert_eq!(s.projected_calls, 200);
+            },
+            || {
+                let mut g = base_graph.clone();
+                let s = apply_semantic_dependencies(&files, &config, &mut g, &large, None).unwrap();
+                assert_eq!(s.projected_calls, 800);
+            },
+        );
+        let ratio = t_large / t_small;
+        assert!(
+            ratio < 8.0,
+            "expected linear projection ratio < 8.0, got {ratio:.2}"
+        );
+    }
 }

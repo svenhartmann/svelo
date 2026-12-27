@@ -56,6 +56,7 @@ fn classifies_all_three_archetypes_with_concrete_reasons() {
         &HotspotThresholdsConfig::default(),
         true,
         true,
+        None,
     );
 
     assert!(report.unmeasured_dimensions.is_empty());
@@ -130,6 +131,7 @@ fn severity_tiers_and_custom_thresholds_sort_deterministically() {
         &HotspotThresholdsConfig::default(),
         true,
         true,
+        None,
     );
     let tiers: Vec<_> = report
         .profiles
@@ -157,7 +159,7 @@ fn severity_tiers_and_custom_thresholds_sort_deterministically() {
         min_active_days: 30,
         max_bus_factor: 2,
     };
-    let custom_report = classify_hotspots(&[low], &strict, true, true);
+    let custom_report = classify_hotspots(&[low], &strict, true, true, None);
     assert_eq!(custom_report.thresholds, strict);
     assert_eq!(custom_report.profiles.len(), 1);
     assert!(
@@ -183,7 +185,13 @@ fn missing_complexity_never_substitutes_zero_and_skips_complexity_archetypes() {
     node.active_days = Some(200);
     node.in_cycle = true;
 
-    let report = classify_hotspots(&[node], &HotspotThresholdsConfig::default(), true, false);
+    let report = classify_hotspots(
+        &[node],
+        &HotspotThresholdsConfig::default(),
+        true,
+        false,
+        None,
+    );
     assert!(
         report
             .unmeasured_dimensions
@@ -213,7 +221,13 @@ fn missing_git_history_never_substitutes_zero_and_reports_unmeasured() {
     node.lines = Some(1200);
     node.in_cycle = true;
 
-    let report = classify_hotspots(&[node], &HotspotThresholdsConfig::default(), false, true);
+    let report = classify_hotspots(
+        &[node],
+        &HotspotThresholdsConfig::default(),
+        false,
+        true,
+        None,
+    );
     for dim in ["active_days", "bus_factor_50", "churn"] {
         assert!(
             report.unmeasured_dimensions.contains(&dim.to_string()),
@@ -249,7 +263,13 @@ fn shallow_git_without_bus_factor_or_span_stays_honest() {
     node.active_days = None;
     node.instability = Some(0.8);
 
-    let report = classify_hotspots(&[node], &HotspotThresholdsConfig::default(), true, true);
+    let report = classify_hotspots(
+        &[node],
+        &HotspotThresholdsConfig::default(),
+        true,
+        true,
+        None,
+    );
     assert!(
         report
             .unmeasured_dimensions
@@ -281,6 +301,7 @@ fn zero_bus_factor_and_disabled_threshold_never_trigger_bus_factor_risk() {
         &HotspotThresholdsConfig::default(),
         true,
         true,
+        None,
     );
     assert!(
         !report.profiles[0]
@@ -295,11 +316,134 @@ fn zero_bus_factor_and_disabled_threshold_never_trigger_bus_factor_risk() {
         max_bus_factor: 0,
         ..HotspotThresholdsConfig::default()
     };
-    let report = classify_hotspots(&[solo], &disabled, true, true);
+    let report = classify_hotspots(&[solo], &disabled, true, true, None);
     assert!(
         report
             .profiles
             .iter()
             .all(|p| !p.archetypes.contains(&HotspotArchetype::BusFactorRisk))
+    );
+}
+
+fn has_single_author_limitation(limitations: &[String]) -> bool {
+    limitations.iter().any(|l| {
+        let lower = l.to_lowercase();
+        (lower.contains("single-author")
+            || lower.contains("single author")
+            || lower.contains("solo"))
+            && (lower.contains("bus_factor")
+                || lower.contains("bus-factor")
+                || lower.contains("bus factor"))
+    })
+}
+
+#[test]
+fn single_author_repo_suppresses_bus_factor_risk_and_points_with_limitation() {
+    let mut chronic = input("core/chronic.rs");
+    chronic.complexity = Some(25.0);
+    chronic.lines = Some(500);
+    chronic.churn = Some(10);
+    chronic.contributors = Some(1);
+    chronic.bus_factor_50 = Some(1);
+    chronic.active_days = Some(90);
+    chronic.instability = Some(0.2);
+
+    let mut bf_only = input("core/bf_only.rs");
+    bf_only.complexity = Some(25.0);
+    bf_only.lines = Some(100);
+    bf_only.churn = Some(1);
+    bf_only.contributors = Some(1);
+    bf_only.bus_factor_50 = Some(1);
+    bf_only.active_days = Some(0);
+    bf_only.instability = Some(0.1);
+
+    let inputs = [chronic, bf_only];
+    let thresholds = HotspotThresholdsConfig::default();
+
+    for repo_contributors in [Some(1), Some(0)] {
+        let solo = classify_hotspots(&inputs, &thresholds, true, true, repo_contributors);
+        assert!(
+            has_single_author_limitation(&solo.limitations),
+            "expected single-author limitation for {repo_contributors:?}: {:?}",
+            solo.limitations
+        );
+        assert_eq!(
+            solo.profiles.len(),
+            1,
+            "bf_only stays below low when bf_pts == 0"
+        );
+        let p = &solo.profiles[0];
+        assert_eq!(p.node, "core/chronic.rs");
+        assert_eq!(p.archetypes, vec![HotspotArchetype::ChronicHotspot]);
+        assert!(
+            (p.score - 35.0).abs() < 1e-6,
+            "expected 35.0, got {}",
+            p.score
+        );
+        assert_eq!(p.severity, HotspotSeverity::Low);
+    }
+
+    for repo_contributors in [Some(2), None] {
+        let multi = classify_hotspots(&inputs, &thresholds, true, true, repo_contributors);
+        assert!(
+            !has_single_author_limitation(&multi.limitations),
+            "unexpected single-author limitation for {repo_contributors:?}: {:?}",
+            multi.limitations
+        );
+        assert_eq!(multi.profiles.len(), 2);
+        let p = multi
+            .profiles
+            .iter()
+            .find(|p| p.node == "core/chronic.rs")
+            .expect("chronic profile");
+        assert_eq!(
+            p.archetypes,
+            vec![
+                HotspotArchetype::BusFactorRisk,
+                HotspotArchetype::ChronicHotspot,
+            ]
+        );
+        assert!(
+            (p.score - 50.0).abs() < 1e-6,
+            "expected 50.0, got {}",
+            p.score
+        );
+        assert_eq!(p.severity, HotspotSeverity::Medium);
+        let bf = multi
+            .profiles
+            .iter()
+            .find(|p| p.node == "core/bf_only.rs")
+            .expect("bf_only profile");
+        assert_eq!(bf.archetypes, vec![HotspotArchetype::BusFactorRisk]);
+        assert!(
+            (bf.score - 27.5).abs() < 1e-6,
+            "expected 27.5, got {}",
+            bf.score
+        );
+    }
+}
+
+#[test]
+fn single_author_repo_zeroes_half_bus_factor_points_too() {
+    let mut node = input("core/half_bf.rs");
+    node.complexity = Some(25.0);
+    node.lines = Some(500);
+    node.churn = Some(10);
+    node.contributors = Some(1);
+    node.bus_factor_50 = Some(2);
+    node.active_days = Some(90);
+
+    let thresholds = HotspotThresholdsConfig::default();
+    let multi = classify_hotspots(&[node.clone()], &thresholds, true, true, Some(2));
+    let solo = classify_hotspots(&[node], &thresholds, true, true, Some(1));
+    assert!(
+        (multi.profiles[0].score - 42.5).abs() < 1e-6,
+        "multi score {}",
+        multi.profiles[0].score
+    );
+    assert!(
+        (solo.profiles[0].score - 35.0).abs() < 1e-6,
+        "solo score {} must exclude 7.5 bus_factor_points",
+        solo.profiles[0].score
     );
 }
