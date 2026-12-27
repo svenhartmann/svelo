@@ -368,15 +368,20 @@ fn hotspot_profiles(root: &Path, config: &Config, graph: &Graph) -> Snapshot {
         .as_ref()
         .is_some_and(|s| matches!(s.status.as_str(), "ready" | "partial"))
         .then(|| svelo_semantic::analyze_calls(root, config));
-    let Ok(report) =
-        crate::hotspot_profiles::analyze_hotspot_profiles(root, config, calls.as_ref())
+    let Ok((report, repo_contributors)) =
+        crate::hotspot_profiles::analyze_hotspot_profiles_with_contributors(
+            root,
+            config,
+            calls.as_ref(),
+        )
     else {
         return absent();
     };
+    let single_author_repo = repo_contributors.is_some_and(|n| n <= 1);
     let (mut bf1, mut bf_risk, mut chronic, mut unstable) = (0usize, 0usize, 0usize, 0usize);
     let mut advisories = AdvisoryCollector::new();
     for profile in &report.profiles {
-        if profile.dimensions.bus_factor_50 == Some(1) {
+        if !single_author_repo && profile.dimensions.bus_factor_50 == Some(1) {
             bf1 += 1;
         }
         let sev = hotspot_severity(profile.severity);
