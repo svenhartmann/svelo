@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -243,6 +244,59 @@ class GateTest(unittest.TestCase):
         self.assertNotIn("fmt=", explicit.stdout)
         self.assertIn("cargo tree failed for svelo-deleted", explicit.stderr)
         self.assertTrue(any("-i svelo-deleted" in c for c in self.calls()))
+
+    def test_full_dogfood_runs_review_after_check_and_fails_closed(self):
+        result = self.gate("full")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"(?m)^dogfood=0 ")
+        calls = self.calls()
+        check_call = "SVELO_TRUST_PROJECT_COMPILER=1 svelo check . --format text"
+        review_call = "SVELO_TRUST_PROJECT_COMPILER=1 svelo review . --format text"
+        self.assertIn(check_call, calls)
+        self.assertIn(review_call, calls)
+        self.assertLess(calls.index(check_call), calls.index(review_call))
+
+        (self.dir / "calls").unlink()
+        red_check = self.gate("full", fail="svelo check")
+        self.assertEqual(red_check.returncode, 1)
+        self.assertRegex(red_check.stdout, r"(?m)^dogfood=1 ")
+        self.assertNotIn(review_call, self.calls())
+
+        (self.dir / "calls").unlink()
+        red_review = self.gate("full", fail="svelo review")
+        self.assertEqual(red_review.returncode, 1)
+        self.assertRegex(red_review.stdout, r"(?m)^dogfood=1 ")
+        self.assertIn(check_call, self.calls())
+        self.assertIn(review_call, self.calls())
+
+    def test_dogfood_config_declares_tight_review_gates_and_iso_25010_goals(self):
+        cfg = tomllib.loads((ROOT / ".svelo/svelo.toml").read_text(encoding="utf-8"))
+        review = cfg.get("review", {})
+        self.assertEqual(review.get("max_sdp_violations"), 0)
+        self.assertEqual(review.get("max_tangledness"), 0.0)
+        self.assertEqual(review.get("max_propagation_cost"), 0.20)
+
+        goals = cfg.get("architecture", {}).get("goals", [])
+        self.assertEqual(len(goals), 5)
+        for goal in goals:
+            self.assertTrue(goal.get("name", "").strip(), f"missing goal name: {goal}")
+        actual = [
+            (
+                goal.get("attribute"),
+                goal.get("sub_attribute"),
+                bool(goal.get("enforce", False)),
+                goal.get("thresholds", {}),
+            )
+            for goal in goals
+        ]
+        expected = [
+            ("maintainability", "analysability", True, {"max_tangledness": 0.0, "max_propagation_cost": 0.20}),
+            ("portability", None, True, {"max_unpinned_images": 0}),
+            ("maintainability", "modularity", False, {}),
+            ("maintainability", "testability", False, {}),
+            ("reliability", None, False, {"min_coverage_percent": 70.0}),
+        ]
+        self.assertEqual(actual, expected)
 
 
 if __name__ == "__main__":

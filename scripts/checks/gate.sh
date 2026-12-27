@@ -97,7 +97,8 @@ run() {
 run_dogfood() {
     local target_dir=${CARGO_TARGET_DIR:-./target}
     cargo build --workspace --bin svelo --all-features --locked || return $?
-    SVELO_TRUST_PROJECT_COMPILER=1 "${target_dir%/}/debug/svelo" check . --format text
+    SVELO_TRUST_PROJECT_COMPILER=1 "${target_dir%/}/debug/svelo" check . --format text || return $?
+    SVELO_TRUST_PROJECT_COMPILER=1 "${target_dir%/}/debug/svelo" review . --format text
 }
 
 run_mcp_smoke() {
