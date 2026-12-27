@@ -33,7 +33,9 @@ pub(crate) fn cache_dir() -> Option<PathBuf> {
     if let Some(dir) = svelo_core::env::var_os("CACHE_DIR").filter(|d| !d.is_empty()) {
         return Some(PathBuf::from(dir));
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute());
     if cfg!(target_os = "macos") {
         return home.map(|h| h.join("Library/Caches/svelo"));
     }

@@ -267,8 +267,9 @@ fn build_test_dmg(work: &Path) -> Vec<u8> {
     std::fs::write(&app_exe, NEW_DESKTOP).unwrap();
     std::fs::set_permissions(&app_exe, std::fs::Permissions::from_mode(0o755)).unwrap();
     let dmg = work.join("test.dmg");
+    let timeout = std::time::Duration::from_secs(60);
     for attempt in 0..3 {
-        let status = Command::new("hdiutil")
+        let mut child = Command::new("hdiutil")
             .args([
                 "create",
                 "-volname",
@@ -282,13 +283,25 @@ fn build_test_dmg(work: &Path) -> Vec<u8> {
                 "-ov",
                 dmg.to_str().unwrap(),
             ])
-            .status()
+            .spawn()
             .unwrap();
-        if status.success() {
+        let deadline = std::time::Instant::now() + timeout;
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break Some(status);
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        };
+        if status.is_some_and(|s| s.success()) {
             return std::fs::read(&dmg).unwrap();
         }
         if attempt == 2 {
-            panic!("hdiutil create failed");
+            panic!("hdiutil create failed or timed out after {timeout:?}");
         }
         std::thread::sleep(std::time::Duration::from_secs(2));
     }

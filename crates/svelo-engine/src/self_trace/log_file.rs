@@ -74,10 +74,14 @@ fn levels() -> Targets {
 /// executable, then the user's own log directory when that is not writable
 /// (an install under Program Files or /usr).
 fn dirs() -> Vec<PathBuf> {
-    if let Some(dir) = svelo_core::env::var_os("LOG_DIR") {
+    if let Some(dir) = svelo_core::env::var_os("LOG_DIR").filter(|d| !d.is_empty()) {
         return vec![dir.into()];
     }
-    let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let env = |name: &str| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
     let home = env("HOME").or_else(|| env("USERPROFILE"));
     let user = if cfg!(target_os = "macos") {
         home.map(|h| h.join("Library/Logs/Svelo"))

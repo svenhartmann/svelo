@@ -69,6 +69,10 @@ if [ -z "${OPENSSL_ROOT_DIR:-}" ] && [ -d /opt/homebrew/opt/openssl@3 ]; then
     export OPENSSL_ROOT_DIR=/opt/homebrew/opt/openssl@3
 fi
 
+# Keep test-spawned svelo logs/caches out of worktrees and host ~/Library.
+export SVELO_LOG_DIR="${SVELO_LOG_DIR:-$logs/svelo-logs}"
+export SVELO_CACHE_DIR="${SVELO_CACHE_DIR:-$logs/svelo-cache}"
+
 failed=0
 run() {
     local name=$1 start=$SECONDS rc
