@@ -76,10 +76,12 @@ fn a_cycle_is_linked_to_the_maintainability_goal_whose_scope_it_touches() {
     );
     assert_eq!(goals[0].status, GoalStatus::Findings);
     assert!(goals[0].findings.contains(&cycle.id));
-    // Every finding of the fixture touches `app` (the cycle and the SCC size
-    // threshold on it), and every structural kind maps to maintainability.
-    let all: Vec<_> = run.report.findings.iter().map(|f| f.id.clone()).collect();
-    assert_eq!(goals[0].findings, all);
+    // Every structural finding of the fixture touches `app` (the cycle and the
+    // SCC size threshold on it), and TestabilitySignals flags the untested
+    // cyclic module `app/one.ts`.
+    let mut expected: Vec<_> = run.report.findings.iter().map(|f| f.id.clone()).collect();
+    expected.push("testability-untested-module:app/one.ts".into());
+    assert_eq!(goals[0].findings, expected);
     assert_eq!(goals[0].priority, "first");
     assert_eq!(goals[1].status, GoalStatus::NoFindings);
     assert_eq!(goals[2].status, GoalStatus::NoEvidence, "no saved scan");

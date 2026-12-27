@@ -84,8 +84,23 @@ pub use html_report_payload::{
 pub use impact::{to_impact_json, to_impact_mermaid, to_impact_text};
 pub use json::to_json;
 pub use mermaid::to_mermaid;
-pub use pr_comment::{append_delta_diagram, append_fitness_section, render_pr_comment};
+pub use pr_comment::{
+    append_delta_diagram, append_fitness_section, append_quality_goal_section, render_pr_comment,
+};
 pub use pr_comment_diagram::{DEFAULT_MAX_DELTA_EDGES, EdgeDelta, render_delta_mermaid};
 pub use share_report::{ShareReport, render_share_report};
 pub use structurizr::{C4Components, to_structurizr};
 pub use text::to_text;
+
+#[cfg(test)]
+mod reexport_tests {
+    #[test]
+    fn crate_root_reexports_append_quality_goal_section() {
+        let _: fn(
+            &mut String,
+            &[svelo_core::Finding],
+            &[svelo_core::Finding],
+            &svelo_core::ReviewRegister,
+        ) = super::append_quality_goal_section;
+    }
+}

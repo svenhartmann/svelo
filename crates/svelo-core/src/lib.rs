@@ -42,6 +42,7 @@ pub use licenses::{LicenseState, LicensesConfig, UnknownLicense, is_spdx_express
 pub use process::{command, hide_child_windows};
 mod model;
 mod quality_goal;
+mod quality_goal_thresholds;
 mod semantic_details;
 mod settings;
 pub use semantic_details::{
@@ -180,8 +181,9 @@ pub use preflight::{
 };
 pub use quality_goal::{
     EvidenceSource, GoalAdvisory, GoalAssessment, GoalEvidenceSource, GoalKpi, GoalStatus,
-    ImportedEvidence, QualityAttribute,
+    ImportedEvidence, QualityAttribute, QualitySubAttribute,
 };
+pub use quality_goal_thresholds::{GoalThresholdBreach, GoalThresholds};
 pub use review::{
     GitEvidence, GitStatus, HotspotThresholdsConfig, ModuleReview, OrphanCandidate, OrphanPolicy,
     ReviewConfig, ReviewPriority, ReviewReport, ReviewScore, ReviewSources, ReviewSummary,

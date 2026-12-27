@@ -28,7 +28,19 @@ pub mod service_data_classification;
 #[cfg(test)]
 mod service_data_classification_tests;
 mod service_flows;
+pub mod service_observability;
+mod service_observability_scan;
+#[cfg(test)]
+mod service_observability_tests;
+pub mod service_portability;
+mod service_portability_scan;
+#[cfg(test)]
+mod service_portability_tests;
 mod service_projects;
+pub mod service_resilience;
+#[cfg(test)]
+#[allow(clippy::assertions_on_constants, clippy::field_reassign_with_default)]
+mod service_resilience_tests;
 #[cfg(test)]
 mod service_trust_boundaries_tests;
 pub mod services;
@@ -41,4 +53,7 @@ pub use graphql_model::{
 };
 pub use odcs_changes::{compare_odcs_baseline, save_odcs_baseline};
 pub use service_data_classification::{finalize_classifications, scan_custom_annotations};
+pub use service_observability::analyze_observability;
+pub use service_portability::analyze_portability;
+pub use service_resilience::analyze_resilience;
 pub use services::{analyze_service_set, analyze_services, analyze_services_with_config};

@@ -1,5 +1,5 @@
 //! Optional Git diff and relative ACD gate around the existing check command.
-use crate::args::{Cli, Format};
+use crate::args::{CheckArgs, Cli, Format};
 use crate::output::{EXIT_FOUND, EXIT_OK, analysis_error, emit, usage};
 use crate::sarif::to_sarif;
 use serde_json::Value;
@@ -10,27 +10,24 @@ use svelo_engine::core::{Finding, FindingKind, Report, Severity};
 pub(crate) use svelo_engine::read_baseline;
 use svelo_engine::report::{to_json, to_text};
 use svelo_engine::{
-    LoadedConfig, ViewNotes, accepted_by_note, check_gate_findings, compare_to_ref, gate_fails,
-    note_value, note_word, noted_gaps, noted_gaps_value, read_trend,
+    LoadedConfig, ViewNotes, accepted_by_note, apply_goal_baseline, check_gate_findings,
+    compare_to_ref, gate_fails, goal_gate_findings, note_value, note_word, noted_gaps,
+    noted_gaps_value, read_trend,
 };
-#[expect(
-    clippy::too_many_arguments,
-    reason = "explicit check flags and shared run"
-)]
 pub(crate) fn run(
     cli: &Cli,
     root: &Path,
     loaded: &LoadedConfig,
     graph: &svelo_engine::core::Graph,
     report: &Report,
-    baseline: Option<Option<&Path>>,
-    base: Option<&str>,
-    acd_limit: Option<f64>,
+    args: &CheckArgs,
 ) -> i32 {
-    if let Some(code) = precondition_error(root, graph, acd_limit) {
+    if let Some(code) = precondition_error(root, graph, args.fail_on_acd_regression) {
         return code;
     }
-    let comparison = match base
+    let comparison = match args
+        .base
+        .as_deref()
         .map(|base| compare_to_ref(root, loaded, graph, report, base))
         .transpose()
     {
@@ -41,7 +38,7 @@ pub(crate) fn run(
     if let Some(comparison) = &comparison {
         checked.findings = comparison.new_findings.clone();
     }
-    if let Some(limit) = acd_limit {
+    if let Some(limit) = args.fail_on_acd_regression {
         let history = read_trend(root, 1);
         if comparison.is_none()
             && history.last().is_some_and(|row| {
@@ -72,15 +69,37 @@ pub(crate) fn run(
     // join the finding list, so text, json and sarif all carry them. Like
     // the ACD regression gate they speak about the current structure, so
     // they are evaluated even when a comparison replaced the list.
-    checked
-        .findings
-        .extend(check_gate_findings(root, &loaded.config, graph, report));
+    checked.findings.extend(collect_gate_findings(
+        root,
+        &loaded.config,
+        graph,
+        report,
+        args.fail_on_goal_findings,
+    ));
     let (paths, notes) = match output_inputs(cli, root, loaded) {
         Ok(inputs) => inputs,
         Err(error) => return analysis_error(error),
     };
-    let baseline = baseline.map(|file| load_baseline(root, loaded, file));
+    let baseline = args
+        .baseline
+        .as_ref()
+        .map(|file| load_baseline(root, loaded, file.as_deref()));
     check(cli, baseline, &checked, comparison.as_ref(), &paths, &notes)
+}
+
+fn collect_gate_findings(
+    root: &Path,
+    config: &svelo_engine::core::Config,
+    graph: &svelo_engine::core::Graph,
+    report: &Report,
+    fail_on_goal_findings: bool,
+) -> Vec<Finding> {
+    let mut gates = check_gate_findings(root, config, graph, report);
+    if fail_on_goal_findings {
+        gates.retain(|f| f.kind != FindingKind::QualityGoal);
+        gates.extend(goal_gate_findings(root, config, graph, report, true));
+    }
+    gates
 }
 
 /// What the output needs besides the report: the source paths SARIF links
@@ -230,6 +249,7 @@ pub(crate) fn check(
     let mut report = report.clone();
     svelo_engine::apply_convention_baseline(&mut report.findings, baseline.as_ref());
     svelo_engine::apply_fitness_baseline(&mut report.findings, baseline.as_ref());
+    apply_goal_baseline(&mut report.findings, baseline.as_ref());
     let fails = gate_fails(&report.findings, baseline.as_ref(), notes);
     report.summary.status = if fails {
         svelo_engine::core::Status::Fail
