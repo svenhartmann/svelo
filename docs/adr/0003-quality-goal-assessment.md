@@ -113,3 +113,76 @@ characteristic must be the same for every project.
 - Statuses report evidence, not conformance. `no_findings` for a
   performance or reliability goal only says that imported measurements
   exist; ArchGuard derives no findings from them.
+
+## History
+
+### 2026-12-26: ISO/IEC 25010:2023, expanded evidence sources, static quality signals and opt-in CI gate
+
+The original decision above stays valid for legacy configurations and
+unchanged goals. The quality-goal model, evidence mapping, threshold
+evaluation and CI gate were extended as follows (product renamed to Svelo;
+state snapshots live under `.svelo/`):
+
+1. **ISO/IEC 25010:2023 characteristics and sub-characteristics.**
+   - `QualityAttribute` adds `safety` and accepts the 2023 aliases
+     `interaction_capability` (deserializes to `usability`) and
+     `flexibility` (deserializes to `portability`) without breaking
+     existing configurations or serialized values.
+   - `ArchitectureGoal` gains optional `sub_attribute`
+     (`QualitySubAttribute`, 26 sub-characteristics across all nine
+     characteristics, each mapped via `QualitySubAttribute::parent()` to
+     its parent `QualityAttribute`). A goal declaring `sub_attribute`
+     without `attribute` inherits the parent characteristic automatically;
+     if both are declared, they must match.
+   - Reports (`arc42` chapters 1 & 10 EN/DE and `architecture_doc`) render
+     `<attribute> / <sub_attribute>` when `sub_attribute` is present and
+     keep legacy output byte-identical when omitted.
+
+2. **Expanded fixed evidence mapping (`svelo-analysis/src/goals.rs`, `svelo-engine/src/quality_goals_sources.rs`).**
+   Eleven additional `EvidenceSource` variants were wired lazily from
+   existing Svelo analyses and saved snapshots (no external scanner or
+   compiler invocations, bounded advisory collection):
+
+   | Characteristic | Evidence sources | Notes / static & imported signals |
+   |---|---|---|
+   | `maintainability` | `static_analysis`, `review_kpis`, `search_definitions`, `hotspot_profiles`, `quality_sarif`, `testability_signals` | Adds 5D hotspot archetypes & bus-factor-1 profiles (`hotspot_profiles`), imported SARIF quality findings (`quality_sarif`), and static module testability signals (`testability_signals`) |
+   | `security` | `dependency_advisories`, `trust_boundaries`, `observability_signals`, `quality_sarif` | Adds trust-boundary & data-classification model (`trust_boundaries`, ADR 0033), PII-in-logs signals (`observability_signals`), and SARIF security findings (`quality_sarif`) |
+   | `performance_efficiency` | `measurement_runs`, `runtime_profile`, `static_performance`, `search_definitions` | Adds imported runtime trace profiles (`runtime_profile`, ADR 0004) and static loop / N+1 analysis (`static_performance`, ADR 0035) |
+   | `reliability` | `test_results`, `coverage`, `mutation`, `measurement_runs`, `resilience_signals`, `observability_signals`, `search_definitions` | Adds hard defects (`reliability-tests-failed`, `reliability-flaky-tests`), static service resilience signals (`resilience_signals`: single replica, missing probes/limits, sync chains, shared-fate datastores) and missing telemetry signals (`observability_signals`) |
+   | `compatibility` | `api_contracts`, `data_contracts` | OpenAPI/GraphQL (`api_contracts`) and ODCS (`data_contracts`) contract checks |
+   | `portability` | `portability_signals` | Static portability and cloud lock-in signals (`portability_signals`: unpinned images, cloud SDK in domain, cloud providers) |
+   | `functional_suitability`, `usability`, `safety` | none | Still `not_assessable` by Svelo (no guessed assessments) |
+
+   `sub_attribute` narrows static structural findings and matching
+   advisories to the declared sub-characteristic.
+
+3. **Quantitative thresholds (`GoalThresholds` & `GoalThresholdBreach`).**
+   `ArchitectureGoal` gains optional `thresholds` (`GoalThresholds`,
+   `deny_unknown_fields`): `max_findings`, `max_failed_tests`,
+   `max_flaky_test_percent`, `min_coverage_percent`,
+   `min_mutation_killed_percent`, `max_p95_latency_ms`, `max_n_plus_one`,
+   `max_breaking_changes`, `max_propagation_cost`, `max_tangledness`,
+   `max_bus_factor_1_hotspots`, and `max_unpinned_images`.
+   - Unmeasured metrics record an explicit gap and never fabricate a
+     breach.
+   - Any breach adds a `GoalThresholdBreach` (`metric`, `actual`, `limit`,
+     `message`) to `GoalAssessment.threshold_breaches` and transitions the
+     goal status to `findings`.
+   - `arc42` chapter 10 (EN/DE) and `architecture_doc` render breaches as
+     a bounded, sanitized list (control chars, Unicode line separators,
+     HTML and Markdown syntax escaped) and omit the section when empty.
+
+4. **Opt-in CI gate, baseline ratchet and `accept-risk` ADR link.**
+   - `ArchitectureGoal` gains `enforce: bool` (default `false`). When
+     `enforce = true` — or globally via CLI `svelo check --fail-on-goal-findings`
+     or MCP `check` parameter `fail_on_goal_findings: true` (rejected when
+     combined with incremental `--changed` / `changed`) — matching goal
+     findings and threshold breaches are projected into deterministic
+     `FindingKind::QualityGoal` (`goal:*`) error findings (bounded per goal
+     and per run, never fed back into recursive goal assessment).
+   - `Baseline` gains `quality_goals: BTreeSet<String>` (backward-compatible
+     via `serde(default)`), ratcheting recorded `goal:*` findings and
+     emitting `Severity::Info` notices once resolved.
+   - Review register `accept-risk` decisions suppress a `FindingKind::QualityGoal`
+     finding only when paired with a valid `adr_link` (and non-expired
+     `expires_on`, matching ADR 0032's fitness-rule discipline).
