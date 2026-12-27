@@ -370,3 +370,114 @@ fn disk_tests_and_cfg_test_mod_scan_scale_linearly() {
         },
     );
 }
+
+#[test]
+fn cfg_test_scanner_handles_multibyte_and_invalid_utf8_in_block_comments() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_file(
+        dir.path(),
+        "crates/demo/src/utf8_comment.rs",
+        "/* café\n   日本語\n*/\n#[cfg(test)]\nmod utf8_helper;\n",
+    );
+    write_file(
+        dir.path(),
+        "crates/demo/src/utf8_comment/utf8_helper.rs",
+        "pub fn help() {}\n",
+    );
+    write_file(
+        dir.path(),
+        "crates/demo/src/nested_emoji.rs",
+        "pub fn work() {} /* /* 🚀\n*/\n*/\n#[cfg(test)]\nfn t() {}\n",
+    );
+    let invalid_path = dir.path().join("crates/demo/src/invalid_utf8_comment.rs");
+    fs::write(&invalid_path, b"/* \xff\xfe\n*/\n#[cfg(test)]\nfn t() {}\n")
+        .expect("write invalid utf8 fixture");
+
+    let targets = [
+        "demo/src/utf8_comment.rs",
+        "demo/src/utf8_comment/utf8_helper.rs",
+        "demo/src/nested_emoji.rs",
+        "demo/src/invalid_utf8_comment.rs",
+    ];
+    let graph = build_fan_in_graph(dir.path(), &[], "demo/src", &targets);
+    let out = assess_testability(dir.path(), &crates_config(false), &graph);
+
+    assert_eq!(
+        kpi_val(&out, "testability_signals.production_modules"),
+        Some(7.0),
+        "{:?}",
+        out.kpis
+    );
+    assert_eq!(
+        kpi_val(&out, "testability_signals.modules_with_tests"),
+        Some(3.0),
+        "{:?}",
+        out.kpis
+    );
+    assert_eq!(
+        kpi_val(&out, "testability_signals.untested_high_fan_in"),
+        Some(0.0),
+        "{:?}",
+        out.findings
+    );
+}
+
+#[test]
+fn disk_tests_walk_handles_wide_sibling_subdir_tree() {
+    #[cfg(unix)]
+    if std::env::var_os("SVELO_WIDE_TREE_CHILD").is_none() {
+        let exe = std::env::current_exe().expect("current test binary");
+        let out = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(r#"ulimit -Sn 256 2>/dev/null || true; exec "$@""#)
+            .arg("sh")
+            .arg(exe)
+            .arg("disk_tests_walk_handles_wide_sibling_subdir_tree")
+            .arg("--test-threads=1")
+            .env("SVELO_WIDE_TREE_CHILD", "1")
+            .output()
+            .expect("run wide-tree test under RLIMIT_NOFILE=256");
+        assert!(
+            out.status.success(),
+            "wide-tree test failed under RLIMIT_NOFILE=256:\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr),
+        );
+        return;
+    }
+
+    const SIBLING_DIRS: usize = 320;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut target_names = Vec::with_capacity(SIBLING_DIRS + 1);
+    for i in 0..SIBLING_DIRS {
+        write_file(
+            dir.path(),
+            &format!("crates/demo/tests/sub_{i:03}/mod_{i:03}.rs"),
+            "#[test]\nfn t() {}\n",
+        );
+        target_names.push(format!("demo/src/mod_{i:03}.rs"));
+    }
+    write_file(
+        dir.path(),
+        "crates/demo/tests/sub_000/nested/deep_mod.rs",
+        "#[test]\nfn deep() {}\n",
+    );
+    target_names.push("demo/src/deep_mod.rs".to_string());
+
+    let target_refs: Vec<&str> = target_names.iter().map(String::as_str).collect();
+    let graph = build_fan_in_graph(dir.path(), &[], "demo/src", &target_refs);
+    let out = assess_testability(dir.path(), &crates_config(true), &graph);
+
+    assert_eq!(
+        kpi_val(&out, "testability_signals.modules_with_tests"),
+        Some((SIBLING_DIRS + 1) as f64),
+        "{:?}",
+        out.kpis
+    );
+    assert_eq!(
+        kpi_val(&out, "testability_signals.untested_high_fan_in"),
+        Some(0.0),
+        "{:?}",
+        out.findings
+    );
+}
