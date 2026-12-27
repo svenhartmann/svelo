@@ -179,6 +179,8 @@ pub mod self_trace;
 mod arc42_file_tests;
 pub mod domain_chain;
 pub mod domain_model;
+#[cfg(test)]
+mod review_session_tests;
 pub use svelo_flow_common::extract_ctx;
 #[cfg(test)]
 mod rust_imports_tests;
