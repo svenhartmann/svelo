@@ -13,6 +13,7 @@ use svelo_core::{
 
 const UNSTABLE_INSTABILITY_CUTOFF: f32 = 0.7;
 const EPISTEMIC_LIMITATION: &str = "Hotspot profiles correlate static complexity, size, dependency instability, and bounded Git history; they are review prioritisation signals, not proof of defects or team expertise.";
+const SINGLE_AUTHOR_LIMITATION: &str = "Single-author repository (<= 1 distinct contributor in the analysed Git window): bus_factor_risk is suppressed and bus_factor_points contribute 0.0 to the composite score.";
 
 /// Per-node measured inputs for 5D hotspot archetype correlation.
 ///
@@ -39,12 +40,18 @@ pub fn classify_hotspots(
     thresholds: &HotspotThresholdsConfig,
     git_available: bool,
     complexity_available: bool,
+    repo_contributors: Option<usize>,
 ) -> HotspotProfilesReport {
-    let (unmeasured_dimensions, limitations) =
-        report_coverage(inputs, git_available, complexity_available);
+    let single_author_repo = git_available && repo_contributors.is_some_and(|n| n <= 1);
+    let (unmeasured_dimensions, limitations) = report_coverage(
+        inputs,
+        git_available,
+        complexity_available,
+        single_author_repo,
+    );
     let mut profiles: Vec<HotspotProfile> = inputs
         .iter()
-        .filter_map(|input| evaluate_node(input, thresholds))
+        .filter_map(|input| evaluate_node(input, thresholds, single_author_repo))
         .collect();
     profiles.sort_by(|a, b| {
         a.severity
@@ -64,9 +71,10 @@ pub fn classify_hotspots(
 fn evaluate_node(
     input: &HotspotInput,
     thresholds: &HotspotThresholdsConfig,
+    single_author_repo: bool,
 ) -> Option<HotspotProfile> {
-    let (archetypes, mut reasons) = match_archetypes(input, thresholds);
-    let score = composite_score(input, thresholds);
+    let (archetypes, mut reasons) = match_archetypes(input, thresholds, single_author_repo);
+    let score = composite_score(input, thresholds, single_author_repo);
     if score < thresholds.low && archetypes.is_empty() {
         return None;
     }
@@ -96,10 +104,11 @@ fn evaluate_node(
 fn match_archetypes(
     input: &HotspotInput,
     thresholds: &HotspotThresholdsConfig,
+    single_author_repo: bool,
 ) -> (Vec<HotspotArchetype>, Vec<String>) {
     let mut archetypes = Vec::new();
     let mut reasons = Vec::new();
-    if let Some(reason) = match_bus_factor_risk(input, thresholds) {
+    if !single_author_repo && let Some(reason) = match_bus_factor_risk(input, thresholds) {
         archetypes.push(HotspotArchetype::BusFactorRisk);
         reasons.push(reason);
     }
@@ -172,7 +181,11 @@ fn match_unstable_module(
     ))
 }
 
-fn composite_score(input: &HotspotInput, thresholds: &HotspotThresholdsConfig) -> f64 {
+fn composite_score(
+    input: &HotspotInput,
+    thresholds: &HotspotThresholdsConfig,
+    single_author_repo: bool,
+) -> f64 {
     let c_ratio = input
         .complexity
         .map_or(0.0, |c| scaled_ratio(c, thresholds.min_complexity));
@@ -186,7 +199,11 @@ fn composite_score(input: &HotspotInput, thresholds: &HotspotThresholdsConfig) -
         scaled_ratio(f64::from(d), f64::from(thresholds.min_active_days))
     });
     let exposure = c_ratio.max(l_ratio).max(ch_ratio).clamp(0.0, 1.0);
-    let bf_pts = bus_factor_points(input.bus_factor_50, thresholds.max_bus_factor, exposure);
+    let bf_pts = if single_author_repo {
+        0.0
+    } else {
+        bus_factor_points(input.bus_factor_50, thresholds.max_bus_factor, exposure)
+    };
     let structural_pts = structural_points(input.in_cycle, input.instability, exposure);
     let raw = c_ratio * 10.0
         + l_ratio * 7.5
@@ -295,6 +312,7 @@ fn report_coverage(
     inputs: &[HotspotInput],
     git_available: bool,
     complexity_available: bool,
+    single_author_repo: bool,
 ) -> (Vec<String>, Vec<String>) {
     let mut unmeasured = BTreeSet::new();
     let mut limitations = Vec::new();
@@ -317,6 +335,9 @@ fn report_coverage(
         );
     } else if !inputs.is_empty() {
         record_partial_git_coverage(inputs, &mut unmeasured, &mut limitations);
+    }
+    if single_author_repo {
+        limitations.push(SINGLE_AUTHOR_LIMITATION.into());
     }
     if !inputs.is_empty() && inputs.iter().all(|i| i.lines.is_none()) {
         unmeasured.insert("lines".into());
