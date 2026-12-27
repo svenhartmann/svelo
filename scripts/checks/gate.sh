@@ -30,15 +30,22 @@ crate|rdeps-lib)
     [ -n "$base" ] || usage
     shift 2
     files=$(git diff --name-only "$base"...HEAD) || die "cannot diff against $base"
-    touched=$(printf '%s\n' "$files" | sed -n 's#^crates/\([^/]*\)/.*#\1#p')
+    touched=$(
+        printf '%s\n' "$files" | sed -n 's#^crates/\([^/]*\)/.*#\1#p' | sort -u |
+            while IFS= read -r crate; do
+                if [ -f "crates/$crate/Cargo.toml" ]; then
+                    printf '%s\n' "$crate"
+                fi
+            done
+    )
     for crate in $touched "$@"; do
         tree=$(cargo tree --workspace -i "$crate" -e normal,build,dev --prefix none --format '{p}') ||
             die "cargo tree failed for $crate"
         pkgs="$pkgs $(printf '%s\n' "$tree" | awk '{print $1}')"
     done
     # svelo-desktop contract tests (help_ui.rs, quality_ui/empty.rs) read
-    # svelo-cli/src/args.rs and svelo-mcp/src directly without a Cargo edge.
-    if printf '%s\n' "$touched" | grep -qxE 'svelo-cli|svelo-mcp'; then
+    # svelo-cli/src/args.rs and svelo-cli/src/mcp directly without a Cargo edge.
+    if printf '%s\n' "$touched" | grep -qx 'svelo-cli'; then
         pkgs="$pkgs svelo-desktop"
     fi
     # Repo policy changes in .svelo/svelo.toml exercise svelo-cli.
@@ -144,7 +151,7 @@ if [ "$mode" = full ]; then
     run mcp-smoke run_mcp_smoke --db
 elif [ "$mode" = crate ]; then
     need_mcp_smoke=0
-    if printf '%s\n' "$pkgs" | grep -qxE 'svelo-cli|svelo-mcp'; then
+    if printf '%s\n' "$pkgs" | grep -qx 'svelo-cli'; then
         need_mcp_smoke=1
     elif printf '%s\n' "$files" | grep -qE '^scripts/integration/'; then
         need_mcp_smoke=1

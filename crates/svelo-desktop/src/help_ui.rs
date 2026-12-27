@@ -170,7 +170,7 @@ mod tests {
     fn the_mcp_tab_names_existing_tools() {
         let slint = read("../svelo-desktop-ui/ui/help_dialog.slint");
         // The tools are spread over the server's modules.
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../svelo-mcp/src");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../svelo-cli/src/mcp");
         let server: String = std::fs::read_dir(dir)
             .expect("mcp sources")
             .flatten()

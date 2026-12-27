@@ -1,6 +1,6 @@
 [package]
 name = "svelo-cli"
-description = "L3: the `svelo` command-line interface."
+description = "L3: the `svelo` command-line interface and integrated stdio MCP server."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,10 +12,16 @@ path = "src/main.rs"
 
 [dependencies]
 svelo-engine = { path = "../svelo-engine" }
-svelo-mcp = { path = "../svelo-mcp" }
 svelo-update = { path = "../svelo-update" }
 clap = { version = "4", features = ["derive"] }
+# Official Rust MCP SDK (Kap. 10, ADR 0037). Features: server role, the
+# #[tool]/#[tool_router] macros and the tokio stdio transport; `schemars`
+# pulls in the schemars re-export `rmcp::schemars` used for input schemas.
+rmcp = { version = "3.7", features = ["server", "macros", "transport-io", "schemars"] }
+serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+tokio = { version = "1", features = ["rt", "macros", "io-std", "io-util"] }
+anyhow = "1"
 
 [dev-dependencies]
 assert_cmd = "2"
@@ -26,7 +32,7 @@ tar.workspace = true
 tempfile.workspace = true
 
 [features]
-db = ["svelo-engine/db", "svelo-mcp/db"]
+db = ["svelo-engine/db"]
 
 [[test]]
 name = "all"

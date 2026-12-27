@@ -19,7 +19,6 @@ members = [
     "crates/svelo-flow-rust",
     "crates/svelo-flow-server",
     "crates/svelo-flow-web",
-    "crates/svelo-mcp",
     "crates/svelo-report",
     "crates/svelo-search",
     "crates/svelo-semantic",

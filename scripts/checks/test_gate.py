@@ -111,11 +111,14 @@ class GateTest(unittest.TestCase):
         self.assertRegex(result.stdout, r"(?m)^architecture=0 ")
 
     def test_cli_or_mcp_diff_includes_desktop_contract_tests(self):
-        for diff in ("crates/svelo-cli/src/args.rs\n", "crates/svelo-mcp/src/tools.rs\n"):
+        for diff in ("crates/svelo-cli/src/args.rs\n", "crates/svelo-cli/src/mcp/tools.rs\n"):
             result = self.gate("crate", "integ/x", diff=diff)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             calls = self.calls()
             self.assertTrue(any("-p svelo-desktop" in c for c in calls), diff)
+
+    def test_gate_no_longer_references_removed_svelo_mcp_crate(self):
+        self.assertNotIn("svelo-mcp", GATE.read_text(encoding="utf-8"))
 
     def test_unknown_base_or_crate_stops_before_any_check(self):
         for fail in ("git diff", "cargo tree"):
@@ -184,7 +187,7 @@ class GateTest(unittest.TestCase):
             f"python3 scripts/integration/test_branch_mcp.py {svelo_bin}",
         )
         for diff in (
-            "crates/svelo-mcp/src/tools.rs\n",
+            "crates/svelo-cli/src/mcp/tools.rs\n",
             "crates/svelo-cli/src/args.rs\n",
             "scripts/integration/smoke_cli.py\n",
         ):
@@ -216,6 +219,30 @@ class GateTest(unittest.TestCase):
         result = self.gate("rdeps-lib", "integ/x", diff="crates/svelo-cli/src/args.rs\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("mcp-smoke=", result.stdout)
+
+    def test_crate_gate_skips_deleted_diff_crates_but_fails_closed_on_explicit_args(self):
+        fail_deleted = "cargo tree --workspace -i svelo-deleted"
+        diff = (
+            "crates/svelo-deleted/Cargo.toml\n"
+            "crates/svelo-deleted/src/lib.rs\n"
+            "crates/svelo-search/src/x.rs\n"
+            "crates/svelo-search/src/y.rs\n"
+        )
+        result = self.gate("crate", "integ/x", diff=diff, fail=fail_deleted)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.calls()
+        self.assertFalse(any("-i svelo-deleted" in c for c in calls), calls)
+        search_tree = "cargo tree --workspace -i svelo-search -e normal,build,dev --prefix none --format {p}"
+        self.assertEqual(calls.count(search_tree), 1, calls)
+
+        (self.dir / "calls").unlink()
+        explicit = self.gate(
+            "crate", "integ/x", "svelo-deleted", diff="crates/svelo-search/src/x.rs\n", fail=fail_deleted
+        )
+        self.assertEqual(explicit.returncode, 2, explicit.stdout + explicit.stderr)
+        self.assertNotIn("fmt=", explicit.stdout)
+        self.assertIn("cargo tree failed for svelo-deleted", explicit.stderr)
+        self.assertTrue(any("-i svelo-deleted" in c for c in self.calls()))
 
 
 if __name__ == "__main__":

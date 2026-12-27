@@ -55,3 +55,4 @@ not rewritten after the fact; a later change is noted here or in a new record.
 | [0034](0034-bounded-context-clustering.md) | Monolith decomposition and Conway's-Law clustering (bounded-context proposals) |
 | [0035](0035-deep-analysis-and-graph-constraints.md) | Deep static analysis and declarative graph constraints |
 | [0036](0036-hub-gini-degree-calibration.md) | Calibrate `hub_gini` to unweighted module-edge fan-in degree |
+| [0037](0037-mcp-module-in-cli.md) | Integrate `svelo-mcp` as the `mcp` module in `svelo-cli` |

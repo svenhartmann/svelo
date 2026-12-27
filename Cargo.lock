@@ -5295,16 +5295,19 @@ dependencies = [
 name = "svelo-cli"
 version = "0.5.0"
 dependencies = [
+ "anyhow",
  "assert_cmd",
  "clap",
  "flate2",
+ "rmcp",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "svelo-engine",
- "svelo-mcp",
  "svelo-update",
  "tar",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -5513,19 +5516,6 @@ dependencies = [
  "svelo-flow-common",
  "tempfile",
  "toml",
-]
-
-[[package]]
-name = "svelo-mcp"
-version = "0.5.0"
-dependencies = [
- "anyhow",
- "rmcp",
- "serde",
- "serde_json",
- "svelo-engine",
- "tempfile",
- "tokio",
 ]
 
 [[package]]
