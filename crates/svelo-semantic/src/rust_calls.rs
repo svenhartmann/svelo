@@ -9,7 +9,7 @@
 //! - closures belong to their function one nesting level deeper; nested `fn` items
 //!   and `#[cfg(test)]`/`#[test]` code are not measured.
 //! - macro arguments count when they parse as expressions; other bodies stay opaque.
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ffi::OsStr;
 use std::path::Path;
 
@@ -667,6 +667,143 @@ struct Collected {
     parsed: Parsed,
 }
 
+impl Collected {
+    fn measure_source(&mut self, idx: usize, report: &mut CallAnalysis) {
+        let source = &self.sources[idx];
+        let Some((_, syntax)) = self.parsed.syntax.get(&source.rel_path) else {
+            return;
+        };
+        let package = source.stripped.rsplit_once('/').map_or("", |(dir, _)| dir);
+        Collector {
+            file: &source.stripped,
+            rel_path: &source.rel_path,
+            package,
+            report,
+            metrics: &mut self.metrics,
+            method_loops: &mut self.method_loops,
+            site_loops: &mut self.site_loops,
+            sites: &mut self.sites,
+            types: &mut self.types,
+        }
+        .items(&syntax.items, "");
+    }
+}
+
+struct RustTestModGraph<'a> {
+    known: &'a HashSet<String>,
+    inner_test: HashSet<String>,
+    has_parent: HashSet<String>,
+    test_seeds: HashSet<String>,
+    prod_children: HashMap<String, Vec<String>>,
+    all_children: HashMap<String, Vec<String>>,
+}
+
+impl<'a> RustTestModGraph<'a> {
+    fn excluded_files(known: &'a HashSet<String>, parsed: &Parsed) -> HashSet<String> {
+        let mut graph = Self {
+            known,
+            inner_test: HashSet::new(),
+            has_parent: HashSet::new(),
+            test_seeds: HashSet::new(),
+            prod_children: HashMap::new(),
+            all_children: HashMap::new(),
+        };
+        let mut files = Vec::with_capacity(parsed.syntax.len());
+        for (rel_path, (_, syntax)) in &parsed.syntax {
+            let norm_rel = normalize_rel(rel_path);
+            let is_inner_test = test_only(&syntax.attrs);
+            if is_inner_test {
+                graph.inner_test.insert(norm_rel.clone());
+                graph.test_seeds.insert(norm_rel.clone());
+            }
+            let mut mod_stack = Vec::new();
+            graph.scan_items(&norm_rel, &syntax.items, &mut mod_stack, is_inner_test);
+            files.push(norm_rel);
+        }
+        graph.resolve_excluded(&files)
+    }
+
+    fn scan_items(
+        &mut self,
+        parent_rel: &str,
+        items: &[Item],
+        mod_stack: &mut Vec<String>,
+        in_test: bool,
+    ) {
+        for item in items {
+            let Item::Mod(node) = item else {
+                continue;
+            };
+            let mod_test = in_test || test_only(&node.attrs);
+            if let Some((_, inner)) = &node.content {
+                mod_stack.push(node.ident.to_string());
+                self.scan_items(parent_rel, inner, mod_stack, mod_test);
+                mod_stack.pop();
+                continue;
+            }
+            let Some(child) = RustExclusionScanner::resolve_out_of_line_mod(
+                self.known, parent_rel, mod_stack, node,
+            ) else {
+                continue;
+            };
+            self.has_parent.insert(child.clone());
+            self.all_children
+                .entry(parent_rel.to_owned())
+                .or_default()
+                .push(child.clone());
+            if mod_test {
+                self.test_seeds.insert(child);
+            } else {
+                self.prod_children
+                    .entry(parent_rel.to_owned())
+                    .or_default()
+                    .push(child);
+            }
+        }
+    }
+
+    fn bfs(
+        seeds: impl IntoIterator<Item = String>,
+        edges: &HashMap<String, Vec<String>>,
+        blocked: Option<&HashSet<String>>,
+    ) -> HashSet<String> {
+        let mut visited = HashSet::new();
+        let mut queue = VecDeque::new();
+        for seed in seeds {
+            if blocked.is_none_or(|b| !b.contains(&seed)) && visited.insert(seed.clone()) {
+                queue.push_back(seed);
+            }
+        }
+        while let Some(file) = queue.pop_front() {
+            let Some(children) = edges.get(&file) else {
+                continue;
+            };
+            for child in children {
+                if blocked.is_none_or(|b| !b.contains(child)) && visited.insert(child.clone()) {
+                    queue.push_back(child.clone());
+                }
+            }
+        }
+        visited
+    }
+
+    fn resolve_excluded(self, files: &[String]) -> HashSet<String> {
+        if self.test_seeds.is_empty() {
+            return HashSet::new();
+        }
+        let test_reachable = Self::bfs(self.test_seeds, &self.all_children, None);
+        let prod_roots = files
+            .iter()
+            .filter(|f| !self.inner_test.contains(*f) && !self.has_parent.contains(*f))
+            .cloned();
+        let prod_reachable = Self::bfs(prod_roots, &self.prod_children, Some(&self.inner_test));
+        test_reachable
+            .into_iter()
+            .filter(|file| !prod_reachable.contains(file))
+            .collect()
+    }
+}
+
 #[tracing::instrument(skip_all)]
 fn collect(
     root: &Path,
@@ -675,7 +812,15 @@ fn collect(
     report: &mut CallAnalysis,
 ) -> Collected {
     let mut collected = Collected::default();
-    for file in files.iter().filter(|file| file.lang == Lang::Rust) {
+    let rust_files: Vec<&svelo_extract::SourceFile> = files
+        .iter()
+        .filter(|file| file.lang == Lang::Rust)
+        .collect();
+    let known: HashSet<String> = rust_files
+        .iter()
+        .map(|file| normalize_rel(&file.rel_path))
+        .collect();
+    for file in rust_files {
         report.files += 1;
         let stripped = strip_root(&file.rel_path, &config.project.source_roots);
         let package = stripped
@@ -703,20 +848,6 @@ fn collect(
                 continue;
             }
         };
-        if !test_only(&syntax.attrs) {
-            Collector {
-                file: &stripped,
-                rel_path: &file.rel_path,
-                package: &package,
-                report,
-                metrics: &mut collected.metrics,
-                method_loops: &mut collected.method_loops,
-                site_loops: &mut collected.site_loops,
-                sites: &mut collected.sites,
-                types: &mut collected.types,
-            }
-            .items(&syntax.items, "");
-        }
         let parsed = &mut collected.parsed;
         parsed
             .stripped
@@ -729,6 +860,12 @@ fn collect(
             stripped,
             text,
         });
+    }
+    let excluded = RustTestModGraph::excluded_files(&known, &collected.parsed);
+    for idx in 0..collected.sources.len() {
+        if !excluded.contains(&normalize_rel(&collected.sources[idx].rel_path)) {
+            collected.measure_source(idx, report);
+        }
     }
     collected
 }
@@ -1108,7 +1245,7 @@ impl RustExclusionScanner<'_> {
             mod_stack.pop();
             return;
         }
-        if let Some(child) = self.resolve_out_of_line_mod(ctx.rel, mod_stack, node) {
+        if let Some(child) = Self::resolve_out_of_line_mod(&self.known, ctx.rel, mod_stack, node) {
             self.mod_children
                 .entry(ctx.rel.to_owned())
                 .or_default()
@@ -1120,16 +1257,12 @@ impl RustExclusionScanner<'_> {
     }
 
     fn resolve_out_of_line_mod(
-        &self,
+        known: &HashSet<String>,
         parent_rel: &str,
         mod_stack: &[String],
         node: &syn::ItemMod,
     ) -> Option<String> {
         let (dir, filename) = parent_rel.rsplit_once('/').unwrap_or(("", parent_rel));
-        if let Some(explicit) = path_attr_value(&node.attrs) {
-            let joined = join_rel_path(dir, &explicit);
-            return self.known.contains(&joined).then_some(joined);
-        }
         let stem = filename.strip_suffix(".rs").unwrap_or(filename);
         let mut base = if dir.is_empty() {
             String::new()
@@ -1142,13 +1275,21 @@ impl RustExclusionScanner<'_> {
         for seg in mod_stack {
             base = join_rel_path(&base, seg);
         }
+        if let Some(explicit) = path_attr_value(&node.attrs) {
+            let from_dir = join_rel_path(dir, &explicit);
+            if known.contains(&from_dir) {
+                return Some(from_dir);
+            }
+            let from_base = join_rel_path(&base, &explicit);
+            return known.contains(&from_base).then_some(from_base);
+        }
         let mod_name = node.ident.to_string();
         let file_cand = join_rel_path(&base, &format!("{mod_name}.rs"));
-        if self.known.contains(&file_cand) {
+        if known.contains(&file_cand) {
             return Some(file_cand);
         }
         let dir_cand = join_rel_path(&base, &format!("{mod_name}/mod.rs"));
-        self.known.contains(&dir_cand).then_some(dir_cand)
+        known.contains(&dir_cand).then_some(dir_cand)
     }
 
     fn propagate_gated_files(&mut self) {
