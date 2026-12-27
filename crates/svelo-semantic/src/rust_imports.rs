@@ -54,6 +54,7 @@ struct Import {
 }
 struct Unit<'a> {
     sources: &'a BTreeMap<String, (String, syn::File)>,
+    unparsed: &'a BTreeSet<String>,
     names: BTreeMap<Vec<String>, BTreeSet<String>>,
     modules: BTreeMap<Vec<String>, BTreeSet<String>>,
     aliases: globs::AliasMap,
@@ -72,9 +73,13 @@ struct Unit<'a> {
     edges: Vec<Edge>,
 }
 impl<'a> Unit<'a> {
-    fn new(sources: &'a BTreeMap<String, (String, syn::File)>) -> Self {
+    fn new(
+        sources: &'a BTreeMap<String, (String, syn::File)>,
+        unparsed: &'a BTreeSet<String>,
+    ) -> Self {
         Self {
             sources,
+            unparsed,
             names: BTreeMap::new(),
             modules: BTreeMap::new(),
             aliases: globs::AliasMap::default(),
@@ -340,13 +345,16 @@ impl Scanner<'_, '_> {
                 self.directory.join(name).join("mod.rs"),
             ]
         };
-        let targets: Vec<_> = candidates
+        let normalized: Vec<_> = candidates
             .iter()
             .filter_map(|path| normalize(path))
-            .filter(|path| self.unit.sources.contains_key(path))
+            .collect();
+        let targets: Vec<_> = normalized
+            .iter()
+            .filter(|path| self.unit.sources.contains_key(path.as_str()))
             .collect();
         if targets.len() == 1 {
-            let target = &targets[0];
+            let target = targets[0];
             let line = item.span().start().line as u32;
             self.unit.edges.push((
                 self.file.to_string(),
@@ -358,7 +366,11 @@ impl Scanner<'_, '_> {
                 },
             ));
             self.unit.file(target, module, module_directory(target));
-        } else if targets.is_empty() {
+        } else if targets.is_empty()
+            && !normalized
+                .iter()
+                .any(|path| self.unit.unparsed.contains(path.as_str()))
+        {
             self.unit
                 .modules
                 .entry(module.clone())
@@ -572,7 +584,9 @@ pub struct CrateItems<'a> {
 }
 impl<'a> CrateItems<'a> {
     pub fn new(sources: &'a BTreeMap<String, (String, syn::File)>) -> Self {
-        let (units, _) = units(sources, None, MAX_GLOB_ALIASES.into()).unwrap_or_default();
+        static EMPTY_UNPARSED: BTreeSet<String> = BTreeSet::new();
+        let (units, _) =
+            units(sources, &EMPTY_UNPARSED, None, MAX_GLOB_ALIASES.into()).unwrap_or_default();
         let mut owner = BTreeMap::new();
         for (index, (_, unit)) in units.iter().enumerate() {
             for file in unit.roots.keys() {
@@ -795,26 +809,22 @@ type UnitsResult<'a> = (Vec<(String, Unit<'a>)>, Vec<globs::GlobLimitHit>);
 /// source file as its own root rather than guessing another crate's scope.
 fn units<'a>(
     sources: &'a BTreeMap<String, (String, syn::File)>,
+    unparsed: &'a BTreeSet<String>,
     deadline: Option<Instant>,
     glob_limits: globs::GlobLimits,
 ) -> Option<UnitsResult<'a>> {
-    let mut roots: Vec<_> = sources
+    let is_root = |p: &String| {
+        matches!(
+            Path::new(p).file_name().and_then(|p| p.to_str()),
+            Some("lib.rs" | "main.rs")
+        )
+    };
+    let roots: Vec<_> = sources
         .keys()
-        .filter(|p| {
-            matches!(
-                Path::new(p).file_name().and_then(|p| p.to_str()),
-                Some("lib.rs" | "main.rs")
-            )
-        })
+        .filter(|p| is_root(p))
+        .chain(sources.keys().filter(|p| !is_root(p)))
         .cloned()
         .collect();
-    let root_set: std::collections::HashSet<String> = roots.iter().cloned().collect();
-    roots.extend(
-        sources
-            .keys()
-            .filter(|p| !root_set.contains(p.as_str()))
-            .cloned(),
-    );
     let mut visited = BTreeSet::new();
     let mut units = Vec::new();
     let mut glob_limited = Vec::new();
@@ -822,7 +832,7 @@ fn units<'a>(
         if visited.contains(&file) {
             continue;
         }
-        let mut unit = Unit::new(sources);
+        let mut unit = Unit::new(sources, unparsed);
         unit.file(&file, Vec::new(), module_directory(&file));
         let globs = unit
             .imports
@@ -932,13 +942,17 @@ pub(crate) fn resolve_files(
     )
 }
 
-pub(crate) fn resolve_files_with_glob_limit(
+struct ParsedSources {
+    sources: BTreeMap<String, (String, syn::File)>,
+    unparsed: BTreeSet<String>,
+    warnings: Vec<String>,
+}
+
+fn parse_sources(
     root: &Path,
     files: &[ScannedFile],
     deadline: Option<Instant>,
-    glob_limits: impl Into<GlobLimits>,
-) -> Result<Option<Resolved>, SveloError> {
-    let glob_limits = glob_limits.into();
+) -> Result<Option<ParsedSources>, SveloError> {
     let rs_files: Vec<&ScannedFile> = files.iter().filter(|f| f.lang == "rs").collect();
     let read_chunks = svelo_flow_common::parallel::map_chunks(&rs_files, 16, |chunk| {
         let mut out = Vec::with_capacity(chunk.len());
@@ -950,6 +964,7 @@ pub(crate) fn resolve_files_with_glob_limit(
         Ok::<_, SveloError>(out)
     });
     let mut sources = BTreeMap::new();
+    let mut unparsed = BTreeSet::new();
     let mut warnings = Vec::new();
     for chunk in read_chunks {
         for (file, source) in chunk? {
@@ -960,18 +975,43 @@ pub(crate) fn resolve_files_with_glob_limit(
                 Ok(syntax) => {
                     sources.insert(file.rel_path.clone(), (source, syntax));
                 }
-                Err(error) => warnings.push(format!(
-                    "Rust import analysis could not parse {}: {error}",
-                    file.stripped
-                )),
+                Err(error) => {
+                    unparsed.insert(file.rel_path.clone());
+                    warnings.push(format!(
+                        "Rust import analysis could not parse {}: {error}",
+                        file.stripped
+                    ));
+                }
             }
         }
     }
+    Ok(Some(ParsedSources {
+        sources,
+        unparsed,
+        warnings,
+    }))
+}
+
+pub(crate) fn resolve_files_with_glob_limit(
+    root: &Path,
+    files: &[ScannedFile],
+    deadline: Option<Instant>,
+    glob_limits: impl Into<GlobLimits>,
+) -> Result<Option<Resolved>, SveloError> {
+    let glob_limits = glob_limits.into();
+    let Some(ParsedSources {
+        sources,
+        unparsed,
+        mut warnings,
+    }) = parse_sources(root, files, deadline)?
+    else {
+        return Ok(None);
+    };
     let names: BTreeMap<_, _> = files
         .iter()
         .map(|f| (f.rel_path.clone(), f.stripped.clone()))
         .collect();
-    let Some((mut units, glob_limited)) = units(&sources, deadline, glob_limits) else {
+    let Some((mut units, glob_limited)) = units(&sources, &unparsed, deadline, glob_limits) else {
         return Ok(None);
     };
     for hit in glob_limited {
@@ -995,4 +1035,64 @@ pub(crate) fn resolve_files_with_glob_limit(
         })
         .collect();
     Ok(Some((edges, warnings)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unparsed_out_of_line_mod_does_not_synthesize_owner_edge() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let entries = [
+            (
+                "src/lib.rs",
+                "pub mod broken;\n#[path = \"bad_path.rs\"]\npub mod explicit;\npub mod excluded;\npub mod caller;\n",
+            ),
+            ("src/broken.rs", "fn broken( { not valid rust"),
+            ("src/bad_path.rs", "fn bad_path( { not valid rust"),
+            (
+                "src/caller.rs",
+                "use crate::broken::X;\nuse crate::explicit::Y;\nuse crate::excluded::Z;\n",
+            ),
+        ];
+        std::fs::create_dir_all(dir.path().join("src")).expect("mkdir");
+        let files: Vec<ScannedFile> = entries
+            .iter()
+            .map(|(rel, content)| {
+                std::fs::write(dir.path().join(rel), content).expect("write");
+                ScannedFile {
+                    rel_path: (*rel).into(),
+                    stripped: (*rel).into(),
+                    prefix: String::new(),
+                    node_name: (*rel).into(),
+                    lang: "rs",
+                    extraction: Default::default(),
+                }
+            })
+            .collect();
+        let (edges, warnings) = edges(dir.path(), &files).expect("edges");
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("could not parse src/broken.rs")),
+            "{warnings:?}"
+        );
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("could not parse src/bad_path.rs")),
+            "{warnings:?}"
+        );
+        assert!(
+            !warnings.iter().any(|w| w.contains("crate::excluded::Z")),
+            "{warnings:?}"
+        );
+        let caller_to_lib: Vec<_> = edges
+            .iter()
+            .filter(|(from, to, _)| from == "src/caller.rs" && to == "src/lib.rs")
+            .collect();
+        assert_eq!(caller_to_lib.len(), 1, "{caller_to_lib:?}");
+        assert!(caller_to_lib[0].2.raw.contains("crate::excluded::Z"));
+    }
 }
