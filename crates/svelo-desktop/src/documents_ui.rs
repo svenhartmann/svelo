@@ -775,4 +775,91 @@ mod tests {
         layout.navigate("start");
         assert_eq!(LazyTabs::claim_visible((doc_a, 1), &layout), vec!["start"]);
     }
+
+    #[test]
+    fn lazy_tabs_claim_visible_handles_split_panes_doc_switch_and_non_lazy_tabs() {
+        LAZY_SHOWN.with_borrow_mut(|s| *s = LazyShown::default());
+        let doc_a = DocId::default();
+        let doc_b = with_store(|s| s.open(Path::new("/tmp/svelo-lazy-test-b")).0);
+        let mut layout = Layout::default();
+        layout.navigate("graph");
+        assert!(LazyTabs::claim_visible((doc_a, 0), &layout).is_empty());
+
+        layout.navigate("database");
+        let _ = layout.split_right(Some("elasticsearch"), None);
+        assert_eq!(
+            LazyTabs::claim_visible((doc_a, 0), &layout),
+            vec!["database"]
+        );
+
+        let _ = layout.split_right(Some("quality"), None);
+        assert_eq!(
+            LazyTabs::claim_visible((doc_a, 0), &layout),
+            vec!["quality"]
+        );
+
+        // Switching document resets claimed tabs and claims all visible lazy tabs once.
+        let claimed = LazyTabs::claim_visible((doc_b, 0), &layout);
+        assert_eq!(claimed, vec!["database", "quality"]);
+    }
+
+    #[test]
+    fn index_converts_non_negative_and_rejects_negative() {
+        assert_eq!(index(0), 0);
+        assert_eq!(index(7), 7);
+        assert_eq!(index(-1), usize::MAX);
+    }
+
+    #[test]
+    fn documents_ui_and_submodules_keep_non_child_fan_out_below_twelve() {
+        use std::collections::{BTreeMap, HashSet};
+        use svelo_engine::core::NodeKind;
+
+        let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let loaded = load_config(None, crate_dir).expect("desktop config");
+        let run = analyze_run_quiet(crate_dir, &loaded, Level::File).expect("file graph");
+        let nodes: BTreeMap<_, _> = run.graph.nodes.iter().map(|n| (n.id, n)).collect();
+        let mut out: BTreeMap<&str, HashSet<&str>> = BTreeMap::new();
+        for edge in &run.graph.edges {
+            let (Some(from), Some(to)) = (nodes.get(&edge.from), nodes.get(&edge.to)) else {
+                continue;
+            };
+            if from.id == to.id || from.kind != NodeKind::File || to.kind != NodeKind::File {
+                continue;
+            }
+            let prefix = format!("{}/", from.name.trim_end_matches(".rs"));
+            let is_test = to.name.ends_with("_tests.rs")
+                || to.name.ends_with("_check.rs")
+                || to.name.contains("/tests/");
+            if !to.name.starts_with(&prefix) && !is_test {
+                out.entry(from.name.as_str()).or_default().insert(&to.name);
+            }
+        }
+        let targets: Vec<&str> = run
+            .graph
+            .nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::File)
+            .map(|n| n.name.as_str())
+            .filter(|p| {
+                let rel = p.strip_prefix("src/").unwrap_or(p);
+                (rel == "documents_ui.rs" || rel.starts_with("documents_ui/"))
+                    && !rel.ends_with("_tests.rs")
+            })
+            .collect();
+        assert!(!targets.is_empty(), "expected documents_ui files in graph");
+        for file in targets {
+            let rel = file.strip_prefix("src/").unwrap_or(file);
+            let extra = usize::from(
+                std::fs::read_to_string(crate_dir.join("src").join(rel))
+                    .unwrap_or_default()
+                    .contains("svelo_engine"),
+            );
+            let fan_out = out.get(file).map_or(0, HashSet::len) + extra;
+            assert!(
+                fan_out < 12,
+                "{file} non-child fan_out={fan_out} must be < 12"
+            );
+        }
+    }
 }
