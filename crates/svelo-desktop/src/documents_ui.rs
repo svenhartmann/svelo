@@ -1,81 +1,41 @@
 //! Document tabs in the window: open a project, analyse it on a worker
 //! thread, switch, close. The store itself is [`documents`]. Opening,
 //! switching and closing update the recent list, the session and the
-//! project's last view in the settings ([`settings_file`]).
+//! project's last view in the settings (`session`).
 //!
 //! Every tab's `show(ui, &Loaded)` runs when a document with a finished
 //! analysis becomes active: after its analysis and on every switch. Tabs
 //! that keep their state in [`documents`] only push it again then.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+mod analysis;
+mod session;
+mod tabs;
 
-use slint::{ComponentHandle, SharedString};
-use svelo_engine::{Level, analyze_run_quiet, collect_review_sources, load_config};
+use std::path::PathBuf;
 
-use crate::context::{Analysis, Loaded};
-use crate::documents::{self, DocId, Status, Store, SubProject, with_store};
-use crate::documents_set::{self, Target, target};
-use crate::graph_ui;
-use crate::panes::Layout;
-use crate::panes_ui;
-use crate::settings::{self, ProjectView, Session};
-use crate::settings_file;
-use crate::tab_support::{self, Shared, Texts, Topology, model as vec_model};
-use crate::ui::{AppWindow, DocItem, RecentItem, SubProjectItem};
-use crate::{
-    architecture_ui, calls_ui, file_ui, instances, matrix_ui, quality_ui, reanalyze_ui, runtime_ui,
-    security_ui, services_ui, start_ui,
-};
+use slint::SharedString;
+
+use crate::documents::{self, Status, SubProject, with_store};
+use crate::documents_set::{Target, target};
+use crate::settings_view_ui;
+use crate::tab_support::{Texts, model as vec_model};
+use crate::ui::{AppWindow, DocItem, SubProjectItem};
+
+pub use crate::tab_support::with_ui;
+pub use session::{push_recent, save_view};
 
 /// Register the callbacks of the document strip and of every tab.
 pub fn wire(ui: &AppWindow) {
-    LazyTabs::wire_tabs(ui);
-    let again = with_ui(ui, |ui, ()| {
-        if let Some((id, root)) = reanalyze_ui::admit(ui) {
-            spawn_analysis(ui, id, root);
-        }
-    });
-    ui.on_analyze_again(move || again(()));
-    reanalyze_ui::watch(ui);
+    tabs::LazyTabs::wire_tabs(ui);
+    analysis::wire(ui, refresh, push_strip);
     ui.on_select_doc(with_ui(ui, |ui, i: i32| activate(ui, index(i))));
     ui.on_open_sub_project(with_ui(ui, |ui, i: i32| open_sub_project(ui, index(i))));
     let add = with_ui(ui, |ui, ()| pick_folder(ui));
     ui.on_add_doc(move || add(()));
     let strip = with_ui(ui, |ui, ()| push_strip(ui));
     documents::on_dirty_changed(move || strip(()));
-    // The window opens without waiting for rust-analyzer. Once its run for
-    // a root is done, that root's documents are analysed again; the views
-    // keep showing the first analysis meanwhile.
-    let weak = ui.as_weak();
-    svelo_engine::index_rust_in_background(move |root| {
-        let (weak, root) = (weak.clone(), root.to_path_buf());
-        let _ = slint::invoke_from_event_loop(move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let docs = with_store(|s| {
-                s.docs()
-                    .iter()
-                    .map(|d| (d.id, d.root.clone()))
-                    .collect::<Vec<_>>()
-            });
-            for (id, _) in docs.into_iter().filter(|(_, r)| *r == root) {
-                spawn_analysis(&ui, id, root.clone());
-            }
-        });
-    });
-    // Notice 2 reads "Could not save the changes: …" (`ui/app.slint`).
-    settings_file::on_error(with_ui(ui, |ui, e: String| {
-        ui.set_notice_kind(2);
-        ui.set_notice(e.into());
-    }));
+    session::wire_errors(ui);
 }
-
-pub use crate::tab_support::with_ui;
 
 pub fn index(i: i32) -> usize {
     usize::try_from(i).unwrap_or(usize::MAX)
@@ -87,11 +47,11 @@ const OPEN_FAILED: i32 = 16;
 /// Open a project folder, or a project set file, as the active document;
 /// analyse it if it is new. A set file that is not valid is a notice.
 pub fn open(ui: &AppWindow, path: PathBuf) {
-    crate::settings_view_ui::flush_typing();
+    settings_view_ui::flush_typing();
     let target = match target(&path) {
         Ok(t) => t,
         Err(e) => {
-            svelo_engine::self_trace::tracing::error!(path = %path.display(), "open failed: {e}");
+            analysis::log_open_error(&path, &e);
             ui.set_notice_kind(OPEN_FAILED);
             ui.set_notice(e.into());
             return;
@@ -113,68 +73,22 @@ pub fn open(ui: &AppWindow, path: PathBuf) {
         }
     });
     if new {
-        seed_view(id, &entry);
-        spawn_analysis(ui, id, root);
+        session::seed_view(id, &entry);
+        analysis::spawn(ui, id, root, refresh, push_strip);
     }
-    settings_file::edit(|s| s.add_recent(&entry));
-    record_session();
+    session::add_recent(&entry);
+    session::record_session();
     push_recent(ui);
     refresh(ui);
-}
-
-/// A newly opened project shows the view it had when it was last open.
-fn seed_view(id: DocId, root: &Path) {
-    let Some(view) = settings_file::get(|s| s.project(root).cloned()) else {
-        return;
-    };
-    // A file written before panes has the Graph's display per project.
-    let layout = view.layout.unwrap_or_else(|| {
-        let mut l = Layout::single(&view.tab);
-        l.panes[0].tabs[0].display = view.display;
-        l
-    });
-    documents::set_state(id, layout);
-}
-
-/// The open documents as the session; a set is its file.
-fn session_of(s: &Store) -> Session {
-    Session {
-        documents: s.docs().iter().map(|d| d.entry().to_path_buf()).collect(),
-        active: s.active_index().unwrap_or(0),
-    }
-}
-
-/// Store the open documents as the session.
-fn record_session() {
-    let session = with_store(|s| session_of(s));
-    settings_file::update(|s| s.session = Some(session));
-}
-
-/// Show the recent projects in the menu and on the start screen.
-pub fn push_recent(ui: &AppWindow) {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let items: Vec<RecentItem> = settings_file::get(|s| {
-        s.recent
-            .iter()
-            .map(|p| {
-                let (name, path) = settings::recent_label(p, home.as_deref());
-                RecentItem {
-                    name: name.into(),
-                    path: path.into(),
-                }
-            })
-            .collect()
-    });
-    ui.set_recent(vec_model(items));
 }
 
 /// Show the document at tab `index`.
 pub fn activate(ui: &AppWindow, index: usize) {
     // Settings text typed for the document shown so far goes to it.
-    crate::settings_view_ui::flush_typing();
+    settings_view_ui::flush_typing();
     save_view(ui);
     if with_store(|s| s.activate(index)) {
-        record_session();
+        session::record_session();
         refresh(ui);
     }
 }
@@ -193,7 +107,7 @@ pub fn close(ui: &AppWindow, index: Option<usize>) {
     }
     // Drop the documents' state before the window shows the next one.
     drop(docs);
-    record_session();
+    session::record_session();
     refresh(ui);
 }
 
@@ -219,161 +133,6 @@ fn pick_folder(ui: &AppWindow) {
     }
 }
 
-/// The analysis of one document, as the CLI runs it, plus the monorepo's
-/// sub-projects. Blocking: runs on a worker thread.
-fn analyze(
-    root: &Path,
-    set: Option<&Path>,
-    topology: &Shared<Topology>,
-) -> Result<(Analysis, Vec<SubProject>), String> {
-    let loaded = load_config(None, root).map_err(|e| e.to_string())?;
-    let run = analyze_run_quiet(root, &loaded, Level::Module).map_err(|e| e.to_string())?;
-    // Git evidence for review priorities; without it the churn component
-    // is zero, as in the CLI.
-    let named = (&run.graph, &run.source_names);
-    let sources = collect_review_sources(root, &run.config, named, &run.config.review.git_since)
-        .unwrap_or_default();
-    // Read once per document; the Services tab reuses the same slot.
-    let projects = match (&*tab_support::topology(topology, root, set), set) {
-        (Ok(_), Some(set)) => svelo_engine::read_project_set(set)
-            .map(|s| documents_set::members(&s.projects))
-            .unwrap_or_default(),
-        (Ok(t), None) => documents::build_units(t),
-        (Err(_), _) => Vec::new(),
-    };
-    let analysis = Analysis {
-        root: root.to_path_buf(),
-        run,
-        sources,
-    };
-    Ok((analysis, projects))
-}
-
-/// Numbers analysis runs across all documents.
-static RUNS: AtomicU64 = AtomicU64::new(0);
-
-/// The newest analysis run started for a document; only its result is
-/// kept (a run started before the Rust index was done may finish last).
-struct Run(u64);
-
-impl Run {
-    /// Number a new analysis run of document `id`; it is now the newest.
-    fn start(id: DocId) -> u64 {
-        let run = RUNS.fetch_add(1, Ordering::Relaxed) + 1;
-        documents::set_state(id, Run(run));
-        run
-    }
-
-    /// Give analysis `run`'s result to document `id`; whether `id` is the
-    /// active document, `None` if the result was dropped.
-    fn land(
-        id: DocId,
-        run: u64,
-        result: Result<(Analysis, Vec<SubProject>), String>,
-    ) -> Option<bool> {
-        if documents::with_state(id, |r: &mut Run| r.0) != Some(run) {
-            return None;
-        }
-        Some(with_store(|s| {
-            let Some(doc) = s.get_mut(id) else {
-                return false;
-            };
-            match result {
-                Ok((analysis, projects)) => {
-                    if doc.analysis.is_some() {
-                        doc.forget_derived();
-                    }
-                    doc.analysis = Some(Arc::new(analysis));
-                    doc.projects = projects;
-                    doc.status = Status::Ready;
-                }
-                Err(e) => {
-                    svelo_engine::self_trace::tracing::error!("analysis failed: {e}");
-                    doc.status = Status::Failed(e);
-                }
-            }
-            s.active().is_some_and(|d| d.id == id)
-        }))
-    }
-}
-
-/// Analyse document `id` on a worker; the newest run's result lands.
-fn spawn_analysis(ui: &AppWindow, id: DocId, root: PathBuf) {
-    let run = Run::start(id);
-    let topology = Shared::<Topology>::new();
-    documents::set_state(id, topology.clone());
-    let weak = ui.as_weak();
-    let name = "desktop: analyze project";
-    let at = root.clone();
-    let set = documents_set::active_set_of(id);
-    let work = tab_support::traced(&at, name, move || analyze(&root, set.as_deref(), &topology));
-    std::thread::spawn(move || {
-        // Taken first, so edits during the analysis count as changes.
-        let baseline = reanalyze_ui::fingerprint(&at);
-        let result = guarded(work);
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(ui) = weak.upgrade() {
-                finished(&ui, id, run, (result, baseline));
-            }
-        });
-    });
-}
-
-/// Run a document's analysis on its worker thread. A panic becomes the
-/// document's error, so it leaves "Loading" either way.
-fn guarded<T>(analyze: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    tab_support::catch(analyze).and_then(|r| r)
-}
-
-type Landing = (Result<(Analysis, Vec<SubProject>), String>, Option<String>);
-
-fn finished(ui: &AppWindow, id: DocId, run: u64, (result, baseline): Landing) {
-    let Some(active) = Run::land(id, run, result) else {
-        return;
-    };
-    reanalyze_ui::landed(ui, id, baseline);
-    if active {
-        refresh(ui);
-    } else {
-        push_strip(ui);
-    }
-    #[cfg(feature = "snapshot")]
-    if with_store(|s| s.docs().iter().all(|d| d.status != Status::Loading)) {
-        crate::snapshot::schedule(ui);
-    }
-}
-
-/// Remember the active document's view as the project's last view in the
-/// settings; `display` and `explorer_tab` are those of the Graph the view
-/// bar shows (each Graph tab keeps its own, see `pane_store`).
-pub fn save_view(_ui: &AppWindow) {
-    let Some(root) = with_store(|s| s.active().map(|d| d.entry().to_path_buf())) else {
-        return;
-    };
-    let layout = panes_ui::layout();
-    let graph = layout
-        .find("graph")
-        .map(|(p, t)| layout.panes[p].tabs[t].id);
-    let (display, explorer_tab) = graph
-        .and_then(|id| {
-            instances::with(id, |s: &mut graph_ui::Graph| {
-                (s.g.display, s.g.explorer_tab)
-            })
-        })
-        .unwrap_or_default();
-    let view = ProjectView {
-        tab: layout.focused().to_string(),
-        display,
-        explorer_tab,
-        layout: Some(layout),
-    };
-    settings_file::edit(|s| s.set_project(&root, view));
-}
-
-fn restore_view(ui: &AppWindow) {
-    panes_ui::push(ui);
-}
-
 fn push_strip(ui: &AppWindow) {
     let (items, active) = with_store(|s| {
         let items: Vec<DocItem> = s
@@ -395,7 +154,7 @@ fn push_strip(ui: &AppWindow) {
 
 /// Show the active document: strip, header, status and every tab.
 pub fn refresh(ui: &AppWindow) {
-    LAZY_SHOWN.with_borrow_mut(|s| *s = LazyShown::default());
+    tabs::reset_shown();
     push_strip(ui);
     ui.set_projects_open(false);
     let doc = with_store(|s| {
@@ -412,7 +171,7 @@ pub fn refresh(ui: &AppWindow) {
         })
     });
     let Some((id, name, root, status, analysis, projects)) = doc else {
-        LazyTabs::reset_hidden(ui, &Layout::default());
+        tabs::reset_empty(ui);
         ui.set_has_doc(false);
         ui.set_loading(false);
         ui.set_error(SharedString::new());
@@ -438,178 +197,28 @@ pub fn refresh(ui: &AppWindow) {
         kind: texts.t(&p.kind).into(),
         path: p.path.into(),
     })));
-    restore_view(ui);
+    tabs::restore_view(ui);
     if let Some(analysis) = analysis {
-        show_tabs(ui, key, &analysis.loaded());
+        tabs::show_tabs(ui, key, &analysis.loaded());
     } else {
-        LazyTabs::reset_hidden(ui, &Layout::default());
+        tabs::reset_empty(ui);
     }
-}
-
-const LAZY_KINDS: &[(&str, &str)] = &[
-    ("start", "start"),
-    ("architecture", "architecture"),
-    ("calls", "calls"),
-    ("services", "services"),
-    ("runtime", "runtime"),
-    ("access", "access"),
-    ("screens", "screens"),
-    ("domain", "domain"),
-    ("database", "database"),
-    ("elasticsearch", "database"),
-    ("quality", "quality"),
-    ("security", "security"),
-];
-
-#[derive(Default)]
-struct LazyShown {
-    doc: Option<(DocId, u64)>,
-    kinds: HashSet<&'static str>,
-}
-
-thread_local! {
-    static LAZY_SHOWN: RefCell<LazyShown> = RefCell::default();
-}
-
-/// On-demand activation for single-instance view tabs so opening or switching a
-/// document only builds the currently visible tab(s) instead of firing all 12
-/// background workers at once.
-struct LazyTabs;
-
-impl LazyTabs {
-    fn wire_tabs(ui: &AppWindow) {
-        graph_ui::wire(ui);
-        matrix_ui::wire(ui);
-        file_ui::wire(ui);
-        start_ui::wire(ui);
-        architecture_ui::wire(ui);
-        calls_ui::wire(ui);
-        services_ui::wire(ui);
-        runtime_ui::wire(ui);
-        crate::access_ui::wire(ui);
-        crate::screens_ui::wire(ui);
-        crate::domain_ui::wire(ui);
-        crate::es_ui::wire(ui);
-        crate::db_ui::wire(ui);
-        quality_ui::wire(ui);
-        security_ui::wire(ui);
-        crate::export_ui::wire(ui);
-        crate::follow_ui::wire(ui);
-        panes_ui::wire(ui);
-        panes_ui::on_sync("lazy_tabs", Self::on_sync);
-    }
-
-    fn on_sync(ui: &AppWindow, layout: &Layout) -> Vec<u32> {
-        let active = with_store(|s| {
-            let d = s.active()?;
-            Some((d.id, d.analysis.clone()?))
-        });
-        if let Some((id, analysis)) = active {
-            let key = (id, documents::generation(id));
-            Self::show_visible(ui, key, layout, &analysis.loaded());
-        }
-        Vec::new()
-    }
-
-    /// Claim the visible single-instance tab kinds not yet shown for `key`.
-    /// Marking them before calling `*_ui::show` prevents re-entrancy into the
-    /// active tab's `RefCell` when a tab's `push` updates the pane layout
-    /// (for example `start_ui::memo::keep` calling `panes_ui::change`).
-    fn claim_visible(key: (DocId, u64), layout: &Layout) -> Vec<&'static str> {
-        LAZY_SHOWN.with_borrow_mut(|s| {
-            if s.doc != Some(key) {
-                s.doc = Some(key);
-                s.kinds.clear();
-            }
-            layout
-                .panes
-                .iter()
-                .filter_map(|p| p.tabs.get(p.active).map(|t| t.kind.as_str()))
-                .filter_map(|k| LAZY_KINDS.iter().find(|(a, _)| *a == k).map(|(_, c)| *c))
-                .filter(|&canon| s.kinds.insert(canon))
-                .collect()
-        })
-    }
-
-    fn show_visible(ui: &AppWindow, key: (DocId, u64), layout: &Layout, data: &Loaded) {
-        for kind in Self::claim_visible(key, layout) {
-            Self::show_kind(ui, data, kind);
-        }
-    }
-
-    fn show_kind(ui: &AppWindow, data: &Loaded, kind: &str) {
-        match kind {
-            "start" => start_ui::show(ui, data),
-            "architecture" => architecture_ui::show(ui, data),
-            "calls" => calls_ui::show(ui, data),
-            "services" => services_ui::show(ui, data),
-            "runtime" => runtime_ui::show(ui, data),
-            "access" => crate::access_ui::show(ui, data),
-            "screens" => crate::screens_ui::show(ui, data),
-            "domain" => crate::domain_ui::show(ui, data),
-            "database" | "elasticsearch" => {
-                crate::es_ui::show(ui, data);
-                crate::db_ui::show(ui, data);
-            }
-            "quality" => quality_ui::show(ui, data),
-            "security" => security_ui::show(ui, data),
-            _ => {}
-        }
-    }
-
-    /// Clear sidebar-tooltip globals for hidden tabs on document switch so a
-    /// previous document's empty-state hint never leaks before the tab opens.
-    fn reset_hidden(ui: &AppWindow, layout: &Layout) {
-        use crate::ui::{
-            DatabaseData, DbModel, DomainData, DomainViewModel, RuntimeData, RuntimeModel,
-            ScreensData, ScreensModel, SecurityData, SecurityModel, ServicesData, ServicesModel,
-        };
-        let visible: Vec<&str> = layout
-            .panes
-            .iter()
-            .filter_map(|p| p.tabs.get(p.active).map(|t| t.kind.as_str()))
-            .collect();
-        if !visible.contains(&"database") && !visible.contains(&"elasticsearch") {
-            ui.global::<DatabaseData>().set_model(DbModel::default());
-        }
-        if !visible.contains(&"services") {
-            ui.global::<ServicesData>()
-                .set_model(ServicesModel::default());
-        }
-        if !visible.contains(&"runtime") {
-            ui.global::<RuntimeData>()
-                .set_model(RuntimeModel::default());
-        }
-        if !visible.contains(&"screens") {
-            ui.global::<ScreensData>()
-                .set_model(ScreensModel::default());
-        }
-        if !visible.contains(&"domain") {
-            ui.global::<DomainData>()
-                .set_model(DomainViewModel::default());
-        }
-        if !visible.contains(&"security") {
-            ui.global::<SecurityData>()
-                .set_model(SecurityModel::default());
-        }
-    }
-}
-
-fn show_tabs(ui: &AppWindow, key: (DocId, u64), data: &Loaded) {
-    LAZY_SHOWN.with_borrow_mut(|s| *s = LazyShown::default());
-    let layout = panes_ui::layout();
-    LazyTabs::reset_hidden(ui, &layout);
-    LazyTabs::show_visible(ui, key, &layout, data);
-    // Graph, Matrix and File tabs: their instances for the layout.
-    panes_ui::sync(ui);
-    graph_ui::show(ui);
-    ui.invoke_fit_views();
 }
 
 #[cfg(test)]
 mod tests {
+    use super::analysis::{Run, analyze, guarded};
+    use super::session::session_of;
+    use super::tabs::*;
     use super::*;
+    use std::path::Path;
+    use std::sync::Arc;
     use svelo_engine::core::CanonicalPath;
+    use svelo_engine::{Level, analyze_run_quiet, load_config};
+
+    use crate::documents::DocId;
+    use crate::panes::Layout;
+    use crate::tab_support::Shared;
 
     /// A panicking analysis still ends in a result, so the document leaves
     /// "Loading" and shows the panic as its error.
