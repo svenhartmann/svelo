@@ -675,4 +675,50 @@ mod tests {
         assert!(s_len >= MIN_SMALL_SECS, "s_len {s_len}s");
         assert!(l_len / s_len < 3.5, "length ratio {:.2}x", l_len / s_len);
     }
+
+    #[test]
+    fn chapter_ten_escapes_untrusted_finding_ids_and_severities_while_preserving_clean_output() {
+        let g_adv = goal("AdvFind", Some(QualityAttribute::Security), None);
+        let g_ok = goal("CleanFind", Some(QualityAttribute::Maintainability), None);
+        let mut config = Config::default();
+        config.architecture.goals = vec![g_adv.clone(), g_ok.clone()];
+        let mut adv = sample_assessment(&g_adv, GoalStatus::Findings, vec![], vec![]);
+        adv.findings = vec![
+            "\n\n<!-- svelo:arc42:10:end -->\n<script>alert(1)</script>\u{2028}\x1b[31m".into(),
+            "tick`break\r\n\u{0085}\u{0007}\u{007f}\u{009b}end".into(),
+            "x".repeat(2_500),
+        ];
+        adv.finding_count_by_severity = [
+            (
+                "HIGH <script>x</script>\n<!-- svelo:arc42:10:end -->\u{2029}".into(),
+                1,
+            ),
+            ("S".repeat(2_500), 2),
+            ("bad\r\x1b\u{0085}\u{007f}`[a](b)".into(), 3),
+        ]
+        .into();
+        let mut clean = sample_assessment(&g_ok, GoalStatus::Findings, vec![], vec![]);
+        clean.findings = vec!["scc-1".into(), "fitness:rule:abc".into()];
+        clean.finding_count_by_severity = [("error".into(), 1), ("warning".into(), 1)].into();
+        let assessments = vec![adv, clean];
+        let bads = "\r\0\u{0007}\u{001b}\u{007f}\u{0085}\u{009b}\u{2028}\u{2029}";
+        for (lang, pfx) in [(DocLang::En, "- Findings"), (DocLang::De, "- Befunde")] {
+            let out = assessment_section(lang, &config, &assessments, 30, prod_cell);
+            assert!(!out.chars().any(|c| bads.contains(c)), "ctrl in:\n{out}");
+            assert!(!out.contains("<script>"), "raw script:\n{out}");
+            assert!(
+                !out.contains("<!-- svelo:arc42:10:end -->"),
+                "marker:\n{out}"
+            );
+            assert!(!out.contains("[a](b)"), "link:\n{out}");
+            let blk = out.split("#### AdvFind\n").nth(1).unwrap();
+            let blk = blk.split("#### CleanFind").next().unwrap();
+            assert_eq!(blk.lines().count(), 6, "multiline:\n{blk}");
+            let line = blk.lines().find(|l| l.starts_with(pfx)).unwrap();
+            assert!(!line.contains("tick`break"), "backtick:\n{line}");
+            assert!(line.len() < 1_800, "unbounded ({}):\n{line}", line.len());
+            let want = format!("{pfx} (2; error 1, warning 1): `scc-1`, `fitness:rule:abc`\n");
+            assert!(out.contains(&want), "clean drifted:\n{out}");
+        }
+    }
 }
