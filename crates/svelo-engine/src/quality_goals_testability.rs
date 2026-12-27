@@ -171,6 +171,9 @@ impl CommentScanner {
                 i += 1;
             }
         }
+        if self.block_depth > 0 {
+            return "";
+        }
         &line[i..]
     }
 
@@ -471,6 +474,14 @@ fn collect_disk_tests(
 }
 
 #[cfg(unix)]
+struct UnixDirFrame {
+    dir_fd: rustix::fd::OwnedFd,
+    prefix: String,
+    depth: usize,
+    pending_dirs: Vec<String>,
+}
+
+#[cfg(unix)]
 impl DiskWalkBudget<'_> {
     fn open_no_follow_dir(root: &Path, rel_dir: &Path) -> Option<rustix::fd::OwnedFd> {
         use rustix::fs::{Mode, openat};
@@ -509,40 +520,41 @@ impl DiskWalkBudget<'_> {
         }
     }
 
-    fn visit_unix_entry(
+    fn scan_unix_dir(
         &mut self,
         dir_fd: &rustix::fd::OwnedFd,
-        entry: &rustix::fs::DirEntry,
         prefix: &str,
         depth: usize,
-        stack: &mut Vec<(rustix::fd::OwnedFd, String, usize)>,
-    ) -> bool {
-        use rustix::fs::{FileType, Mode, openat};
-        use svelo_flow_common::project_files::safe::dir_flags;
+    ) -> (Vec<String>, bool) {
+        use rustix::fs::FileType;
 
-        if !self.take_entry() {
-            return false;
-        }
-        let Ok(name) = entry.file_name().to_str() else {
-            return true;
+        let Ok(entries) = rustix::fs::Dir::read_from(dir_fd) else {
+            return (Vec::new(), true);
         };
-        if name == "." || name == ".." {
-            return true;
-        }
-        match Self::resolve_entry_type(dir_fd, entry) {
-            FileType::RegularFile if name.ends_with(".rs") => {
-                return self.push_file(format!("{prefix}/{name}"));
+        let mut pending = Vec::new();
+        for entry in entries.flatten() {
+            if !self.take_entry() {
+                return (Vec::new(), false);
             }
-            FileType::Directory if depth < MAX_DISK_TESTS_DEPTH => {
-                if let Ok(child) =
-                    openat(dir_fd, entry.file_name(), dir_flags(false), Mode::empty())
-                {
-                    stack.push((child, format!("{prefix}/{name}"), depth + 1));
+            let Ok(name) = entry.file_name().to_str() else {
+                continue;
+            };
+            if name == "." || name == ".." {
+                continue;
+            }
+            match Self::resolve_entry_type(dir_fd, &entry) {
+                FileType::RegularFile if name.ends_with(".rs") => {
+                    if !self.push_file(format!("{prefix}/{name}")) {
+                        return (Vec::new(), false);
+                    }
                 }
+                FileType::Directory if depth < MAX_DISK_TESTS_DEPTH => {
+                    pending.push(name.to_string());
+                }
+                _ => {}
             }
-            _ => {}
         }
-        true
+        (pending, true)
     }
 }
 
@@ -553,18 +565,49 @@ fn walk_tests_dir(
     graph_prefix: &str,
     budget: &mut DiskWalkBudget<'_>,
 ) {
+    use rustix::fs::{Mode, openat};
+    use svelo_flow_common::project_files::safe::dir_flags;
+
     let Some(start) = DiskWalkBudget::open_no_follow_dir(root, rel_dir) else {
         return;
     };
-    let mut stack = vec![(start, graph_prefix.to_string(), 0usize)];
-    while let Some((dir_fd, prefix, depth)) = stack.pop() {
-        let Ok(entries) = rustix::fs::Dir::read_from(&dir_fd) else {
+    let (pending_dirs, keep_going) = budget.scan_unix_dir(&start, graph_prefix, 0);
+    if !keep_going || pending_dirs.is_empty() {
+        return;
+    }
+    let mut stack = vec![UnixDirFrame {
+        dir_fd: start,
+        prefix: graph_prefix.to_string(),
+        depth: 0,
+        pending_dirs,
+    }];
+    while let Some(frame) = stack.last_mut() {
+        let Some(child_name) = frame.pending_dirs.pop() else {
+            stack.pop();
             continue;
         };
-        for entry in entries.flatten() {
-            if !budget.visit_unix_entry(&dir_fd, &entry, &prefix, depth, &mut stack) {
-                return;
-            }
+        let child_prefix = format!("{}/{}", frame.prefix, child_name);
+        let child_depth = frame.depth + 1;
+        let Ok(child_fd) = openat(
+            &frame.dir_fd,
+            child_name.as_str(),
+            dir_flags(false),
+            Mode::empty(),
+        ) else {
+            continue;
+        };
+        let (child_pending, keep_going) =
+            budget.scan_unix_dir(&child_fd, &child_prefix, child_depth);
+        if !keep_going {
+            return;
+        }
+        if !child_pending.is_empty() {
+            stack.push(UnixDirFrame {
+                dir_fd: child_fd,
+                prefix: child_prefix,
+                depth: child_depth,
+                pending_dirs: child_pending,
+            });
         }
     }
 }
