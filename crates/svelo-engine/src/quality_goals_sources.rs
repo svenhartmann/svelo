@@ -6,19 +6,16 @@
 //! Imports target sibling submodules directly (never `crate::*` re-exports
 //! from `lib.rs`) to avoid closing a file cycle under `deny_cycles = "file"`.
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use svelo_core::{
-    Config, EvidenceSource, Graph, HotspotArchetype, HotspotSeverity, NodeKind, ServiceTopology,
+    Config, EvidenceSource, Graph, HotspotArchetype, HotspotSeverity, ServiceTopology,
 };
-use svelo_flow_common::project_files;
-
-const MAX_INLINE_TEST_FILE_BYTES: u64 = 1024 * 1024;
-const MAX_INLINE_TEST_TOTAL_BYTES: usize = 32 * 1024 * 1024;
 
 #[path = "quality_goals_static.rs"]
 mod quality_goals_static;
+#[path = "quality_goals_testability.rs"]
+mod quality_goals_testability;
 
 use quality_goals_static::{
     AdvisoryCollector, MAX_ADVISORY_FIELD_BYTES, absent, cap_str, count, join_capped, kpi,
@@ -70,8 +67,10 @@ pub(crate) fn read_source_with(
             Some(with_topology(ctx, topology, portability_signals))
         }
         EvidenceSource::TestabilitySignals => {
-            let inline_tested = collect_rust_inline_tests(ctx);
-            Some(testability_signals(ctx.graph, ctx.findings, &inline_tested))
+            let hints = quality_goals_testability::collect_rust_testability_hints(
+                ctx.root, ctx.config, ctx.graph,
+            );
+            Some(testability_signals(ctx.graph, ctx.findings, &hints))
         }
         _ => None,
     }
@@ -464,71 +463,5 @@ fn sarif_severity(level: &str) -> &'static str {
         "error" => "error",
         "warning" => "warning",
         _ => "info",
-    }
-}
-
-fn collect_rust_inline_tests(ctx: &SourceCtx<'_>) -> HashSet<String> {
-    let mut tested = HashSet::new();
-    let mut budget = MAX_INLINE_TEST_TOTAL_BYTES;
-    for node in &ctx.graph.nodes {
-        if node.kind != NodeKind::File || !node.name.ends_with(".rs") || budget == 0 {
-            continue;
-        }
-        let bytes = ctx
-            .config
-            .project
-            .source_roots
-            .iter()
-            .filter(|r| !r.is_empty() && *r != ".")
-            .map(|r| Path::new(r).join(&node.name))
-            .chain(std::iter::once(Path::new(&node.name).to_path_buf()))
-            .find_map(|rel| {
-                project_files::read_repo_file(ctx.root, &rel, MAX_INLINE_TEST_FILE_BYTES).ok()
-            });
-        let Some(bytes) = bytes else { continue };
-        budget = budget.saturating_sub(bytes.len());
-        if has_rust_inline_cfg_test(&String::from_utf8_lossy(&bytes)) {
-            tested.insert(node.name.clone());
-        }
-    }
-    tested
-}
-
-fn has_rust_inline_cfg_test(text: &str) -> bool {
-    let mut block_depth = 0usize;
-    for line in text.lines() {
-        let trimmed = line.trim_start();
-        if block_depth == 0
-            && let Some(rest) = trimmed.strip_prefix("#[cfg(")
-        {
-            let compact: String = rest.chars().filter(|c| !c.is_whitespace()).collect();
-            if compact.starts_with("test)")
-                || compact.starts_with("all(test,")
-                || compact.starts_with("any(test,")
-            {
-                return true;
-            }
-        }
-        update_block_comment_depth(trimmed, &mut block_depth);
-    }
-    false
-}
-
-fn update_block_comment_depth(line: &str, depth: &mut usize) {
-    let b = line.as_bytes();
-    let mut i = 0usize;
-    while i + 1 < b.len() {
-        if *depth == 0 && b[i] == b'/' && b[i + 1] == b'/' {
-            return;
-        }
-        if b[i] == b'/' && b[i + 1] == b'*' {
-            *depth += 1;
-            i += 2;
-        } else if *depth > 0 && b[i] == b'*' && b[i + 1] == b'/' {
-            *depth -= 1;
-            i += 2;
-        } else {
-            i += 1;
-        }
     }
 }

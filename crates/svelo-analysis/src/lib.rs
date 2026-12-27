@@ -154,8 +154,9 @@ pub use simulate::{SimDelta, SimNodeKind, SimOp, apply_ops, simulate, simulate_a
 pub use tangles::{hub_gini, tangledness, tangledness_with_sccs};
 pub use testability::{
     HIGH_CONCRETE_FAN_OUT_THRESHOLD, HIGH_FAN_IN_THRESHOLD, RULE_HIGH_CONCRETE_FAN_OUT,
-    RULE_UNTESTED_MODULE, TESTABILITY_LIMITATION, TestabilityFinding, TestabilityReport,
-    analyze_testability, analyze_testability_with_inline_tests,
+    RULE_UNTESTED_MODULE, TESTABILITY_LIMITATION, TestabilityFinding, TestabilityHints,
+    TestabilityReport, analyze_testability, analyze_testability_with_hints,
+    analyze_testability_with_inline_tests,
 };
 pub use zones::zone_stats;
 
