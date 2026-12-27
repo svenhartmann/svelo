@@ -220,6 +220,30 @@ class GateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("mcp-smoke=", result.stdout)
 
+    def test_crate_gate_skips_deleted_diff_crates_but_fails_closed_on_explicit_args(self):
+        fail_deleted = "cargo tree --workspace -i svelo-deleted"
+        diff = (
+            "crates/svelo-deleted/Cargo.toml\n"
+            "crates/svelo-deleted/src/lib.rs\n"
+            "crates/svelo-search/src/x.rs\n"
+            "crates/svelo-search/src/y.rs\n"
+        )
+        result = self.gate("crate", "integ/x", diff=diff, fail=fail_deleted)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.calls()
+        self.assertFalse(any("-i svelo-deleted" in c for c in calls), calls)
+        search_tree = "cargo tree --workspace -i svelo-search -e normal,build,dev --prefix none --format {p}"
+        self.assertEqual(calls.count(search_tree), 1, calls)
+
+        (self.dir / "calls").unlink()
+        explicit = self.gate(
+            "crate", "integ/x", "svelo-deleted", diff="crates/svelo-search/src/x.rs\n", fail=fail_deleted
+        )
+        self.assertEqual(explicit.returncode, 2, explicit.stdout + explicit.stderr)
+        self.assertNotIn("fmt=", explicit.stdout)
+        self.assertIn("cargo tree failed for svelo-deleted", explicit.stderr)
+        self.assertTrue(any("-i svelo-deleted" in c for c in self.calls()))
+
 
 if __name__ == "__main__":
     unittest.main()
