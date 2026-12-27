@@ -58,7 +58,11 @@ def metadata():
 
 class ArchitectureTests(unittest.TestCase):
     def test_real_allowlist_is_nonempty(self):
-        self.assertEqual(verify(metadata()), 77)
+        self.assertEqual(verify(metadata()), 75)
+
+    def test_mcp_is_integrated_in_cli_not_a_separate_crate(self):
+        self.assertNotIn("mcp", ALLOWED)
+        self.assertNotIn("mcp", ALLOWED["cli"])
 
     def test_forbidden_edges_of_every_kind_even_inactive_or_renamed(self):
         for kind in [None, "build", "dev"]:
@@ -150,6 +154,43 @@ class SubmoduleGuardTests(unittest.TestCase):
                     matching_dependency_rules(rules, src, dst),
                     [],
                     f"valid/lookalike edge {src} -> {dst} must not be blocked",
+                )
+
+    def test_cli_mcp_boundary_dependency_rule_and_no_mcp_layer(self):
+        layers = {layer["name"]: layer for layer in self.config.get("layers", [])}
+        self.assertNotIn("mcp", layers, "svelo-mcp layer must be removed from .svelo/svelo.toml")
+        self.assertIn("cli", layers)
+        self.assertNotIn(
+            "mcp",
+            layers["cli"].get("may_depend_on", []),
+            "cli layer must not depend on removed mcp layer",
+        )
+        rules = self.config.get("dependency_rules", [])
+        rule_names = {rule.get("name") for rule in rules}
+        self.assertIn("cli-no-mcp-internals", rule_names)
+        for src, dst in (
+            ("svelo-cli/src/check_cmd.rs", "svelo-cli/src/mcp.rs"),
+            ("svelo-cli/src/check_cmd.rs", "svelo-cli/src/mcp/tools.rs"),
+            ("svelo-cli/src/args.rs", "svelo-cli/src/mcp/server.rs"),
+            ("svelo-cli/src/output.rs", "svelo-cli/src/mcp/profile.rs"),
+            ("svelo-cli/src/db.rs", "svelo-cli/src/mcp/db_tools.rs"),
+        ):
+            with self.subTest(blocked=f"{src} -> {dst}"):
+                self.assertIn(
+                    "cli-no-mcp-internals",
+                    matching_dependency_rules(rules, src, dst),
+                    f"expected {src} -> {dst} to be blocked by cli-no-mcp-internals",
+                )
+        for src, dst in (
+            ("svelo-cli/src/main.rs", "svelo-cli/src/mcp.rs"),
+            ("svelo-cli/src/mcp.rs", "svelo-cli/src/mcp/server.rs"),
+            ("svelo-cli/src/mcp/base_tools.rs", "svelo-cli/src/mcp/tools.rs"),
+        ):
+            with self.subTest(allowed=f"{src} -> {dst}"):
+                self.assertEqual(
+                    matching_dependency_rules(rules, src, dst),
+                    [],
+                    f"expected {src} -> {dst} to remain allowed",
                 )
 
     def test_submodule_cypher_rules_declared_with_rich_graph_and_report_on_unmeasured(self):

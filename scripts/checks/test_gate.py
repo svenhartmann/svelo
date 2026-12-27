@@ -111,11 +111,14 @@ class GateTest(unittest.TestCase):
         self.assertRegex(result.stdout, r"(?m)^architecture=0 ")
 
     def test_cli_or_mcp_diff_includes_desktop_contract_tests(self):
-        for diff in ("crates/svelo-cli/src/args.rs\n", "crates/svelo-mcp/src/tools.rs\n"):
+        for diff in ("crates/svelo-cli/src/args.rs\n", "crates/svelo-cli/src/mcp/tools.rs\n"):
             result = self.gate("crate", "integ/x", diff=diff)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             calls = self.calls()
             self.assertTrue(any("-p svelo-desktop" in c for c in calls), diff)
+
+    def test_gate_no_longer_references_removed_svelo_mcp_crate(self):
+        self.assertNotIn("svelo-mcp", GATE.read_text(encoding="utf-8"))
 
     def test_unknown_base_or_crate_stops_before_any_check(self):
         for fail in ("git diff", "cargo tree"):
@@ -184,7 +187,7 @@ class GateTest(unittest.TestCase):
             f"python3 scripts/integration/test_branch_mcp.py {svelo_bin}",
         )
         for diff in (
-            "crates/svelo-mcp/src/tools.rs\n",
+            "crates/svelo-cli/src/mcp/tools.rs\n",
             "crates/svelo-cli/src/args.rs\n",
             "scripts/integration/smoke_cli.py\n",
         ):
