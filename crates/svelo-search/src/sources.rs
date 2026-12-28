@@ -8,12 +8,16 @@ pub(crate) mod devtools;
 pub(crate) mod fos;
 pub(crate) mod http;
 pub(crate) mod http_parse;
+#[cfg(test)]
+mod http_parse_tests;
 pub(crate) mod json;
 pub(crate) mod json_extra;
 pub(crate) mod json_files;
 pub(crate) mod pydsl;
 pub(crate) mod pydsl_eval;
 pub(crate) mod pydsl_module;
+#[cfg(test)]
+mod pydsl_module_tests;
 pub(crate) mod pydsl_project;
 pub(crate) mod query_parse;
 pub(crate) mod search_templates;
@@ -26,7 +30,11 @@ pub(crate) mod string_bodies_lex;
 pub(crate) mod terraform;
 pub(crate) mod terraform_cloud;
 pub(crate) mod terraform_detail;
+#[cfg(test)]
+mod terraform_detail_tests;
 pub(crate) mod terraform_eval;
+#[cfg(test)]
+mod terraform_eval_tests;
 pub(crate) mod terraform_links;
 pub(crate) mod terraform_locals;
 pub(crate) mod terraform_other;

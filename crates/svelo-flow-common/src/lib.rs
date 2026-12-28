@@ -9,6 +9,8 @@ pub mod extract_ctx;
 mod extract_ctx_tests;
 pub mod lang_blank;
 pub mod lang_code;
+#[cfg(test)]
+mod lang_code_tests;
 pub mod lang_csharp;
 pub mod lang_guard;
 pub mod lang_java;
