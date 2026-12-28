@@ -209,4 +209,162 @@ mod tests {
             ]
         );
     }
+
+    // SPEC: R5
+    #[test]
+    fn rust_cfg_test_blocks_are_skipped_while_prod_and_doc_comments_remain() {
+        let rs = "\
+//! HACK: crate doc marker
+/// FIXME: item doc marker
+fn before() { // TODO: prod before
+}
+
+#[cfg(test)]
+mod tests {
+    // TODO: skipped line comment
+    /// FIXME: skipped doc comment
+    /* HACK: skipped block comment */
+    fn nested() {
+        if true {
+            let s = \"} // TODO: fake close in string\";
+            let r = r#\"} // FIXME: fake close in raw string\"#;
+            let c = '}'; // HACK: fake close in char
+            // } line comment brace must not end cfg(test)
+            // TODO: still inside cfg(test) after line comment brace
+            /* } block comment brace */ // XXX: still inside cfg(test)
+            /* outer /* } */ inner */ // TODO: nested block comment
+        }
+    }
+}
+
+#[cfg(test)]
+fn test_helper() {
+    // FIXME: skipped standalone cfg(test) fn
+}
+
+/* XXX: prod after */
+fn after() {} // TODO: trailing prod
+";
+        assert_eq!(
+            kinds(&scan_debt("lib.rs", rs, Lang::Rust)),
+            vec![
+                (MarkerKind::Hack, 1),
+                (MarkerKind::Fixme, 2),
+                (MarkerKind::Todo, 3),
+                (MarkerKind::Xxx, 29),
+                (MarkerKind::Todo, 30),
+            ]
+        );
+    }
+
+    // SPEC: R5
+    #[test]
+    fn rust_cfg_test_semicolon_items_and_lookalikes_do_not_swallow_prod_markers() {
+        let rs = "\
+#[cfg(test)]
+mod external_tests;
+// TODO: prod after cfg(test) mod decl
+#[cfg(test)]
+#[path = \"extra_tests.rs\"]
+mod path_tests;
+// FIXME: prod after stacked attr mod decl
+#[cfg(test)]
+use crate::test_util::fixture;
+// HACK: prod after cfg(test) use
+#[cfg(test)]
+use crate::test_util::{a, b};
+// XXX: prod after cfg(test) grouped use
+#[cfg(not(test))]
+mod prod_only {
+    // TODO: keep cfg(not(test))
+}
+#[cfg(feature = \"test\")]
+mod feature_gated {
+    // FIXME: keep cfg(feature = test)
+}
+#[cfg(test_helpers)]
+mod helper_gated {
+    // HACK: keep cfg(test_helpers)
+}
+// Mentioning #[cfg(test)] in a comment must not hide the next prod block
+fn real() {
+    // XXX: keep after comment mentioning cfg(test)
+}
+#[cfg(test)]
+mod skipped {
+    // TODO: must be skipped
+}
+";
+        assert_eq!(
+            kinds(&scan_debt("items.rs", rs, Lang::Rust)),
+            vec![
+                (MarkerKind::Todo, 3),
+                (MarkerKind::Fixme, 7),
+                (MarkerKind::Hack, 10),
+                (MarkerKind::Xxx, 13),
+                (MarkerKind::Todo, 16),
+                (MarkerKind::Fixme, 20),
+                (MarkerKind::Hack, 24),
+                (MarkerKind::Xxx, 28),
+            ]
+        );
+    }
+
+    // SPEC: R5
+    #[test]
+    fn rust_cfg_test_handles_multibyte_utf8_at_line_and_comment_boundaries() {
+        let rs = "\
+// ä€🦀 TODO: utf8 prod before
+#[cfg(test)]
+mod utf8_tests {
+    let s = \"ä€🦀} // TODO inside utf8 string\";
+    // ä€🦀 } TODO inside utf8 line comment
+    /* ä€🦀 } FIXME inside utf8 block comment */
+    let c = '🦀'; // HACK after utf8 char
+    // XXX at line end with 🦀
+}
+// TODO: prod after utf8 🦀
+/* € */ // FIXME: prod after block comment ä
+#[cfg(test)]
+mod unclosed_tail { // ä€🦀";
+        assert_eq!(
+            kinds(&scan_debt("utf8.rs", rs, Lang::Rust)),
+            vec![
+                (MarkerKind::Todo, 1),
+                (MarkerKind::Todo, 10),
+                (MarkerKind::Fixme, 11),
+            ]
+        );
+    }
+
+    // SPEC: R5
+    #[test]
+    fn rust_cfg_test_large_nested_and_repeated_inputs_are_linear() {
+        let mut repeated_blocks = "#[cfg(test)] mod t {\n// TODO\n}\n".repeat(20_000);
+        repeated_blocks.push_str("// FIXME: tail\n");
+        assert_eq!(
+            kinds(&scan_debt("blocks.rs", &repeated_blocks, Lang::Rust)),
+            vec![(MarkerKind::Fixme, 60_001)]
+        );
+
+        let mut repeated_semis = "#[cfg(test)] use a::b;\n".repeat(20_000);
+        repeated_semis.push_str("// HACK: tail\n");
+        assert_eq!(
+            kinds(&scan_debt("semis.rs", &repeated_semis, Lang::Rust)),
+            vec![(MarkerKind::Hack, 20_001)]
+        );
+
+        let deep = format!(
+            "#[cfg(test)] mod deep {{{}// TODO\n{}\n// XXX: after\n",
+            "{".repeat(20_000),
+            "}".repeat(20_001)
+        );
+        assert_eq!(
+            kinds(&scan_debt("deep.rs", &deep, Lang::Rust)),
+            vec![(MarkerKind::Xxx, 3)]
+        );
+
+        let unclosed = format!("#[cfg(test)] mod u {{{}// TODO", "{".repeat(20_000));
+        assert!(scan_debt("unclosed.rs", &unclosed, Lang::Rust).is_empty());
+    }
 }
