@@ -796,6 +796,9 @@ pub(crate) fn analyze_with_warnings(
 }
 
 #[cfg(test)]
+mod decoupling_tests;
+
+#[cfg(test)]
 mod tests {
     use std::fs;
 
@@ -1911,5 +1914,247 @@ mod cache_entry_tests {
         );
         assert_eq!(named, plain);
         assert_eq!(named.mapped_files, 3);
+    }
+}
+
+#[cfg(test)]
+mod characterization_tests {
+    use std::fs;
+    use std::path::Path;
+
+    use svelo_core::{Config, ConfigSource, OwnershipRule, Severity, Status, SveloError};
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
+
+    use super::{
+        analyze_cached, analyze_effective, analyze_run_quiet, build_effective_report,
+        derive_project_hints, effective_config_string, effective_run,
+    };
+    use crate::config::{LoadedConfig, all_default_sources};
+    use crate::pipeline::Level;
+
+    fn write_fixture(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for (rel, content) in files {
+            let path = dir.path().join(rel);
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, content).expect("write");
+        }
+        dir
+    }
+
+    fn build_grid_project(dirs: usize, files_per_dir: usize) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for d in 0..dirs {
+            let sub = dir.path().join(format!("src/area{d}"));
+            fs::create_dir_all(&sub).expect("mkdir");
+            for f in 0..files_per_dir {
+                let body = if f == 0 {
+                    format!("export const leaf{d}_{f} = {f};\n")
+                } else {
+                    format!(
+                        "import {{ leaf{d}_0 }} from \"./mod0\";\nexport const v{f} = leaf{d}_0 + {f};\n"
+                    )
+                };
+                fs::write(sub.join(format!("mod{f}.ts")), body).expect("write");
+            }
+        }
+        dir
+    }
+
+    fn build_path_length_project(segment_len: usize) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let seg = "a".repeat(segment_len);
+        let nested = dir.path().join("src").join(&seg);
+        fs::create_dir_all(&nested).expect("mkdir");
+        fs::write(
+            nested.join("entry.ts"),
+            "import { leaf } from \"./leaf\";\nexport const e = leaf;\n",
+        )
+        .expect("write entry");
+        fs::write(nested.join("leaf.ts"), "export const leaf = 1;\n").expect("write leaf");
+        let psr4_dir = format!("src/{seg}/");
+        fs::write(
+            dir.path().join("composer.json"),
+            format!(r#"{{"autoload":{{"psr-4":{{"App\\":"{psr4_dir}"}}}}}}"#),
+        )
+        .expect("write composer");
+        dir
+    }
+
+    fn default_loaded() -> LoadedConfig {
+        LoadedConfig {
+            config: Config::default(),
+            sources: all_default_sources(),
+        }
+    }
+
+    // SPEC: R6
+    #[test]
+    fn effective_public_api_derivation_enrichment_and_cache_contract() {
+        let dir = write_fixture(&[
+            (
+                "src/shop/api/one.ts",
+                "import { a } from \"../app/one\";\nexport const one = a + 1;\n",
+            ),
+            (
+                "src/shop/app/one.ts",
+                "import { d } from \"../domain/one\";\nexport const a = d + 1;\n",
+            ),
+            ("src/shop/domain/one.ts", "export const d = 1;\n"),
+            (
+                "CODEOWNERS",
+                "/src/shop/api/ @org/api\n/src/shop/app/ @org/app\n/src/shop/domain/ @org/domain\n",
+            ),
+        ]);
+        let mut config = Config::default();
+        config.ownership_rules = vec![OwnershipRule {
+            from: "@org/api".to_string(),
+            to: "@org/app".to_string(),
+            severity: Severity::Error,
+            message: "api must go through facade".to_string(),
+        }];
+        let loaded = LoadedConfig {
+            config: config.clone(),
+            sources: all_default_sources(),
+        };
+
+        let cold = analyze_run_quiet(dir.path(), &loaded, Level::Module).expect("cold run");
+        assert!(!cold.cache_hit);
+        assert_eq!(cold.report.config["project"], ConfigSource::Derived);
+        assert_eq!(cold.report.config["modules"], ConfigSource::Derived);
+        assert_eq!(cold.report.config["layers"], ConfigSource::Derived);
+        assert!(cold.graph.review_kpis.is_some(), "review KPIs attached");
+        assert!(cold.graph.semantic.is_some(), "semantic overlay attached");
+        assert_eq!(cold.report.summary.status, Status::Fail);
+        assert_eq!(cold.effective_config().sources, cold.report.config);
+
+        let warm = analyze_run_quiet(dir.path(), &loaded, Level::Module).expect("warm run");
+        assert!(warm.cache_hit);
+        assert_eq!(warm.graph, cold.graph);
+        assert_eq!(warm.report, cold.report);
+        assert_eq!(warm.source_names, cold.source_names);
+
+        let (frozen, _) = build_effective_report(
+            dir.path(),
+            (&cold.graph, &cold.source_names),
+            &cold.config,
+            Level::Module,
+        )
+        .expect("frozen report");
+        assert_eq!(frozen.summary.status, cold.report.summary.status);
+
+        let (eff_graph, eff_report) =
+            analyze_effective(dir.path(), &loaded, Level::Module).expect("analyze_effective");
+        assert_eq!(eff_graph, cold.graph);
+        assert_eq!(eff_report, cold.report);
+
+        let (cached_graph, cached_report) =
+            analyze_cached(dir.path(), &config, Level::Module).expect("analyze_cached");
+        assert_eq!(cached_graph, cold.graph);
+        assert_eq!(cached_report, cold.report);
+
+        // Missing CODEOWNERS must fail closed when ownership_rules are active.
+        fs::remove_file(dir.path().join("CODEOWNERS")).expect("remove CODEOWNERS");
+        let err = analyze_run_quiet(dir.path(), &loaded, Level::Module)
+            .expect_err("missing CODEOWNERS must fail");
+        assert!(
+            matches!(err, SveloError::Config(ref msg) if msg.contains("CODEOWNERS")),
+            "unexpected error: {err:?}"
+        );
+    }
+
+    // SPEC: R6
+    #[test]
+    fn effective_handles_multibyte_utf8_and_untrusted_toml_characters() {
+        let dir = write_fixture(&[
+            (
+                "src/händler_€_🦀/api.ts",
+                "// Kommentar ä € 🦀\nimport { wert } from \"./domäne\";\nexport const api = wert;\n",
+            ),
+            (
+                "src/händler_€_🦀/domäne.ts",
+                "// Wert ä € 🦀\nexport const wert = 42;\n",
+            ),
+            (
+                "composer.json",
+                r#"{"autoload":{"psr-4":{"App\\":"src/händler_€_🦀/"}}}"#,
+            ),
+        ]);
+        let (roots, languages) = derive_project_hints(dir.path()).expect("utf8 hints");
+        assert_eq!(roots, ["src/händler_€_🦀"]);
+        assert_eq!(languages, ["ts"]);
+
+        let run = analyze_run_quiet(dir.path(), &default_loaded(), Level::File).expect("utf8 run");
+        assert_eq!(run.report.summary.status, Status::Pass);
+        assert_eq!(run.graph.edges.len(), 1);
+        assert!(run.graph.review_kpis.is_some());
+
+        let rendered = effective_config_string(dir.path());
+        let parsed: Config = toml::from_str(&rendered).expect("rendered UTF-8 TOML parses");
+        assert_eq!(parsed.project.source_roots, ["src/händler_€_🦀"]);
+
+        // Adversarial PSR-4 directory name with quotes & backslashes must still
+        // render valid, round-trippable TOML without injection.
+        let special = write_fixture(&[
+            ("src/a.ts", "export const a = 1;\n"),
+            (
+                "composer.json",
+                r#"{"autoload":{"psr-4":{"App\\":"dir\"with\\quotes_ä€🦀/"}}}"#,
+            ),
+        ]);
+        let rendered_special = effective_config_string(special.path());
+        let parsed_special: Config =
+            toml::from_str(&rendered_special).expect("escaped TOML parses cleanly");
+        assert_eq!(
+            parsed_special.project.source_roots,
+            ["dir\"with/quotes_ä€🦀"]
+        );
+    }
+
+    // SPEC: R6
+    #[test]
+    fn effective_derivation_and_enrichment_scale_linearly_on_file_count_and_path_length() {
+        // Axis 1: 2-axis N×M product (4×4 = 16 files vs 8×8 = 64 files, 4x scale).
+        let small_grid = build_grid_project(4, 4);
+        let large_grid = build_grid_project(8, 8);
+        let loaded = default_loaded();
+        let (t_small, t_large) = fastest_pair(
+            3,
+            || {
+                let run = effective_run(small_grid.path(), &loaded, Level::Module).expect("small");
+                std::hint::black_box(run.graph.nodes.len());
+            },
+            || {
+                let run = effective_run(large_grid.path(), &loaded, Level::Module).expect("large");
+                std::hint::black_box(run.graph.nodes.len());
+            },
+        );
+        assert!(t_small >= MIN_SMALL_SECS, "small CPU {t_small}s < floor");
+        let grid_ratio = t_large / t_small;
+        assert!(
+            grid_ratio < 12.0,
+            "4x N×M project took {grid_ratio:.2}x CPU (small={t_small:.4}s, large={t_large:.4}s)"
+        );
+
+        // Axis 2: single path/string length L vs 4L (24 vs 96 bytes).
+        let short_path = build_path_length_project(24);
+        let long_path = build_path_length_project(96);
+        let (p_small, p_large) = fastest_pair(
+            3,
+            || {
+                let hints = derive_project_hints(Path::new(short_path.path())).expect("short");
+                std::hint::black_box(hints.0.len());
+            },
+            || {
+                let hints = derive_project_hints(Path::new(long_path.path())).expect("long");
+                std::hint::black_box(hints.0.len());
+            },
+        );
+        assert!(p_small >= MIN_SMALL_SECS, "short CPU {p_small}s < floor");
+        let path_ratio = p_large / p_small;
+        assert!(
+            path_ratio < 12.0,
+            "4x path length took {path_ratio:.2}x CPU (small={p_small:.4}s, large={p_large:.4}s)"
+        );
     }
 }
