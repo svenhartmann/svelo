@@ -29,6 +29,8 @@ pub mod registry;
 pub mod resolve;
 pub mod ruby;
 pub mod rust;
+#[cfg(test)]
+mod rust_visibility_tests;
 pub mod scala;
 pub mod swift;
 mod tok;
