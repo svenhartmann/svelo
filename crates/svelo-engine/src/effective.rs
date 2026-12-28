@@ -16,43 +16,29 @@
 //!   derived entries merge with the declared ones **per name**
 //!   (Kap. 11: a declared entry wins its name, unmatched derived
 //!   entries append). A cycle that blocked ranking surfaces once as
-//!   an Info [`FindingKind::LayerUnranked`] hint.
+//!   an Info [`svelo_core::FindingKind::LayerUnranked`] hint.
 //! * **`svelo init`**: [`effective_config_string`] renders what an
 //!   empty declared config derives over a project, as the Kap. 11
 //!   example file — provenance comments and the measured gate
 //!   proposals commented out.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
+mod derive;
+mod enrich;
+
+#[cfg(test)]
 use std::fs;
 use std::path::Path;
 
-use svelo_analysis::{DerivedLayers, Scc, find_sccs, infer_layers, suggest_depth};
-use svelo_core::{
-    Config, ConfigSource, Cut, DenyCycles, Finding, FindingKind, Graph, LayerConfig, LayerOrigin,
-    ProjectConfig, Report, Severity, Status, SveloError, aggregate,
-};
-use svelo_extract::{SourceFile, parse_psr4, strip_root, walk};
+use svelo_core::{Config, ConfigSource, Graph, Report, SveloError};
+#[cfg(test)]
+use svelo_core::{DenyCycles, Finding, FindingKind, LayerConfig, ProjectConfig, Severity};
 
 use crate::config::LoadedConfig;
 use crate::pipeline::{self, Level};
-
-/// Share of the source files the derived roots must cover together.
-const ROOT_COVERAGE_PERCENT: usize = 80;
-/// Cap on simultaneously derived source roots.
-const MAX_DERIVED_ROOTS: usize = 3;
-/// Root of a project whose walk names no dominant directory.
-const FALLBACK_ROOT: &str = "src";
-/// Language list of a project without scannable files.
-const AUTO_LANGUAGE: &str = "auto";
-/// Target band for the number of visible view nodes (Kap. 11).
-const VIEW_MIN: usize = 10;
-/// Upper end of the [`VIEW_MIN`] band.
-const VIEW_MAX: usize = 100;
-/// Nodes named in the unranked hint.
-const MAX_UNRANKED_NODES: usize = 10;
-/// Id of the single [`FindingKind::LayerUnranked`] finding.
-const UNRANKED_FINDING_ID: &str = "layers-unranked";
+#[cfg(test)]
+use derive::{VIEW_MAX, VIEW_MIN, merge_layers, strip_root, suggest_depth, toml_list, toml_str};
+#[cfg(test)]
+use enrich::{MAX_UNRANKED_NODES, UNRANKED_FINDING_ID};
 
 /// One complete effective run: everything the derivation produced,
 /// kept so callers (and `svelo init`) can look behind the report.
@@ -146,60 +132,38 @@ fn run_inner(
     let mut sources = loaded.sources.clone();
 
     // ---- Kap. 6 step 2: project derivation, before the walk.
-    let prewalked = PrecomputedView::derive_project(root, &mut config, &mut sources)?;
+    let prewalked = derive::derive_project(root, &mut config, &mut sources)?;
 
-    // ---- Kap. 6 steps 3–6: walk, extract, resolve, build.
-    let files = pipeline::walk_or_reuse_files(root, &config, prewalked)?;
-    let (mut graph, names, mut warnings, cached_scans, cache_hit) =
-        crate::cache::extract(root, &files, &config, cached)?;
-    crate::semantic_graph::integrate_graph_named(root, &files, &config, &mut graph, Some(&names))?;
+    // ---- Kap. 6 steps 3–6: walk, extract, resolve, build, semantic overlay.
+    let mut extracted = enrich::extract_and_integrate(root, &config, prewalked, cached)?;
 
     // ---- Kap. 6 step 7a: the zoom, measured on the finished graph.
-    if sources.get("modules") != Some(&ConfigSource::Declared) {
-        config.modules.depth = suggest_depth(&graph, VIEW_MIN, VIEW_MAX);
-        sources.insert("modules".to_string(), ConfigSource::Derived);
-    }
+    derive::apply_modules_depth(&extracted.graph, &mut config, &mut sources);
 
     // View and SCCs computed once, shared across layer derivation, KPIs and report.
-    let depth = if level == Level::File {
-        usize::MAX
-    } else {
-        config.modules.depth as usize
-    };
-    let view = aggregate(&graph, &Cut::at_depth(&graph, depth));
-    let sccs = find_sccs(&view);
+    let (view, sccs) = enrich::build_view_and_sccs(&extracted.graph, &config, level);
 
     // ---- Kap. 6 step 7b: layer derivation and the merge per name.
-    let derived = PrecomputedView::apply_layers(&view, &sccs, &mut config, &mut sources);
+    let derived = derive::apply_layers(&view, &sccs, &mut config, &mut sources);
 
     // ---- R23: attach the review KPIs against the fully effective config.
-    let scans = cached_scans.unwrap_or_else(|| {
-        crate::kpi_payload::FileScans::collect(&files, &config.project.source_roots)
-    });
-    let precomputed = matches!(level, Level::Module).then_some((&view, sccs.as_slice()));
-    graph.review_kpis = Some(crate::kpi_payload::compute_review_kpis_with_view(
-        root,
-        &config,
-        &graph,
-        scans,
-        precomputed,
-    )?);
+    enrich::attach_review_kpis(root, &config, level, &mut extracted, (&view, &sccs))?;
 
     // ---- Kap. 6 steps 8–10: analyse and report with the effective config.
     crate::config::validate_layer_targets(&config)?;
-    let view_cache = PrecomputedView {
+    let view_cache = enrich::PrecomputedView {
         view: &view,
         sccs: &sccs,
         derived: derived.as_ref(),
     };
-    let (mut report, policy_warnings) = PrecomputedView::build_report(
+    let (mut report, policy_warnings) = enrich::build_report(
         root,
-        (&graph, &names).into(),
+        (&extracted.graph, &extracted.names).into(),
         &config,
         level,
         Some(view_cache),
     )?;
-    warnings.extend(policy_warnings);
+    extracted.warnings.extend(policy_warnings);
 
     // ---- Kap. 5: the provenance of every tracked section.
     report.config = pipeline::PROVENANCE_KEYS
@@ -213,177 +177,14 @@ fn run_inner(
         .collect();
 
     Ok(AnalysisRun {
-        graph,
+        graph: extracted.graph,
         report,
         config,
         view,
-        warnings,
-        cache_hit,
-        source_names: names,
+        warnings: extracted.warnings,
+        cache_hit: extracted.cache_hit,
+        source_names: extracted.names,
     })
-}
-
-/// Already-computed view data passed from [`run_inner`] into report generation
-/// so the view, SCCs and layer inference run once.
-struct PrecomputedView<'a> {
-    view: &'a Graph,
-    sccs: &'a [Scc],
-    derived: Option<&'a DerivedLayers>,
-}
-
-impl PrecomputedView<'_> {
-    fn derive_project(
-        root: &Path,
-        config: &mut Config,
-        sources: &mut BTreeMap<String, ConfigSource>,
-    ) -> Result<Option<Vec<SourceFile>>, SveloError> {
-        if sources.get("project") == Some(&ConfigSource::Declared) {
-            return Ok(None);
-        }
-        let (roots, languages, walked) = derive_project_hints_with_files(root)?;
-        let prewalked =
-            (config.project.exclude == ProjectConfig::default().exclude).then_some(walked);
-        config.project.source_roots = roots;
-        config.project.languages = languages;
-        sources.insert("project".to_string(), ConfigSource::Derived);
-        Ok(prewalked)
-    }
-
-    fn apply_layers(
-        view: &Graph,
-        sccs: &[Scc],
-        config: &mut Config,
-        sources: &mut BTreeMap<String, ConfigSource>,
-    ) -> Option<DerivedLayers> {
-        let derived = config.derive_layers.then(|| infer_layers(view, sccs));
-        config.layers = merge_layers(
-            &config.layers,
-            derived.as_ref().map_or_else(Vec::new, |d| d.layers.clone()),
-        );
-        let has_declared = config
-            .layers
-            .iter()
-            .any(|l| l.origin == LayerOrigin::Declared);
-        let has_derived = config
-            .layers
-            .iter()
-            .any(|l| l.origin == LayerOrigin::Derived);
-        let source = match (has_declared, has_derived) {
-            (true, true) => ConfigSource::Mixed,
-            (true, false) => ConfigSource::Declared,
-            (false, true) => ConfigSource::Derived,
-            (false, false) => ConfigSource::Default,
-        };
-        sources.insert("layers".to_string(), source);
-        derived
-    }
-
-    fn build_report(
-        root: &Path,
-        named: pipeline::NamedGraph<'_>,
-        config: &Config,
-        level: Level,
-        precomputed: Option<PrecomputedView<'_>>,
-    ) -> Result<(Report, Vec<String>), SveloError> {
-        let graph = named.graph;
-        let view_sccs = precomputed.as_ref().map(|p| (p.view, p.sccs));
-        let mut report = pipeline::build_report_with_view(graph, config, level, view_sccs)?;
-        let warnings = Self::apply_ownership(root, named, config, &mut report)?;
-        if let Some(hint) = Self::unranked_hint(graph, config, level, precomputed) {
-            report.findings.push(hint);
-            report
-                .findings
-                .sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.id.cmp(&b.id)));
-        }
-        Ok((report, warnings))
-    }
-
-    fn apply_ownership(
-        root: &Path,
-        named: pipeline::NamedGraph<'_>,
-        config: &Config,
-        report: &mut Report,
-    ) -> Result<Vec<String>, SveloError> {
-        if config.ownership_rules.is_empty() {
-            return Ok(Vec::new());
-        }
-        let sources = crate::review_sources::collect_file_sources(root, config, named)?;
-        let ownership = crate::ownership::analyze_ownership(
-            root,
-            named.graph,
-            &sources,
-            &config.ownership_rules,
-        )?;
-        if ownership.status != crate::ownership::OwnershipStatus::Available || !ownership.complete {
-            let preview = ownership
-                .warnings
-                .iter()
-                .take(4)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("; ");
-            return Err(SveloError::Config(format!(
-                "ownership_rules require complete CODEOWNERS coverage: {preview}"
-            )));
-        }
-        report.findings.extend(ownership.findings);
-        report
-            .findings
-            .sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.id.cmp(&b.id)));
-        if report
-            .findings
-            .iter()
-            .any(|f| f.severity == Severity::Error)
-        {
-            report.summary.status = Status::Fail;
-        }
-        Ok(ownership.warnings)
-    }
-
-    fn unranked_hint(
-        graph: &Graph,
-        config: &Config,
-        level: Level,
-        precomputed: Option<PrecomputedView<'_>>,
-    ) -> Option<Finding> {
-        let has_derived = config
-            .layers
-            .iter()
-            .any(|l| l.origin == LayerOrigin::Derived);
-        if !has_derived || !config.derive_layers {
-            return None;
-        }
-        let owned = precomputed.is_none().then(|| {
-            let depth = if level == Level::File {
-                usize::MAX
-            } else {
-                config.modules.depth as usize
-            };
-            let view = aggregate(graph, &Cut::at_depth(graph, depth));
-            infer_layers(&view, &find_sccs(&view))
-        });
-        let derived = precomputed.and_then(|p| p.derived).or(owned.as_ref())?;
-        if derived.unranked.is_empty() {
-            return None;
-        }
-        Some(Finding {
-            message: None,
-            evidence: Vec::new(),
-            kind: FindingKind::LayerUnranked,
-            id: UNRANKED_FINDING_ID.to_string(),
-            severity: Severity::Info,
-            nodes: derived
-                .unranked
-                .iter()
-                .take(MAX_UNRANKED_NODES)
-                .cloned()
-                .collect(),
-            edge_count: 0,
-            cycles_sampled: 0,
-            sampling: None,
-            suggested_cuts: Vec::new(),
-        })
-    }
 }
 
 /// Analyse with already effective policy values, preserving declared/derived
@@ -395,96 +196,22 @@ pub(crate) fn build_effective_report<'a>(
     config: &Config,
     level: Level,
 ) -> Result<(Report, Vec<String>), SveloError> {
-    PrecomputedView::build_report(root, graph.into(), config, level, None)
+    enrich::build_report(root, graph.into(), config, level, None)
 }
 
 /// Kap. 6 step 2: source roots and languages from the project itself.
 ///
 /// One walk with the default exclude globs. Roots are the top-level
-/// directories that together hold [`ROOT_COVERAGE_PERCENT`] % of the
-/// source files (at most [`MAX_DERIVED_ROOTS`], returned name-sorted;
-/// [`FALLBACK_ROOT`] when none qualifies), overridden by the PSR-4
+/// directories that together hold `ROOT_COVERAGE_PERCENT` % of the
+/// source files (at most `MAX_DERIVED_ROOTS`, returned name-sorted;
+/// `FALLBACK_ROOT` when none qualifies), overridden by the PSR-4
 /// directories of a root `composer.json` when it names any. Languages
 /// are the distinct file extensions, sorted; a project without any
 /// scannable file yields `(["src"], ["auto"])`. Roots that would give two
 /// files the same stripped path are dropped in favour of `["."]`.
 #[tracing::instrument(skip_all)]
 pub fn derive_project_hints(root: &Path) -> Result<(Vec<String>, Vec<String>), SveloError> {
-    let (roots, languages, _) = derive_project_hints_with_files(root)?;
-    Ok((roots, languages))
-}
-
-type ProjectHints = (Vec<String>, Vec<String>, Vec<SourceFile>);
-
-#[tracing::instrument(skip_all)]
-fn derive_project_hints_with_files(root: &Path) -> Result<ProjectHints, SveloError> {
-    let files = walk(root, &ProjectConfig::default().exclude)?;
-
-    let mut per_dir: BTreeMap<&str, usize> = BTreeMap::new();
-    for file in &files {
-        if let Some((dir, _)) = file.rel_path.split_once('/') {
-            *per_dir.entry(dir).or_default() += 1;
-        }
-    }
-    let mut roots = ranked_roots(&per_dir, files.len());
-
-    // A directory with `__init__.py` is a Python package, not a source root:
-    // the root is the parent of its outermost package (flat layout `mypkg/`
-    // → `.`), so `import mypkg.b` keeps its package name and resolves.
-    roots = roots
-        .into_iter()
-        .map(|dir| python_package_parent(root, dir))
-        .collect();
-    roots.sort();
-    roots.dedup();
-
-    // A composer.json's PSR-4 directories are the authoritative roots.
-    if let Ok(content) = fs::read_to_string(root.join("composer.json")) {
-        let mut psr4: Vec<String> = parse_psr4(&content)
-            .into_iter()
-            .map(|(_, dir)| dir.trim_matches('/').to_string())
-            .filter(|dir| !dir.is_empty())
-            .collect();
-        psr4.sort();
-        psr4.dedup();
-        if !psr4.is_empty() {
-            roots = psr4;
-        }
-    }
-
-    // A Go module's directories are package identities, not disposable source
-    // roots. Preserve them even when one package holds most source files.
-    if files
-        .iter()
-        .any(|file| file.lang == svelo_extract::Lang::Go)
-        && svelo_flow_common::project_files::read_manifest(root, Path::new("go.mod"))
-            .ok()
-            .and_then(|source| svelo_extract::go::module_path(&source))
-            .is_some()
-    {
-        roots = vec![".".into()];
-    }
-
-    // Stripping must never give two files of different directories one name,
-    // as `cli/src/lib.rs` and `core/src/lib.rs` would under `["cli", "core"]`.
-    let mut stripped = BTreeSet::new();
-    if !files
-        .iter()
-        .all(|file| stripped.insert(strip_root(&file.rel_path, &roots)))
-    {
-        roots = vec![".".into()];
-    }
-
-    let mut languages: Vec<String> = files
-        .iter()
-        .map(|file| pipeline::lang_name(file.lang).to_string())
-        .collect();
-    languages.sort();
-    languages.dedup();
-    if languages.is_empty() {
-        languages.push(AUTO_LANGUAGE.to_string());
-    }
-    Ok((roots, languages, files))
+    derive::derive_project_hints(root)
 }
 
 /// The [`effective_config_string`] of `root` as one complete run, kept
@@ -495,239 +222,14 @@ pub fn effective_config_string(root: &Path) -> String {
         sources: crate::config::all_default_sources(),
     };
     match effective_run(root, &loaded, Level::Module) {
-        Ok(run) => render_effective_toml(
+        Ok(run) => derive::render_effective_toml(
             &run.config,
             run.report.summary.acd as f32,
-            measured_core_instability(&run.config, &run.report),
+            derive::measured_core_instability(&run.config, &run.report),
         ),
         // An unanalysable root still gets a valid starting file.
-        Err(_) => render_effective_toml(&Config::default(), 0.0, 0.0),
+        Err(_) => derive::render_effective_toml(&Config::default(), 0.0, 0.0),
     }
-}
-
-/// Kap. 6 step 7b "Korrektur pro Name": every declared entry is kept
-/// (its origin forced to [`LayerOrigin::Declared`], which drives the
-/// severity of [`svelo_analysis::check_layers`]); a derived entry
-/// whose name no declared entry claims appends untouched.
-fn merge_layers(declared: &[LayerConfig], derived: Vec<LayerConfig>) -> Vec<LayerConfig> {
-    let mut merged: Vec<LayerConfig> = declared
-        .iter()
-        .map(|entry| LayerConfig {
-            origin: LayerOrigin::Declared,
-            ..entry.clone()
-        })
-        .collect();
-    let names: BTreeSet<String> = merged.iter().map(|entry| entry.name.clone()).collect();
-    let appended: Vec<LayerConfig> = derived
-        .into_iter()
-        .filter(|entry| !names.contains(&entry.name))
-        .collect();
-    merged.extend(appended);
-    merged
-}
-
-/// `dir` itself, or — when it holds `__init__.py` — the parent of the
-/// outermost enclosing Python package (`.` for a top-level package).
-fn python_package_parent(root: &Path, mut dir: String) -> String {
-    while dir != "." && root.join(&dir).join("__init__.py").is_file() {
-        dir = match dir.rsplit_once('/') {
-            Some((parent, _)) => parent.to_string(),
-            None => ".".to_string(),
-        };
-    }
-    dir
-}
-
-/// The top-level directories by descending file count until
-/// [`ROOT_COVERAGE_PERCENT`] % of `total` files are covered, capped at
-/// [`MAX_DERIVED_ROOTS`], name-sorted; [`FALLBACK_ROOT`] when none
-/// qualifies (empty walk or files only at the root itself).
-fn ranked_roots(per_dir: &BTreeMap<&str, usize>, total: usize) -> Vec<String> {
-    let mut ranked: Vec<(usize, &str)> =
-        per_dir.iter().map(|(dir, count)| (*count, *dir)).collect();
-    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
-
-    let mut chosen: Vec<&str> = Vec::new();
-    let mut covered = 0usize;
-    for (count, dir) in ranked {
-        if chosen.len() >= MAX_DERIVED_ROOTS || covered * 100 >= total * ROOT_COVERAGE_PERCENT {
-            break;
-        }
-        chosen.push(dir);
-        covered += count;
-    }
-    if chosen.is_empty() {
-        return vec![FALLBACK_ROOT.to_string()];
-    }
-    let mut roots: Vec<String> = chosen.into_iter().map(str::to_string).collect();
-    roots.sort();
-    roots
-}
-
-/// The measured core instability: the largest `instability` among the
-/// metrics entries the bottom layer's `contains` globs name directly
-/// (derived entries are `<node>/**`, which maps back one-to-one);
-/// `0.0` without layers or matching metrics. Commented-out proposal
-/// only, like the Lakos ACD proposal.
-fn measured_core_instability(config: &Config, report: &Report) -> f32 {
-    let Some(bottom) = config
-        .layers
-        .iter()
-        .find(|layer| layer.may_depend_on.is_empty())
-    else {
-        return 0.0;
-    };
-    let mut best = 0.0f32;
-    for entry in &bottom.contains {
-        let name = entry.strip_suffix("/**").unwrap_or(entry);
-        if let Some(metrics) = report.metrics.get(name) {
-            best = best.max(metrics.instability);
-        }
-    }
-    best
-}
-
-/// Render the effective config as the Kap. 11 `svelo.toml` example:
-/// values from `config`, provenance comments per section, the two
-/// gate proposals commented out with their measured values.
-fn render_effective_toml(config: &Config, max_acd: f32, max_instability_core: f32) -> String {
-    let deny_cycles = match config.rules.deny_cycles {
-        DenyCycles::Module => "module",
-        DenyCycles::File => "file",
-        DenyCycles::Off => "off",
-    };
-    let acd = format!("{max_acd:.2}");
-    let instability = format!("{max_instability_core:.2}");
-
-    let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "# svelo.toml — abgeleitet von `svelo init` (ARCHITECTURE.md, Kap. 11)."
-    );
-    let _ = writeln!(
-        out,
-        "# Deklarierte Einträge überschreiben abgeleitete pro Name."
-    );
-    let _ = writeln!(out);
-    let _ = writeln!(out, "derive_layers = {}", config.derive_layers);
-    let _ = writeln!(out);
-    let _ = writeln!(
-        out,
-        "[project]                   # abgeleitet (Manifest-Sniffing + Endungs-Statistik)"
-    );
-    let _ = writeln!(
-        out,
-        "source_roots = {}",
-        toml_list(&config.project.source_roots)
-    );
-    let _ = writeln!(
-        out,
-        "exclude = {}   # Default",
-        toml_list(&config.project.exclude)
-    );
-    let _ = writeln!(
-        out,
-        "languages = {}          # abgeleitet",
-        toml_list(&config.project.languages)
-    );
-    let _ = writeln!(out);
-    let _ = writeln!(out, "[modules]");
-    let _ = writeln!(
-        out,
-        "depth = {}                   # abgeleitet (Ziel: 10–100 Sicht-Knoten)",
-        config.modules.depth
-    );
-    let _ = writeln!(out);
-    for (index, layer) in config.layers.iter().enumerate() {
-        if index == 0 {
-            let _ = writeln!(
-                out,
-                "[[layers]]                  # abgeleitet: Dependency-Ranking + Namensaffinität"
-            );
-        } else {
-            let _ = writeln!(out, "[[layers]]");
-        }
-        let _ = writeln!(out, "name = {}", toml_str(&layer.name));
-        let _ = writeln!(out, "contains = {}", toml_list(&layer.contains));
-        if layer.may_depend_on.is_empty() {
-            let _ = writeln!(
-                out,
-                "may_depend_on = []          # unterste Schicht (keine ausgehenden Kanten)"
-            );
-        } else {
-            let _ = writeln!(out, "may_depend_on = {}", toml_list(&layer.may_depend_on));
-        }
-        let _ = writeln!(out);
-    }
-    let _ = writeln!(out, "[rules]");
-    let _ = writeln!(
-        out,
-        "deny_cycles = \"{deny_cycles}\"      # Intent (Default)"
-    );
-    let _ = writeln!(
-        out,
-        "max_scc_size = {}            # Intent (Default)",
-        config.rules.max_scc_size
-    );
-    let _ = writeln!(out, "baseline = {}", toml_str(&config.rules.baseline));
-    let _ = writeln!(
-        out,
-        "# max_acd = {acd:<4}                  # gemessen: {acd} — Gate-Vorschlag von init (0 = aus)"
-    );
-    let _ = writeln!(
-        out,
-        "# max_instability_core = {instability:<4}     # gemessene Core-Instabilität — Gate-Vorschlag (0 = aus)"
-    );
-    let _ = writeln!(out);
-    let _ = writeln!(out, "[store]                     # Default");
-    let _ = writeln!(out, "db = {}", toml_str(&config.store.db));
-    let _ = writeln!(out, "sync_on_check = {}", config.store.sync_on_check);
-    let _ = writeln!(
-        out,
-        "\n[review]\n{}",
-        toml::to_string(&config.review).expect("review settings are TOML values")
-    );
-    let _ = writeln!(
-        out,
-        "[performance]\n{}",
-        toml::to_string(&config.performance).expect("performance settings are TOML values")
-    );
-    for rule in &config.dependency_rules {
-        let _ = writeln!(
-            out,
-            "[[dependency_rules]]\n{}",
-            toml::to_string(rule).expect("dependency rule is a TOML value")
-        );
-    }
-    for rule in &config.ownership_rules {
-        let _ = writeln!(
-            out,
-            "[[ownership_rules]]\n{}",
-            toml::to_string(rule).expect("ownership rule is a TOML value")
-        );
-    }
-    let mut architecture = toml::Table::new();
-    architecture.insert(
-        "architecture".into(),
-        toml::Value::try_from(&config.architecture).expect("architecture context is a TOML value"),
-    );
-    let _ = writeln!(
-        out,
-        "{}",
-        toml::to_string(&architecture).expect("architecture settings are TOML values")
-    );
-    out
-}
-
-/// A TOML basic string with `\` and `"` escaped.
-fn toml_str(value: &str) -> String {
-    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-/// A TOML inline array of strings.
-fn toml_list(values: &[String]) -> String {
-    let items: Vec<String> = values.iter().map(|value| toml_str(value)).collect();
-    format!("[{}]", items.join(", "))
 }
 
 /// [`analyze`] with the graph cache: walk, fingerprint,
@@ -770,7 +272,7 @@ pub(crate) fn analyze_cached_inner(
 /// [`analyze_effective`](crate::effective::analyze_effective) instead.
 ///
 /// Unresolved (external) import targets are reported as warnings on
-/// stderr — the [`FindingKind`] vocabulary of Kap. 5 has no external
+/// stderr — the [`svelo_core::FindingKind`] vocabulary of Kap. 5 has no external
 /// kind, so they never appear as findings and never fail the run.
 pub fn analyze(root: &Path, config: &Config, level: Level) -> Result<(Graph, Report), SveloError> {
     let (graph, report, warnings) = analyze_with_warnings(root, config, level)?;
@@ -794,6 +296,9 @@ pub(crate) fn analyze_with_warnings(
     let run = effective_run(root, &loaded, level)?;
     Ok((run.graph, run.report, run.warnings))
 }
+
+#[cfg(test)]
+mod decoupling_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1911,5 +1416,249 @@ mod cache_entry_tests {
         );
         assert_eq!(named, plain);
         assert_eq!(named.mapped_files, 3);
+    }
+}
+
+#[cfg(test)]
+mod characterization_tests {
+    use std::fs;
+    use std::path::Path;
+
+    use svelo_core::{Config, ConfigSource, OwnershipRule, Severity, Status, SveloError};
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
+
+    use super::{
+        analyze_cached, analyze_effective, analyze_run_quiet, build_effective_report,
+        derive_project_hints, effective_config_string, effective_run,
+    };
+    use crate::config::{LoadedConfig, all_default_sources};
+    use crate::pipeline::Level;
+
+    fn write_fixture(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for (rel, content) in files {
+            let path = dir.path().join(rel);
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, content).expect("write");
+        }
+        dir
+    }
+
+    fn build_grid_project(dirs: usize, files_per_dir: usize) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for d in 0..dirs {
+            let sub = dir.path().join(format!("src/area{d}"));
+            fs::create_dir_all(&sub).expect("mkdir");
+            for f in 0..files_per_dir {
+                let body = if f == 0 {
+                    format!("export const leaf{d}_{f} = {f};\n")
+                } else {
+                    format!(
+                        "import {{ leaf{d}_0 }} from \"./mod0\";\nexport const v{f} = leaf{d}_0 + {f};\n"
+                    )
+                };
+                fs::write(sub.join(format!("mod{f}.ts")), body).expect("write");
+            }
+        }
+        dir
+    }
+
+    fn build_path_length_project(segment_len: usize) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let seg = "a".repeat(segment_len);
+        let nested = dir.path().join("src").join(&seg);
+        fs::create_dir_all(&nested).expect("mkdir");
+        fs::write(
+            nested.join("entry.ts"),
+            "import { leaf } from \"./leaf\";\nexport const e = leaf;\n",
+        )
+        .expect("write entry");
+        fs::write(nested.join("leaf.ts"), "export const leaf = 1;\n").expect("write leaf");
+        let psr4_dir = format!("src/{seg}/");
+        fs::write(
+            dir.path().join("composer.json"),
+            format!(r#"{{"autoload":{{"psr-4":{{"App\\":"{psr4_dir}"}}}}}}"#),
+        )
+        .expect("write composer");
+        dir
+    }
+
+    fn default_loaded() -> LoadedConfig {
+        LoadedConfig {
+            config: Config::default(),
+            sources: all_default_sources(),
+        }
+    }
+
+    // SPEC: R6
+    #[test]
+    fn effective_public_api_derivation_enrichment_and_cache_contract() {
+        let dir = write_fixture(&[
+            (
+                "src/shop/api/one.ts",
+                "import { a } from \"../app/one\";\nexport const one = a + 1;\n",
+            ),
+            (
+                "src/shop/app/one.ts",
+                "import { d } from \"../domain/one\";\nexport const a = d + 1;\n",
+            ),
+            ("src/shop/domain/one.ts", "export const d = 1;\n"),
+            (
+                "CODEOWNERS",
+                "/src/shop/api/ @org/api\n/src/shop/app/ @org/app\n/src/shop/domain/ @org/domain\n",
+            ),
+        ]);
+        let config = Config {
+            ownership_rules: vec![OwnershipRule {
+                from: "@org/api".to_string(),
+                to: "@org/app".to_string(),
+                severity: Severity::Error,
+                message: "api must go through facade".to_string(),
+            }],
+            ..Default::default()
+        };
+        let loaded = LoadedConfig {
+            config: config.clone(),
+            sources: all_default_sources(),
+        };
+
+        let cold = analyze_run_quiet(dir.path(), &loaded, Level::Module).expect("cold run");
+        assert!(!cold.cache_hit);
+        assert_eq!(cold.report.config["project"], ConfigSource::Derived);
+        assert_eq!(cold.report.config["modules"], ConfigSource::Derived);
+        assert_eq!(cold.report.config["layers"], ConfigSource::Derived);
+        assert!(cold.graph.review_kpis.is_some(), "review KPIs attached");
+        assert!(cold.graph.semantic.is_some(), "semantic overlay attached");
+        assert_eq!(cold.report.summary.status, Status::Fail);
+        assert_eq!(cold.effective_config().sources, cold.report.config);
+
+        let warm = analyze_run_quiet(dir.path(), &loaded, Level::Module).expect("warm run");
+        assert!(warm.cache_hit);
+        assert_eq!(warm.graph, cold.graph);
+        assert_eq!(warm.report, cold.report);
+        assert_eq!(warm.source_names, cold.source_names);
+
+        let (frozen, _) = build_effective_report(
+            dir.path(),
+            (&cold.graph, &cold.source_names),
+            &cold.config,
+            Level::Module,
+        )
+        .expect("frozen report");
+        assert_eq!(frozen.summary.status, cold.report.summary.status);
+
+        let (eff_graph, eff_report) =
+            analyze_effective(dir.path(), &loaded, Level::Module).expect("analyze_effective");
+        assert_eq!(eff_graph, cold.graph);
+        assert_eq!(eff_report, cold.report);
+
+        let (cached_graph, cached_report) =
+            analyze_cached(dir.path(), &config, Level::Module).expect("analyze_cached");
+        assert_eq!(cached_graph, cold.graph);
+        assert_eq!(cached_report, cold.report);
+
+        // Missing CODEOWNERS must fail closed when ownership_rules are active.
+        fs::remove_file(dir.path().join("CODEOWNERS")).expect("remove CODEOWNERS");
+        let err = analyze_run_quiet(dir.path(), &loaded, Level::Module)
+            .expect_err("missing CODEOWNERS must fail");
+        assert!(
+            matches!(err, SveloError::Config(ref msg) if msg.contains("CODEOWNERS")),
+            "unexpected error: {err:?}"
+        );
+    }
+
+    // SPEC: R6
+    #[test]
+    fn effective_handles_multibyte_utf8_and_untrusted_toml_characters() {
+        let dir = write_fixture(&[
+            (
+                "src/händler_€_🦀/api.ts",
+                "// Kommentar ä € 🦀\nimport { wert } from \"./domäne\";\nexport const api = wert;\n",
+            ),
+            (
+                "src/händler_€_🦀/domäne.ts",
+                "// Wert ä € 🦀\nexport const wert = 42;\n",
+            ),
+            (
+                "composer.json",
+                r#"{"autoload":{"psr-4":{"App\\":"src/händler_€_🦀/"}}}"#,
+            ),
+        ]);
+        let (roots, languages) = derive_project_hints(dir.path()).expect("utf8 hints");
+        assert_eq!(roots, ["src/händler_€_🦀"]);
+        assert_eq!(languages, ["ts"]);
+
+        let run = analyze_run_quiet(dir.path(), &default_loaded(), Level::File).expect("utf8 run");
+        assert_eq!(run.report.summary.status, Status::Pass);
+        assert_eq!(run.graph.edges.len(), 1);
+        assert!(run.graph.review_kpis.is_some());
+
+        let rendered = effective_config_string(dir.path());
+        let parsed: Config = toml::from_str(&rendered).expect("rendered UTF-8 TOML parses");
+        assert_eq!(parsed.project.source_roots, ["src/händler_€_🦀"]);
+
+        // Adversarial PSR-4 directory name with quotes & backslashes must still
+        // render valid, round-trippable TOML without injection.
+        let special = write_fixture(&[
+            ("src/a.ts", "export const a = 1;\n"),
+            (
+                "composer.json",
+                r#"{"autoload":{"psr-4":{"App\\":"dir\"with\\quotes_ä€🦀/"}}}"#,
+            ),
+        ]);
+        let rendered_special = effective_config_string(special.path());
+        let parsed_special: Config =
+            toml::from_str(&rendered_special).expect("escaped TOML parses cleanly");
+        assert_eq!(
+            parsed_special.project.source_roots,
+            ["dir\"with/quotes_ä€🦀"]
+        );
+    }
+
+    // SPEC: R6
+    #[test]
+    fn effective_derivation_and_enrichment_scale_linearly_on_file_count_and_path_length() {
+        // Axis 1: 2-axis N×M product (4×4 = 16 files vs 8×8 = 64 files, 4x scale).
+        let small_grid = build_grid_project(4, 4);
+        let large_grid = build_grid_project(8, 8);
+        let loaded = default_loaded();
+        let (t_small, t_large) = fastest_pair(
+            3,
+            || {
+                let run = effective_run(small_grid.path(), &loaded, Level::Module).expect("small");
+                std::hint::black_box(run.graph.nodes.len());
+            },
+            || {
+                let run = effective_run(large_grid.path(), &loaded, Level::Module).expect("large");
+                std::hint::black_box(run.graph.nodes.len());
+            },
+        );
+        assert!(t_small >= MIN_SMALL_SECS, "small CPU {t_small}s < floor");
+        let grid_ratio = t_large / t_small;
+        assert!(
+            grid_ratio < 12.0,
+            "4x N×M project took {grid_ratio:.2}x CPU (small={t_small:.4}s, large={t_large:.4}s)"
+        );
+
+        // Axis 2: single path/string length L vs 4L (24 vs 96 bytes).
+        let short_path = build_path_length_project(24);
+        let long_path = build_path_length_project(96);
+        let (p_small, p_large) = fastest_pair(
+            3,
+            || {
+                let hints = derive_project_hints(Path::new(short_path.path())).expect("short");
+                std::hint::black_box(hints.0.len());
+            },
+            || {
+                let hints = derive_project_hints(Path::new(long_path.path())).expect("long");
+                std::hint::black_box(hints.0.len());
+            },
+        );
+        assert!(p_small >= MIN_SMALL_SECS, "short CPU {p_small}s < floor");
+        let path_ratio = p_large / p_small;
+        assert!(
+            path_ratio < 12.0,
+            "4x path length took {path_ratio:.2}x CPU (small={p_small:.4}s, large={p_large:.4}s)"
+        );
     }
 }
