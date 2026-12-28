@@ -15,6 +15,29 @@ use svelo_core::{Graph, Leak, Visibility};
 struct TargetPrivate<'a> {
     file_private: HashSet<&'a str>,
     crate_internal: HashSet<&'a str>,
+    exported: HashSet<&'a str>,
+}
+
+impl<'a> TargetPrivate<'a> {
+    fn has_private(&self, same_crate: bool) -> bool {
+        if same_crate {
+            !self.file_private.is_empty()
+        } else {
+            !self.file_private.is_empty() || !self.crate_internal.is_empty()
+        }
+    }
+
+    fn is_private(&self, sym: &str, same_crate: bool) -> bool {
+        if same_crate {
+            self.file_private.contains(sym) && !self.crate_internal.contains(sym)
+        } else {
+            self.file_private.contains(sym) || self.crate_internal.contains(sym)
+        }
+    }
+
+    fn is_known_owner(&self, sym: &str, same_crate: bool) -> bool {
+        self.exported.contains(sym) || (same_crate && self.crate_internal.contains(sym))
+    }
 }
 
 /// References that reach past a file's exported surface.
@@ -77,11 +100,18 @@ fn build_private_index(visibility: &[Visibility]) -> HashMap<&str, TargetPrivate
             .map(String::as_str)
             .collect();
         if !file_private.is_empty() || !crate_internal.is_empty() {
+            let exported: HashSet<&str> = entry
+                .exported
+                .iter()
+                .filter(|sym| !sym.is_empty())
+                .map(String::as_str)
+                .collect();
             by_file.insert(
                 entry.file.as_str(),
                 TargetPrivate {
                     file_private,
                     crate_internal,
+                    exported,
                 },
             );
         }
@@ -108,18 +138,24 @@ fn record_edge_leaks<'a>(
     matched: &mut HashSet<&'a str>,
     leaks: &mut BTreeMap<(&'a str, &'a str, &'a str), Vec<String>>,
 ) {
-    let check_crate_internal = !target.crate_internal.is_empty() && !same_rust_crate(from, to);
     let is_rust = from.ends_with(".rs") && to.ends_with(".rs");
+    let same_crate = is_rust && same_rust_crate(from, to);
+    if !target.has_private(same_crate) {
+        return;
+    }
+    let rust_target = is_rust.then(|| RustTargetPath::from_file(to));
     for reference in refs {
         matched.clear();
-        if is_rust {
-            scan_rust_path_identifiers(&reference.raw, &target.file_private, matched);
-            if check_crate_internal {
-                scan_rust_path_identifiers(&reference.raw, &target.crate_internal, matched);
-            }
+        if let Some(ref target_path) = rust_target {
+            let scanner = RustRefScanner {
+                target,
+                path: target_path,
+                same_crate,
+            };
+            scanner.scan(&reference.raw, matched);
         } else {
             scan_private_identifiers(&reference.raw, &target.file_private, matched);
-            if check_crate_internal {
+            if !target.crate_internal.is_empty() {
                 scan_private_identifiers(&reference.raw, &target.crate_internal, matched);
             }
         }
@@ -136,9 +172,465 @@ fn record_edge_leaks<'a>(
     }
 }
 
-fn is_rust_use_statement(text: &str) -> bool {
-    let trimmed = text.trim_start();
-    trimmed.starts_with("use ") || trimmed.starts_with("pub use ") || trimmed.contains(") use ")
+const MAX_MOD_SEGMENTS: usize = 63;
+
+struct RustTargetPath {
+    crate_name: Option<String>,
+    module_segments: Vec<String>,
+}
+
+impl RustTargetPath {
+    fn from_file(to: &str) -> Self {
+        let (crate_name, rel) = if let Some((prefix, rest)) = to.split_once("/src/") {
+            let dir = prefix.rsplit('/').next().unwrap_or(prefix);
+            let name = (!dir.is_empty()).then(|| dir.replace('-', "_"));
+            (name, rest)
+        } else if let Some(rest) = to.strip_prefix("src/") {
+            (None, rest)
+        } else {
+            (None, to)
+        };
+        let stripped = rel.strip_suffix(".rs").unwrap_or(rel);
+        let mut segments: Vec<String> = stripped
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+        if segments.last().is_some_and(|s| s == "mod") {
+            segments.pop();
+        } else if segments.len() == 1 && matches!(segments[0].as_str(), "lib" | "main") {
+            segments.clear();
+        }
+        if segments.len() > MAX_MOD_SEGMENTS {
+            segments.drain(..segments.len() - MAX_MOD_SEGMENTS);
+        }
+        Self {
+            crate_name,
+            module_segments: segments,
+        }
+    }
+
+    fn match_segment_start(&self, seg: &str) -> PathState {
+        let len = self.module_segments.len();
+        let (mut next_mask, mut in_target) = (0u64, false);
+        for (idx, part) in self.module_segments.iter().enumerate() {
+            if part == seg {
+                if idx + 1 == len {
+                    in_target = true;
+                } else {
+                    next_mask |= 1u64 << (idx + 1);
+                }
+            }
+        }
+        Self::state_from_bits(next_mask, in_target)
+    }
+
+    fn advance_matching(&self, next_mask: u64, in_target: bool, seg: &str) -> (PathState, bool) {
+        let len = self.module_segments.len();
+        let (mut adv_mask, mut adv_target) = (0u64, false);
+        for (idx, part) in self.module_segments.iter().enumerate() {
+            if (next_mask & (1u64 << idx)) != 0 && part == seg {
+                if idx + 1 == len {
+                    adv_target = true;
+                } else {
+                    adv_mask |= 1u64 << (idx + 1);
+                }
+            }
+        }
+        if adv_mask != 0 || adv_target {
+            (Self::state_from_bits(adv_mask, adv_target), false)
+        } else if in_target {
+            (PathState::InTarget, true)
+        } else {
+            (PathState::Mismatch, false)
+        }
+    }
+
+    fn state_from_bits(next_mask: u64, in_target: bool) -> PathState {
+        if next_mask == 0 && !in_target {
+            PathState::Mismatch
+        } else if next_mask == 0 {
+            PathState::InTarget
+        } else {
+            PathState::Matching {
+                next_mask,
+                in_target,
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PathState {
+    Start,
+    RootKeywords,
+    AfterCrateName,
+    Matching { next_mask: u64, in_target: bool },
+    InTarget,
+    Mismatch,
+}
+
+struct RustRefScanner<'a, 'b> {
+    target: &'b TargetPrivate<'a>,
+    path: &'b RustTargetPath,
+    same_crate: bool,
+}
+
+impl<'a, 'b> RustRefScanner<'a, 'b> {
+    fn scan(&self, text: &'a str, matched: &mut HashSet<&'a str>) {
+        if let Some(body) = rust_use_body(text) {
+            self.scan_use_tree(body, matched);
+        } else {
+            self.scan_inline_paths(text, matched);
+        }
+    }
+
+    fn check_symbol(&self, seg: &'a str, matched: &mut HashSet<&'a str>) {
+        if seg != "self" && self.target.is_private(seg, self.same_crate) {
+            matched.insert(seg);
+        }
+    }
+
+    fn step_start(&self, seg: &'a str) -> PathState {
+        if matches!(seg, "crate" | "self" | "super") {
+            return if self.same_crate {
+                PathState::RootKeywords
+            } else {
+                PathState::Mismatch
+            };
+        }
+        if self.path.crate_name.as_deref() == Some(seg) {
+            return if self.path.module_segments.is_empty() {
+                PathState::InTarget
+            } else {
+                PathState::AfterCrateName
+            };
+        }
+        let mod_state = self.path.match_segment_start(seg);
+        if mod_state != PathState::Mismatch {
+            return mod_state;
+        }
+        if self.target.is_known_owner(seg, self.same_crate) {
+            PathState::InTarget
+        } else {
+            PathState::Mismatch
+        }
+    }
+
+    fn step_root(
+        &self,
+        seg: &'a str,
+        allow_keywords: bool,
+        matched: &mut HashSet<&'a str>,
+    ) -> PathState {
+        if allow_keywords && matches!(seg, "crate" | "self" | "super") {
+            return PathState::RootKeywords;
+        }
+        if self.path.module_segments.is_empty() {
+            self.check_symbol(seg, matched);
+            return PathState::InTarget;
+        }
+        self.path.match_segment_start(seg)
+    }
+
+    fn step(&self, state: PathState, seg: &'a str, matched: &mut HashSet<&'a str>) -> PathState {
+        match state {
+            PathState::Start => self.step_start(seg),
+            PathState::RootKeywords => self.step_root(seg, true, matched),
+            PathState::AfterCrateName => self.step_root(seg, false, matched),
+            PathState::Matching {
+                next_mask,
+                in_target,
+            } => {
+                let (next, should_check) = self.path.advance_matching(next_mask, in_target, seg);
+                if should_check {
+                    self.check_symbol(seg, matched);
+                }
+                next
+            }
+            PathState::InTarget => {
+                self.check_symbol(seg, matched);
+                PathState::InTarget
+            }
+            PathState::Mismatch => PathState::Mismatch,
+        }
+    }
+
+    fn scan_use_tree(&self, body: &'a str, matched: &mut HashSet<&'a str>) {
+        let bytes = body.as_bytes();
+        let mut stack: Vec<PathState> = Vec::new();
+        let mut state = PathState::Start;
+        let mut expect_alias = false;
+        let mut i = 0;
+        while i < bytes.len() {
+            if let Some(next) = RustLex::skip_comment(bytes, i) {
+                i = next;
+                continue;
+            }
+            match bytes[i] {
+                b'{' => {
+                    stack.push(state);
+                    expect_alias = false;
+                    i += 1;
+                }
+                b',' => {
+                    state = stack.last().copied().unwrap_or(PathState::Start);
+                    expect_alias = false;
+                    i += 1;
+                }
+                b'}' => {
+                    state = stack.pop().unwrap_or(PathState::Mismatch);
+                    expect_alias = false;
+                    i += 1;
+                }
+                b';' => break,
+                _ => {
+                    if let Some((ident, next)) = RustLex::read_ident(body, i) {
+                        if expect_alias {
+                            expect_alias = false;
+                        } else if ident == "as" {
+                            expect_alias = true;
+                        } else {
+                            state = self.step(state, ident, matched);
+                        }
+                        i = next;
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    fn scan_inline_paths(&self, text: &'a str, matched: &mut HashSet<&'a str>) {
+        let bytes = text.as_bytes();
+        let mut state = PathState::Start;
+        let mut after_colons = false;
+        let mut i = 0;
+        while i < bytes.len() {
+            if let Some(next) = RustLex::skip_trivia_or_literal(text, i) {
+                if bytes[i] != b'/' && !bytes[i].is_ascii_whitespace() {
+                    state = PathState::Start;
+                    after_colons = false;
+                }
+                i = next;
+                continue;
+            }
+            if bytes[i..].starts_with(b"::") {
+                after_colons = state != PathState::Start;
+                i += 2;
+                continue;
+            }
+            if let Some((ident, next)) = RustLex::read_ident(text, i) {
+                if after_colons {
+                    state = self.step(state, ident, matched);
+                } else if RustLex::followed_by_colons(bytes, next) {
+                    state = self.step_start(ident);
+                } else {
+                    state = PathState::Start;
+                }
+                after_colons = false;
+                i = next;
+                continue;
+            }
+            state = PathState::Start;
+            after_colons = false;
+            i += 1;
+        }
+    }
+}
+
+struct RustLex;
+
+impl RustLex {
+    fn skip_ws(bytes: &[u8], mut i: usize) -> usize {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        i
+    }
+
+    fn followed_by_colons(bytes: &[u8], i: usize) -> bool {
+        bytes[Self::skip_ws(bytes, i)..].starts_with(b"::")
+    }
+
+    fn read_ident(text: &str, i: usize) -> Option<(&str, usize)> {
+        let bytes = text.as_bytes();
+        if bytes[i..].starts_with(b"r#") && i + 2 < bytes.len() && is_ident_byte(bytes[i + 2]) {
+            let end = ident_end(bytes, i + 2);
+            return Some((&text[i + 2..end], end));
+        }
+        if is_ident_byte(bytes[i]) {
+            let end = ident_end(bytes, i);
+            return Some((&text[i..end], end));
+        }
+        None
+    }
+
+    fn skip_comment(bytes: &[u8], i: usize) -> Option<usize> {
+        if bytes[i..].starts_with(b"//") {
+            let mut j = i + 2;
+            while j < bytes.len() && bytes[j] != b'\n' {
+                j += 1;
+            }
+            return Some(j);
+        }
+        if bytes[i..].starts_with(b"/*") {
+            let (mut j, mut depth) = (i + 2, 1usize);
+            while j + 1 < bytes.len() && depth > 0 {
+                if bytes[j..].starts_with(b"/*") {
+                    depth += 1;
+                    j += 2;
+                } else if bytes[j..].starts_with(b"*/") {
+                    depth -= 1;
+                    j += 2;
+                } else {
+                    j += 1;
+                }
+            }
+            return Some(if depth == 0 { j } else { bytes.len() });
+        }
+        None
+    }
+
+    fn skip_raw_string(bytes: &[u8], i: usize) -> Option<usize> {
+        let prefix = if bytes[i] == b'r' {
+            1
+        } else if bytes[i..].starts_with(b"br") {
+            2
+        } else {
+            return None;
+        };
+        if i > 0 && is_ident_byte(bytes[i - 1]) {
+            return None;
+        }
+        let mut j = i + prefix;
+        while j < bytes.len() && bytes[j] == b'#' {
+            j += 1;
+        }
+        if j >= bytes.len() || bytes[j] != b'"' {
+            return None;
+        }
+        let hashes = j - (i + prefix);
+        j += 1;
+        while j < bytes.len() {
+            if bytes[j] != b'"' {
+                j += 1;
+                continue;
+            }
+            j += 1;
+            let mut found = 0;
+            while found < hashes && j < bytes.len() && bytes[j] == b'#' {
+                found += 1;
+                j += 1;
+            }
+            if found == hashes {
+                return Some(j);
+            }
+        }
+        Some(bytes.len())
+    }
+
+    fn skip_quoted_string(bytes: &[u8], start: usize) -> usize {
+        let mut j = start + 1;
+        while j < bytes.len() {
+            if bytes[j] == b'\\' {
+                j += 1;
+                if j < bytes.len() && bytes[j] < 0x80 {
+                    j += 1;
+                }
+            } else if bytes[j] == b'"' {
+                return j + 1;
+            } else {
+                j += 1;
+            }
+        }
+        bytes.len()
+    }
+
+    fn skip_char_or_lifetime(text: &str, i: usize) -> usize {
+        let bytes = text.as_bytes();
+        let rest = &text[i + 1..];
+        if rest.starts_with('\\') {
+            let mut j = i + 2;
+            if j < bytes.len() && bytes[j] < 0x80 {
+                j += 1;
+            }
+            let limit = bytes.len().min(i + 14);
+            while j < limit && bytes[j] != b'\n' {
+                if bytes[j] == b'\'' {
+                    return j + 1;
+                }
+                j += 1;
+            }
+        } else if let Some(ch) = rest.chars().next() {
+            let after = i + 1 + ch.len_utf8();
+            if after < bytes.len() && bytes[after] == b'\'' {
+                return after + 1;
+            }
+        }
+        ident_end(bytes, i + 1)
+    }
+
+    fn skip_trivia_or_literal(text: &str, i: usize) -> Option<usize> {
+        let bytes = text.as_bytes();
+        if bytes[i].is_ascii_whitespace() {
+            return Some(Self::skip_ws(bytes, i));
+        }
+        if let Some(next) = Self::skip_comment(bytes, i) {
+            return Some(next);
+        }
+        if let Some(next) = Self::skip_raw_string(bytes, i) {
+            return Some(next);
+        }
+        if bytes[i] == b'"' {
+            return Some(Self::skip_quoted_string(bytes, i));
+        }
+        if bytes[i..].starts_with(b"b\"") && (i == 0 || !is_ident_byte(bytes[i - 1])) {
+            return Some(Self::skip_quoted_string(bytes, i + 1));
+        }
+        if bytes[i] == b'\'' {
+            return Some(Self::skip_char_or_lifetime(text, i));
+        }
+        None
+    }
+}
+
+fn rust_use_body(text: &str) -> Option<&str> {
+    let mut s = text.trim_start();
+    while s.starts_with("#[") {
+        let end = skip_balanced(s, b'[', b']')?;
+        s = s[end..].trim_start();
+    }
+    if let Some(rest) = s.strip_prefix("pub") {
+        let after_pub = rest.trim_start();
+        if after_pub.starts_with('(') {
+            let end = skip_balanced(after_pub, b'(', b')')?;
+            s = after_pub[end..].trim_start();
+        } else if rest.starts_with(|c: char| c.is_ascii_whitespace()) {
+            s = after_pub;
+        }
+    }
+    let rest = s.strip_prefix("use")?;
+    rest.starts_with(|c: char| c.is_ascii_whitespace())
+        .then_some(rest)
+}
+
+fn skip_balanced(text: &str, open: u8, close: u8) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let (mut i, mut depth) = (0usize, 0usize);
+    while i < bytes.len() {
+        if bytes[i] == open {
+            depth += 1;
+        } else if bytes[i] == close {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some(i + 1);
+            }
+        }
+        i += 1;
+    }
+    None
 }
 
 fn ident_end(bytes: &[u8], mut i: usize) -> usize {
@@ -146,54 +638,6 @@ fn ident_end(bytes: &[u8], mut i: usize) -> usize {
         i += 1;
     }
     i
-}
-
-fn update_brace_depth(byte: u8, depth: usize) -> Option<usize> {
-    match byte {
-        b'{' => Some(depth + 1),
-        b'}' => Some(depth.saturating_sub(1)),
-        _ => None,
-    }
-}
-
-/// Scan identifiers referenced through Rust path segments (`::ident` or inside
-/// `use ... { ... }`), ignoring unrelated local variables and `.field` accesses.
-fn scan_rust_path_identifiers<'a>(
-    text: &'a str,
-    private: &HashSet<&'a str>,
-    matched: &mut HashSet<&'a str>,
-) {
-    if private.is_empty() {
-        return;
-    }
-    let is_use_stmt = is_rust_use_statement(text);
-    let bytes = text.as_bytes();
-    let (mut brace_depth, mut after_colons, mut i) = (0usize, false, 0usize);
-    while i < bytes.len() {
-        if bytes[i..].starts_with(b"::") {
-            after_colons = true;
-            i += 2;
-            continue;
-        }
-        if is_use_stmt && let Some(next_depth) = update_brace_depth(bytes[i], brace_depth) {
-            brace_depth = next_depth;
-            after_colons = false;
-            i += 1;
-            continue;
-        }
-        if is_ident_byte(bytes[i]) {
-            let end = ident_end(bytes, i);
-            let eligible = after_colons || (is_use_stmt && brace_depth > 0);
-            if eligible && let Some(&sym) = private.get(&text[i..end]) {
-                matched.insert(sym);
-            }
-            after_colons = false;
-            i = end;
-            continue;
-        }
-        after_colons &= bytes[i].is_ascii_whitespace();
-        i += 1;
-    }
 }
 
 /// Tokenize `text` into whole identifiers in one linear pass and record
