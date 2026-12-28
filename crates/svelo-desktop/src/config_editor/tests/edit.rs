@@ -414,3 +414,168 @@ fn deep_analysis_config_fields_round_trip() {
     assert_eq!(loaded.config.rules.cypher[0].id, "no-ui-to-db");
     assert!(loaded.config.rules.cypher[0].rich_graph);
 }
+
+// SPEC: R8
+#[test]
+fn quality_goal_sub_attribute_enforce_and_thresholds_round_trip() {
+    use super::super::Provenance;
+    use svelo_engine::core::QualitySubAttribute;
+
+    let dir = fixture("");
+    let mut editor = ConfigEditor::load(dir.path()).unwrap();
+    assert_eq!(editor.add_entry("architecture.goals").unwrap(), 0);
+
+    let entries = editor.entries("architecture.goals", None);
+    let fields = &entries[0].fields;
+    let enforce = fields
+        .iter()
+        .find(|f| f.path == "architecture.goals[0].enforce")
+        .expect("enforce row in goal entry");
+    assert_eq!(enforce.provenance, Provenance::Default);
+    assert_eq!(enforce.value, Some(FieldValue::Bool(false)));
+    assert!(
+        fields
+            .iter()
+            .any(|f| f.path == "architecture.goals[0].thresholds.max_unpinned_images"),
+        "entry_fields must recurse into thresholds table"
+    );
+    assert!(
+        fields
+            .iter()
+            .any(|f| f.path == "architecture.goals[0].thresholds.max_propagation_cost")
+    );
+
+    editor
+        .set(
+            "architecture.goals[0].name",
+            FieldValue::Text("Core".into()),
+        )
+        .unwrap();
+    editor
+        .set(
+            "architecture.goals[0].attribute",
+            FieldValue::Text("maintainability".into()),
+        )
+        .unwrap();
+    editor
+        .set(
+            "architecture.goals[0].sub_attribute",
+            FieldValue::Text("analysability".into()),
+        )
+        .unwrap();
+    editor
+        .set("architecture.goals[0].enforce", FieldValue::Bool(true))
+        .unwrap();
+    editor
+        .set(
+            "architecture.goals[0].thresholds.max_unpinned_images",
+            FieldValue::Int(0),
+        )
+        .unwrap();
+    editor
+        .set(
+            "architecture.goals[0].thresholds.max_propagation_cost",
+            FieldValue::Float(0.25),
+        )
+        .unwrap();
+    editor
+        .set(
+            "architecture.goals[0].thresholds.min_coverage_percent",
+            FieldValue::Float(80.0),
+        )
+        .unwrap();
+
+    let loaded = editor.validate().expect("valid quality goal config");
+    let goal = &loaded.config.architecture.goals[0];
+    assert_eq!(goal.sub_attribute, Some(QualitySubAttribute::Analysability));
+    assert!(goal.enforce);
+    assert_eq!(goal.thresholds.max_unpinned_images, Some(0));
+    assert_eq!(goal.thresholds.max_propagation_cost, Some(0.25));
+    assert_eq!(goal.thresholds.min_coverage_percent, Some(80.0));
+
+    editor
+        .set("architecture.goals[0].enforce", FieldValue::Bool(false))
+        .unwrap();
+    assert!(!editor.validate().unwrap().config.architecture.goals[0].enforce);
+
+    for path in [
+        "architecture.goals[0].sub_attribute",
+        "architecture.goals[0].enforce",
+        "architecture.goals[0].thresholds.max_unpinned_images",
+        "architecture.goals[0].thresholds.max_propagation_cost",
+        "architecture.goals[0].thresholds.min_coverage_percent",
+    ] {
+        editor.unset(path).unwrap();
+    }
+    let cleared = &editor.validate().unwrap().config.architecture.goals[0];
+    assert_eq!(cleared.sub_attribute, None);
+    assert!(!cleared.enforce);
+    assert!(cleared.thresholds.is_empty());
+}
+
+// SPEC: R8
+#[test]
+fn quality_goal_fields_are_exposed_and_removed_from_file_only() {
+    use super::super::{Kind, catalogue, defaults};
+
+    for moved in [
+        "architecture.goals[].sub_attribute",
+        "architecture.goals[].enforce",
+        "architecture.goals[].thresholds",
+    ] {
+        assert!(
+            !catalogue::FILE_ONLY.contains(&moved),
+            "{moved} must no longer be FILE_ONLY"
+        );
+    }
+
+    let sub =
+        catalogue::field("architecture.goals[].sub_attribute").expect("sub_attribute in catalogue");
+    assert!(sub.optional);
+    let Kind::Enum(variants) = sub.kind else {
+        panic!("expected Enum kind for sub_attribute, got {:?}", sub.kind);
+    };
+    assert_eq!(variants.len(), 26);
+    assert!(variants.contains(&"analysability"));
+    assert!(variants.contains(&"fault_tolerance"));
+    assert!(variants.contains(&"fail_safe"));
+
+    let enforce = catalogue::field("architecture.goals[].enforce").expect("enforce in catalogue");
+    assert_eq!(enforce.kind, Kind::Bool);
+    assert_eq!(defaults::of(enforce), Some(FieldValue::Bool(false)));
+
+    let table =
+        catalogue::field("architecture.goals[].thresholds").expect("thresholds in catalogue");
+    assert_eq!(table.kind, Kind::Table);
+
+    for (metric, expected_kind) in [
+        ("max_findings", Kind::Int),
+        ("max_failed_tests", Kind::Int),
+        ("max_flaky_test_percent", Kind::Float),
+        ("min_coverage_percent", Kind::Float),
+        ("min_mutation_killed_percent", Kind::Float),
+        ("max_p95_latency_ms", Kind::Float),
+        ("max_n_plus_one", Kind::Int),
+        ("max_breaking_changes", Kind::Int),
+        ("max_propagation_cost", Kind::Float),
+        ("max_tangledness", Kind::Float),
+        ("max_bus_factor_1_hotspots", Kind::Int),
+        ("max_unpinned_images", Kind::Int),
+    ] {
+        let path = format!("architecture.goals[].thresholds.{metric}");
+        let field = catalogue::field(&path).unwrap_or_else(|| panic!("missing {path}"));
+        assert_eq!(field.kind, expected_kind, "{path}");
+        assert!(field.optional, "{path} must be optional");
+    }
+
+    let dir = fixture("");
+    let mut editor = ConfigEditor::load(dir.path()).unwrap();
+    editor.add_entry("architecture.goals").unwrap();
+    let err = editor
+        .set(
+            "architecture.goals[0].sub_attribute",
+            FieldValue::Text("not_a_sub_attr".into()),
+        )
+        .unwrap_err();
+    assert_eq!(err.path, "architecture.goals[0].sub_attribute");
+}
