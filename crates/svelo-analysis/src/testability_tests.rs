@@ -7,8 +7,8 @@ use svelo_core::{
 use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
 
 use crate::testability::{
-    TestabilityFinding, TestabilityReport, analyze_testability,
-    analyze_testability_with_inline_tests,
+    TestabilityFinding, TestabilityHints, TestabilityReport, analyze_testability,
+    analyze_testability_with_hints, analyze_testability_with_inline_tests,
 };
 
 fn empty_report() -> Report {
@@ -785,4 +785,101 @@ fn split_siblings_and_parent_hubs_scale_linearly() {
     let (small, large) = fastest_pair(3, || run(&sg), || run(&lg));
     assert!(small >= MIN_SMALL_SECS, "small={small}s");
     assert!(large / small < 10.0, "ratio={:.2}", large / small);
+}
+
+// SPEC: R4
+#[test]
+fn nested_src_tests_dir_covers_sibling_modules_without_matching_other_dirs() {
+    let covered = [
+        "svelo-desktop/src/config_editor/save.rs",
+        "svelo-desktop/src/config_editor/edit.rs",
+        "svelo-desktop/src/ui/forms/field.rs",
+    ];
+    let uncovered = [
+        "svelo-desktop/src/config_editor/untested.rs",
+        "svelo-desktop/src/other_dir/save.rs",
+        "other-crate/src/config_editor/save.rs",
+    ];
+    let callers = [
+        "svelo-desktop/src/app/c0.rs",
+        "svelo-desktop/src/app/c1.rs",
+        "svelo-desktop/src/app/c2.rs",
+        "svelo-desktop/src/app/c3.rs",
+    ];
+    let mut files = vec!["svelo-desktop/src/ui/forms/tests/field.rs"];
+    files.extend_from_slice(&covered);
+    files.extend_from_slice(&uncovered);
+    files.extend_from_slice(&callers);
+
+    let mut edges = Vec::new();
+    for &target in covered.iter().chain(uncovered.iter()) {
+        for &caller in &callers {
+            edges.push((caller, target));
+        }
+    }
+
+    let hints = TestabilityHints {
+        extra_test_files: vec![
+            "svelo-desktop/src/config_editor/tests/save.rs".into(),
+            "svelo-desktop/src/config_editor/tests/edit_tests.rs".into(),
+        ],
+        ..TestabilityHints::default()
+    };
+
+    let result =
+        analyze_testability_with_hints(&build_graph(&files, &edges), &empty_report(), &hints);
+    let flagged: BTreeSet<&str> = result.findings.iter().map(|f| f.node.as_str()).collect();
+    let expected: BTreeSet<&str> = uncovered.into_iter().collect();
+
+    assert_eq!(result.production_modules, 10, "{result:?}");
+    assert_eq!(result.modules_with_tests, 3, "{result:?}");
+    assert_eq!(result.untested_high_fan_in, 3, "{result:?}");
+    assert_eq!(flagged, expected, "{result:?}");
+}
+
+// SPEC: R4
+#[test]
+fn rust_lib_rs_facade_stays_in_production_modules_without_untested_finding() {
+    let exempt_facades = ["crates/core/src/lib.rs", "crates/cycle/src/lib.rs"];
+    let flagged_targets = [
+        "crates/core/src/my_lib.rs",
+        "crates/core/src/lib.py",
+        "crates/core/src/sub/mod.rs",
+        "crates/core/src/logic.rs",
+    ];
+    let callers = [
+        "crates/app/src/c0.rs",
+        "crates/app/src/c1.rs",
+        "crates/app/src/c2.rs",
+        "crates/app/src/c3.rs",
+    ];
+    let mut files = Vec::new();
+    files.extend_from_slice(&exempt_facades);
+    files.extend_from_slice(&flagged_targets);
+    files.extend_from_slice(&callers);
+
+    let mut edges = vec![("crates/cycle/src/lib.rs", "crates/core/src/logic.rs")];
+    for &target in ["crates/core/src/lib.rs"]
+        .iter()
+        .chain(flagged_targets.iter())
+    {
+        for &caller in &callers {
+            edges.push((caller, target));
+        }
+    }
+
+    let mut report = empty_report();
+    report.findings.push(cycle_finding(
+        "scc-lib",
+        &["crates/cycle/src/lib.rs", "crates/core/src/logic.rs"],
+    ));
+
+    let result = analyze_testability(&build_graph(&files, &edges), &report);
+    let flagged: BTreeSet<&str> = result.findings.iter().map(|f| f.node.as_str()).collect();
+    let expected: BTreeSet<&str> = flagged_targets.into_iter().collect();
+
+    assert_eq!(result.production_modules, 10, "{result:?}");
+    assert_eq!(result.modules_with_tests, 0, "{result:?}");
+    assert_eq!(result.untested_high_fan_in, 4, "{result:?}");
+    assert_eq!(flagged, expected, "{result:?}");
 }
