@@ -1,0 +1,9 @@
+# Dated cargo-audit exceptions (reviewed periodically; never disable audit globally).
+[advisories]
+ignore = [
+    # 2026-12-27 (review by 2027-01-31): zbus 5.19.0 is a Linux-only transitive
+    # D-Bus/accessibility/tray dependency of slint 1.18.1 (accesskit_unix, atspi,
+    # ksni, i-slint-backend-winit). Upstream requires breaking zbus 6.9+ migration;
+    # Svelo CLI/MCP does not link zbus and macOS/Windows desktop builds do not use it.
+    "RUSTSEC-2026-0724",
+]

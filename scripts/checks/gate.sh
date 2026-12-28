@@ -79,6 +79,8 @@ fi
 # Keep test-spawned svelo logs/caches out of worktrees and host ~/Library.
 export SVELO_LOG_DIR="${SVELO_LOG_DIR:-$logs/svelo-logs}"
 export SVELO_CACHE_DIR="${SVELO_CACHE_DIR:-$logs/svelo-cache}"
+export DOTNET_CLI_TELEMETRY_OPTOUT=1
+export DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 
 failed=0
 run() {
