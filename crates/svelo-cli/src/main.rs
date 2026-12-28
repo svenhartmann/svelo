@@ -78,6 +78,8 @@ mod simulate_cmd;
 mod trend_cmd;
 mod ui_flow_cmd;
 mod ui_flow_run_cmd;
+#[cfg(test)]
+mod ui_flow_run_cmd_tests;
 mod update_cmd;
 mod validate_plan_cmd;
 mod view_util;

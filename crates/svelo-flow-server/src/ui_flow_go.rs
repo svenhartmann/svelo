@@ -48,6 +48,8 @@ mod run;
 mod stmt;
 mod sweep;
 mod text;
+#[cfg(test)]
+mod text_tests;
 mod walk;
 use model::{Interp, Module};
 use text::Src;

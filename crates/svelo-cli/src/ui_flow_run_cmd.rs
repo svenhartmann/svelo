@@ -118,7 +118,7 @@ pub(crate) fn run(config_file: Option<&Path>, root: &Path, action: &UiFlowAction
 }
 
 /// The one screen `query` names; none or several are a usage error.
-fn pick<'a>(flow: &'a UiFlow, query: &str) -> Result<&'a Screen, i32> {
+pub(crate) fn pick<'a>(flow: &'a UiFlow, query: &str) -> Result<&'a Screen, i32> {
     match find_screens(flow, query)[..] {
         [screen] => Ok(screen),
         [] => Err(usage(format!("no screen with id, name or route {query}"))),
@@ -135,7 +135,7 @@ fn pick<'a>(flow: &'a UiFlow, query: &str) -> Result<&'a Screen, i32> {
 
 /// Reject anything other than a clean `http://` or `https://` URL with a
 /// non-empty host and no whitespace or control characters.
-fn validate_http_url(url: &str) -> Result<(), String> {
+pub(crate) fn validate_http_url(url: &str) -> Result<(), String> {
     if url.is_empty() || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("refusing URL containing whitespace or control characters".into());
     }
@@ -151,7 +151,13 @@ fn validate_http_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn open(flow: &UiFlow, screen: &Screen, config: &Config, params: &[String], print: bool) -> i32 {
+pub(crate) fn open(
+    flow: &UiFlow,
+    screen: &Screen,
+    config: &Config,
+    params: &[String],
+    print: bool,
+) -> i32 {
     let mut values = BTreeMap::new();
     for param in params {
         let Some((key, value)) = param.split_once('=') else {
@@ -189,7 +195,7 @@ fn open(flow: &UiFlow, screen: &Screen, config: &Config, params: &[String], prin
 }
 
 /// Private per-run `<temp>/svelo-replay-<pid>-<nanos>/<screen name>.spec.ts` (mode 0700 on Unix).
-fn default_file(screen: &Screen) -> std::io::Result<PathBuf> {
+pub(crate) fn default_file(screen: &Screen) -> std::io::Result<PathBuf> {
     let name: String = (screen.name.chars())
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
@@ -206,7 +212,7 @@ fn default_file(screen: &Screen) -> std::io::Result<PathBuf> {
     Ok(dir.join(format!("{name}.spec.ts")))
 }
 
-fn replay(
+pub(crate) fn replay(
     flow: &UiFlow,
     screen: &Screen,
     config: &Config,
@@ -257,7 +263,7 @@ fn replay(
 }
 
 /// `--run`: signs in on this machine only, the base URL may come from an untrusted repository.
-fn run_as(file: &Path, config: &Config, screen: &Screen, role: Option<&str>) -> i32 {
+pub(crate) fn run_as(file: &Path, config: &Config, screen: &Screen, role: Option<&str>) -> i32 {
     if role.is_some() && !base_url_is_loopback(config, screen) {
         return usage(
             "--run signs in on a loopback base_url only (localhost, 127.x.x.x, [::1]); \
@@ -278,7 +284,7 @@ fn run_as(file: &Path, config: &Config, screen: &Screen, role: Option<&str>) -> 
 }
 
 /// Writes the generated script, refusing pre-existing files/symlinks when `create_new` is set.
-fn write_script(file: &Path, script: &str, create_new: bool) -> std::io::Result<()> {
+pub(crate) fn write_script(file: &Path, script: &str, create_new: bool) -> std::io::Result<()> {
     use std::io::Write;
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
@@ -352,7 +358,7 @@ fn run_playwright(file: &Path, keychain: Option<&str>) -> i32 {
 }
 
 /// Every result's `test.step`s from Playwright's JSON report; true when one failed.
-fn print_steps(report: &Value) -> bool {
+pub(crate) fn print_steps(report: &Value) -> bool {
     let mut failed = false;
     let mut suites: Vec<&Value> = report["suites"].as_array().into_iter().flatten().collect();
     while let Some(suite) = suites.pop() {
@@ -367,7 +373,7 @@ fn print_steps(report: &Value) -> bool {
 }
 
 /// One test result's steps; true when it did not pass.
-fn print_result(result: &Value) -> bool {
+pub(crate) fn print_result(result: &Value) -> bool {
     let first_line = |v: &Value| {
         v.as_str()
             .and_then(|m| m.lines().next())
