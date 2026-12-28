@@ -71,6 +71,7 @@ fn collect_testability_hints(repo_root: &Path, graph: &Graph) -> TestabilityHint
         inline_tested,
         excluded_test_files,
         extra_test_files: Vec::new(),
+        data_only_files: HashSet::new(),
     }
 }
 
