@@ -1102,3 +1102,100 @@ msgstr "Geteilte Bibliotheken"
 msgctxt "Settings"
 msgid "Module mappings"
 msgstr "Modulzuordnungen"
+
+msgid "ISO/IEC 25010 sub-characteristic; must belong to the selected quality attribute."
+msgstr "Untermerkmal nach ISO/IEC 25010; muss zum gewählten Qualitätsmerkmal gehören."
+
+msgid "Fail svelo check when a quantitative threshold of this goal is breached."
+msgstr "svelo check fehlschlagen lassen, wenn ein quantitativer Schwellenwert dieses Ziels überschritten wird."
+
+msgid "Quantitative limits evaluated against collected evidence for this goal."
+msgstr "Quantitative Grenzwerte, die gegen die gesammelten Belege für dieses Ziel geprüft werden."
+
+msgid "Maximum number of findings matching this goal."
+msgstr "Höchstzahl der Befunde, die zu diesem Ziel passen."
+
+msgid "Maximum number of failed tests from imported test reports."
+msgstr "Höchstzahl fehlgeschlagener Tests aus importierten Testberichten."
+
+msgid "Maximum percentage (0 to 100) of flaky test groups."
+msgstr "Höchstanteil (0 bis 100 Prozent) instabiler Testgruppen."
+
+msgid "Minimum line coverage percentage (0 to 100) from imported coverage reports."
+msgstr "Mindest-Zeilenabdeckung (0 bis 100 Prozent) aus importierten Coverage-Berichten."
+
+msgid "Minimum killed mutation percentage (0 to 100) from imported mutation reports."
+msgstr "Mindestanteil (0 bis 100 Prozent) getöteter Mutanten aus importierten Mutationsberichten."
+
+msgid "Maximum 95th-percentile latency in milliseconds from recorded traces."
+msgstr "Höchste Latenz im 95. Perzentil in Millisekunden aus aufgezeichneten Traces."
+
+msgid "Maximum number of detected N+1 database access patterns."
+msgstr "Höchstzahl erkannter N+1-Datenbankzugriffsmuster."
+
+msgid "Maximum number of breaking API or data contract changes."
+msgstr "Höchstzahl inkompatibler Änderungen an API- oder Datenverträgen."
+
+msgid "Maximum structural propagation cost (0 to 1) in scope."
+msgstr "Höchste strukturelle Ausbreitungskosten (0 bis 1) im Geltungsbereich."
+
+msgid "Maximum share (0 to 1) of modules in cycles in scope."
+msgstr "Höchster Anteil (0 bis 1) von Modulen in Zyklen im Geltungsbereich."
+
+msgid "Maximum number of hotspots with a bus factor of 1."
+msgstr "Höchstzahl der Hotspots mit einem Bus-Faktor von 1."
+
+msgid "Maximum number of container images without an explicit digest or pinned version."
+msgstr "Höchstzahl der Container-Images ohne expliziten Digest oder gepinnte Version."
+
+msgctxt "Settings"
+msgid "Quality sub-attribute"
+msgstr "Qualitäts-Untermerkmal"
+
+msgctxt "Settings"
+msgid "Enforce thresholds"
+msgstr "Schwellenwerte erzwingen"
+
+msgctxt "Settings"
+msgid "Goal thresholds"
+msgstr "Ziel-Schwellenwerte"
+
+msgctxt "Settings"
+msgid "Maximum findings"
+msgstr "Höchstzahl Befunde"
+
+msgctxt "Settings"
+msgid "Maximum failed tests"
+msgstr "Höchstzahl fehlgeschlagener Tests"
+
+msgctxt "Settings"
+msgid "Maximum flaky tests (%)"
+msgstr "Höchstanteil instabiler Tests (%)"
+
+msgctxt "Settings"
+msgid "Minimum coverage (%)"
+msgstr "Mindestabdeckung (%)"
+
+msgctxt "Settings"
+msgid "Minimum killed mutations (%)"
+msgstr "Mindestanteil getöteter Mutanten (%)"
+
+msgctxt "Settings"
+msgid "Maximum p95 latency (ms)"
+msgstr "Höchste p95-Latenz (ms)"
+
+msgctxt "Settings"
+msgid "Maximum N+1 patterns"
+msgstr "Höchstzahl N+1-Muster"
+
+msgctxt "Settings"
+msgid "Maximum breaking changes"
+msgstr "Höchstzahl Breaking Changes"
+
+msgctxt "Settings"
+msgid "Maximum bus-factor-1 hotspots"
+msgstr "Höchstzahl Bus-Faktor-1-Hotspots"
+
+msgctxt "Settings"
+msgid "Maximum unpinned images"
+msgstr "Höchstzahl nicht gepinnter Images"

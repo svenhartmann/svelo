@@ -22,10 +22,14 @@ fn scopes() -> Vec<String> {
 /// The field names `Config` accepts in `scope`, read from its
 /// `deny_unknown_fields` error for an unknown key.
 fn accepted(scope: &str) -> BTreeSet<String> {
-    let header = match scope.strip_suffix("[]") {
-        Some(array) => format!("[[{array}]]\n"),
-        None if scope.is_empty() => String::new(),
-        None => format!("[{scope}]\n"),
+    let header = if let Some((array, sub)) = scope.split_once("[].") {
+        format!("[[{array}]]\n[{array}.{sub}]\n")
+    } else if let Some(array) = scope.strip_suffix("[]") {
+        format!("[[{array}]]\n")
+    } else if scope.is_empty() {
+        String::new()
+    } else {
+        format!("[{scope}]\n")
     };
     let err = toml::from_str::<Config>(&format!("{header}__probe__ = 1\n")).unwrap_err();
     let message = err.message().to_string();

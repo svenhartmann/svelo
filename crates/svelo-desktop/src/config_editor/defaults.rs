@@ -21,7 +21,10 @@ pub fn of(field: &Field) -> Option<FieldValue> {
     if field.optional || !field.kind.is_value() {
         return None;
     }
-    if matches!(field.path, "store.rich_sync" | "rules.cypher[].rich_graph") {
+    if matches!(
+        field.path,
+        "store.rich_sync" | "rules.cypher[].rich_graph" | "architecture.goals[].enforce"
+    ) {
         return Some(FieldValue::Bool(false));
     }
     let (scope, rest) = split_scope(field.path);

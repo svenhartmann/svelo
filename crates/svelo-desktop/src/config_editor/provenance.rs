@@ -94,13 +94,22 @@ impl ConfigEditor {
 /// Rows for the fields of entry `index` of `array`.
 fn entry_fields(doc: &Table, array: &str, index: usize) -> Vec<FieldState> {
     let scope = format!("{}[]", catalogue::pattern_of(array));
-    catalogue::children(&scope)
-        .filter(|f| f.kind.is_value())
-        .map(|f| {
-            let name = &f.path[scope.len() + 1..];
-            state(doc, f, format!("{array}[{index}].{name}"), None)
-        })
-        .collect()
+    let prefix = format!("{array}[{index}]");
+    let mut out = Vec::new();
+    collect_entry_fields(doc, &scope, &prefix, &mut out);
+    out
+}
+
+fn collect_entry_fields(doc: &Table, scope: &str, prefix: &str, out: &mut Vec<FieldState>) {
+    for f in catalogue::children(scope) {
+        let name = &f.path[scope.len() + 1..];
+        let concrete = format!("{prefix}.{name}");
+        if f.kind == Kind::Table {
+            collect_entry_fields(doc, f.path, &concrete, out);
+        } else if f.kind.is_value() {
+            out.push(state(doc, f, concrete, None));
+        }
+    }
 }
 
 /// The derived layers of `effective` (declared ones are in the file).
