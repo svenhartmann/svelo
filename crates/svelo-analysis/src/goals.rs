@@ -289,6 +289,12 @@ fn maintainability_kpis(kpis: &ReviewKpis) -> Vec<GoalKpi> {
     let mut out = vec![];
     if let Some(max) = kpis.propagation_cost.iter().map(|c| c.pc).reduce(f64::max) {
         out.push(kpi("propagation_cost_max", max));
+    } else if kpis
+        .tangledness
+        .as_ref()
+        .is_some_and(|t| t.tangled_nodes == 0)
+    {
+        out.push(kpi("propagation_cost_max", 0.0));
     }
     if let Some(tangled) = &kpis.tangledness {
         out.push(kpi("tangledness", tangled.quote));
