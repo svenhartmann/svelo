@@ -1198,3 +1198,119 @@ fn composition_scope_sub_attribute_thresholds_unmeasured_gap_and_deterministic_o
     assert!(g.gaps.iter().any(|gap| gap.contains("tangledness")));
     assert!(g.gaps.iter().any(|gap| gap.contains("project-wide")));
 }
+
+// SPEC: R3
+#[test]
+fn measured_zero_cycle_graph_reports_zero_propagation_cost_without_gap() {
+    let kpis = ReviewKpis {
+        propagation_cost: vec![],
+        tangledness: Some(Tangledness {
+            tangled_nodes: 0,
+            total: 25,
+            quote: 0.0,
+        }),
+        ..Default::default()
+    };
+    let goals = [
+        ArchitectureGoal {
+            name: "Acyclic and analysable crate graph".into(),
+            attribute: Some(QualityAttribute::Maintainability),
+            sub_attribute: Some(QualitySubAttribute::Analysability),
+            thresholds: GoalThresholds {
+                max_tangledness: Some(0.0),
+                max_propagation_cost: Some(0.20),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ArchitectureGoal {
+            name: "Strict zero propagation cost".into(),
+            attribute: Some(QualityAttribute::Maintainability),
+            sub_attribute: Some(QualitySubAttribute::Analysability),
+            thresholds: GoalThresholds {
+                max_propagation_cost: Some(0.0),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ];
+    let out = assess_goals(&goals, &[], Some(&kpis), &[]).unwrap();
+    for assessment in &out {
+        assert_eq!(assessment.status, GoalStatus::NoFindings);
+        assert!(
+            assessment.threshold_breaches.is_empty(),
+            "0-cycle graph must not breach max_propagation_cost: {:?}",
+            assessment.threshold_breaches
+        );
+        let pc = assessment
+            .kpis
+            .iter()
+            .find(|k| k.name == "propagation_cost_max")
+            .map(|k| k.value);
+        assert_eq!(
+            pc,
+            Some(0.0),
+            "measured 0-cycle graph must emit propagation_cost_max = 0.0, got kpis={:?}, gaps={:?}",
+            assessment.kpis,
+            assessment.gaps
+        );
+        assert!(
+            !assessment
+                .gaps
+                .iter()
+                .any(|gap| gap.contains("propagation_cost")),
+            "measured 0-cycle graph must not report unmeasured propagation_cost gap: {:?}",
+            assessment.gaps
+        );
+    }
+}
+
+// SPEC: R3
+#[test]
+fn unmeasured_or_partial_cyclic_kpis_keep_propagation_cost_gap() {
+    let goal = ArchitectureGoal {
+        name: "Acyclic and analysable crate graph".into(),
+        attribute: Some(QualityAttribute::Maintainability),
+        sub_attribute: Some(QualitySubAttribute::Analysability),
+        thresholds: GoalThresholds {
+            max_propagation_cost: Some(0.20),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let default_kpis = ReviewKpis::default();
+    let partial_cyclic = ReviewKpis {
+        propagation_cost: vec![],
+        tangledness: Some(Tangledness {
+            tangled_nodes: 2,
+            total: 10,
+            quote: 0.2,
+        }),
+        ..Default::default()
+    };
+    let cases = [
+        ("kpis=None", None),
+        ("ReviewKpis::default()", Some(&default_kpis)),
+        (
+            "partial ReviewKpis with tangled_nodes>0",
+            Some(&partial_cyclic),
+        ),
+    ];
+    for (label, kpis) in cases {
+        let out = assess_goals(std::slice::from_ref(&goal), &[], kpis, &[]).unwrap();
+        assert_eq!(out[0].status, GoalStatus::NoFindings, "{label}");
+        assert!(out[0].threshold_breaches.is_empty(), "{label}");
+        assert!(
+            !out[0].kpis.iter().any(|k| k.name == "propagation_cost_max"),
+            "{label}: unmeasured propagation_cost must stay absent, got {:?}",
+            out[0].kpis
+        );
+        assert!(
+            out[0].gaps.iter().any(|gap| {
+                gap == "Threshold max_propagation_cost could not be checked: propagation_cost was not measured."
+            }),
+            "{label}: expected unmeasured propagation_cost gap, got {:?}",
+            out[0].gaps
+        );
+    }
+}
