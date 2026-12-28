@@ -3,6 +3,8 @@
 pub(crate) mod explain;
 pub(crate) mod louvain;
 pub(crate) mod signals;
+#[cfg(test)]
+mod signals_tests;
 pub(crate) mod sim_bridge;
 
 use serde::{Deserialize, Serialize};

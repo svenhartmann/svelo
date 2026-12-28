@@ -13,6 +13,8 @@ pub mod odcs_changes;
 pub(crate) mod odcs_correlate;
 pub(crate) mod odcs_lines;
 mod odcs_parse;
+#[cfg(test)]
+mod odcs_parse_tests;
 pub(crate) mod odcs_scan;
 #[cfg(test)]
 mod odcs_tests;

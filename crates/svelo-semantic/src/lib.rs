@@ -6,6 +6,8 @@ mod binary_stamp;
 mod call_skips;
 pub(crate) mod call_support;
 pub mod class_cohesion;
+#[cfg(test)]
+mod class_cohesion_tests;
 pub mod code_metrics;
 mod compiler_sandbox;
 pub mod compiler_trust;
