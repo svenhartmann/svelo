@@ -75,7 +75,9 @@ impl SettingsState {
                 self.push_entries(out, &editor.entries(f.path, self.effective.as_ref()), f);
             }
             // Nested sections (`semantic.java`); top-level ones are the group.
-            Kind::Table if query.is_empty() && f.path.contains('.') => out.push(heading(f.path)),
+            Kind::Table if query.is_empty() && f.path.contains('.') && !in_array => {
+                out.push(heading(f.path))
+            }
             _ if in_array || !f.kind.is_value() || !self.matches(f, query) => {}
             _ => out.extend(rows.get(f.path).map(|s| self.field_item(s, false))),
         }
