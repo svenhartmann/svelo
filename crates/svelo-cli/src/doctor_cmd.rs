@@ -14,11 +14,15 @@ struct ToolReport {
 /// Version probes are read-only executions of `--version`; nothing in doctor
 /// analyses a project or runs user code.
 fn probe(executable: &str, args: &[&str]) -> Option<String> {
-    let output = Command::new(executable)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .ok()?;
+    let mut command = Command::new(executable);
+    command.args(args).stdin(Stdio::null());
+    if executable == "dotnet" {
+        command
+            .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+            .env("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1")
+            .env("DOTNET_NOLOGO", "1");
+    }
+    let output = command.output().ok()?;
     if !output.status.success() {
         return None;
     }

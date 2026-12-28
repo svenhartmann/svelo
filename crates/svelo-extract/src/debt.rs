@@ -8,6 +8,7 @@
 //! `svelo-core` (the engine aggregates them into `DebtDensity`);
 //! they are re-exported here as the producing module's interface.
 
+use crate::lex::{Flavor, Token, tokens};
 use crate::walk::Lang;
 
 pub use svelo_core::{DebtMarker, MarkerKind};
@@ -25,6 +26,8 @@ pub use svelo_core::{DebtMarker, MarkerKind};
 /// * Because the comment detection is textual, a marker inside a
 ///   *string literal* that also opens a comment token can match. That
 ///   is accepted and pinned by a test; a full lexer is out of scope.
+/// * For [`Lang::Rust`], `#[cfg(test)]`-annotated items are skipped so
+///   inline test fixtures do not count as production debt.
 pub fn scan_debt(rel_path: &str, content: &str, lang: Lang) -> Vec<DebtMarker> {
     const KINDS: [MarkerKind; 4] = [
         MarkerKind::Todo,
@@ -32,12 +35,16 @@ pub fn scan_debt(rel_path: &str, content: &str, lang: Lang) -> Vec<DebtMarker> {
         MarkerKind::Hack,
         MarkerKind::Xxx,
     ];
+    let mut mask = RustCfgTestMask::new(content, lang);
     let mut markers = Vec::new();
-    for (index, line) in content.lines().enumerate() {
-        let Some(comment) = comment_text(line, lang) else {
-            continue;
-        };
-        let found = comment_markers(comment.as_bytes());
+    let mut offset = 0usize;
+    for (index, raw_line) in content.split_inclusive('\n').enumerate() {
+        let line_start = offset;
+        offset += raw_line.len();
+        let line = raw_line
+            .strip_suffix('\n')
+            .map_or(raw_line, |l| l.strip_suffix('\r').unwrap_or(l));
+        let found = mask.line_markers(line, line_start, lang);
         for (slot, kind) in KINDS.into_iter().enumerate() {
             if found[slot] {
                 markers.push(DebtMarker {
@@ -49,6 +56,186 @@ pub fn scan_debt(rel_path: &str, content: &str, lang: Lang) -> Vec<DebtMarker> {
         }
     }
     markers
+}
+
+/// Sorted, non-overlapping byte ranges of Rust `#[cfg(test)]` items to skip.
+struct RustCfgTestMask {
+    ranges: Vec<(usize, usize)>,
+    cursor: usize,
+}
+
+impl RustCfgTestMask {
+    fn new(content: &str, lang: Lang) -> Self {
+        if lang != Lang::Rust || !content.contains("cfg") {
+            return Self {
+                ranges: Vec::new(),
+                cursor: 0,
+            };
+        }
+        let mut toks = tokens(content, Flavor::Rust);
+        toks.retain(|t| t.text != "\n");
+        let mut ranges = Vec::new();
+        let mut i = 0;
+        while i < toks.len() {
+            if Self::is_cfg_test_attr(&toks[i..]) {
+                let start = toks[i].start;
+                let (next_i, end) = Self::skip_item(&toks, i + 7, content.len());
+                ranges.push((start, end));
+                i = next_i;
+            } else {
+                i += 1;
+            }
+        }
+        Self { ranges, cursor: 0 }
+    }
+
+    fn line_markers(&mut self, line: &str, line_start: usize, lang: Lang) -> [bool; 4] {
+        let line_end = line_start + line.len();
+        while self.cursor < self.ranges.len() && self.ranges[self.cursor].1 <= line_start {
+            self.cursor += 1;
+        }
+        if self.cursor >= self.ranges.len() || self.ranges[self.cursor].0 >= line_end {
+            return comment_text(line, lang).map_or([false; 4], |c| comment_markers(c.as_bytes()));
+        }
+        let mut found = [false; 4];
+        let mut pos = line_start;
+        let mut idx = self.cursor;
+        while pos < line_end {
+            let next_skip = self.ranges.get(idx).map_or(line_end, |r| r.0.min(line_end));
+            if pos < next_skip {
+                Self::merge_segment(
+                    &line[pos - line_start..next_skip - line_start],
+                    lang,
+                    &mut found,
+                );
+            }
+            let Some(&(skip_start, skip_end)) = self.ranges.get(idx) else {
+                break;
+            };
+            if skip_start >= line_end {
+                break;
+            }
+            pos = skip_end.min(line_end);
+            if skip_end <= line_end {
+                idx += 1;
+            }
+        }
+        self.cursor = idx;
+        found
+    }
+
+    fn merge_segment(segment: &str, lang: Lang, found: &mut [bool; 4]) {
+        let Some(comment) = comment_text(segment, lang) else {
+            return;
+        };
+        for (slot, hit) in found.iter_mut().zip(comment_markers(comment.as_bytes())) {
+            *slot |= hit;
+        }
+    }
+
+    fn is_cfg_test_attr(slice: &[Token<'_>]) -> bool {
+        const PATTERN: [&str; 7] = ["#", "[", "cfg", "(", "test", ")", "]"];
+        slice.len() >= PATTERN.len()
+            && slice[..PATTERN.len()]
+                .iter()
+                .zip(PATTERN)
+                .all(|(tok, expected)| !tok.literal && tok.text == expected)
+    }
+
+    fn is_token(tok: Option<&Token<'_>>, expected: &str) -> bool {
+        tok.is_some_and(|t| !t.literal && t.text == expected)
+    }
+
+    fn skip_balanced(toks: &[Token<'_>], mut i: usize, open: &str, close: &str) -> usize {
+        let mut depth = 0usize;
+        while i < toks.len() {
+            let tok = &toks[i];
+            i += 1;
+            if tok.literal {
+                continue;
+            }
+            if tok.text == open {
+                depth += 1;
+            } else if tok.text == close {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return i;
+                }
+            }
+        }
+        i
+    }
+
+    fn is_semicolon_item(toks: &[Token<'_>], mut i: usize) -> bool {
+        if Self::is_token(toks.get(i), "pub") {
+            i += 1;
+            if Self::is_token(toks.get(i), "(") {
+                i = Self::skip_balanced(toks, i, "(", ")");
+            }
+        }
+        while toks
+            .get(i)
+            .is_some_and(|t| !t.literal && matches!(t.text, "default" | "unsafe" | "async"))
+        {
+            i += 1;
+        }
+        match toks.get(i).filter(|t| !t.literal).map(|t| t.text) {
+            Some("use" | "static" | "type" | "let") => true,
+            Some("const") => !toks
+                .get(i + 1)
+                .is_some_and(|t| !t.literal && matches!(t.text, "fn" | "unsafe" | "extern")),
+            Some("extern") => Self::is_token(toks.get(i + 1), "crate"),
+            _ => false,
+        }
+    }
+
+    fn skip_leading_attrs(toks: &[Token<'_>], mut i: usize) -> usize {
+        while Self::is_token(toks.get(i), "#") && Self::is_token(toks.get(i + 1), "[") {
+            i = Self::skip_balanced(toks, i + 1, "[", "]");
+        }
+        i
+    }
+
+    fn skip_item(toks: &[Token<'_>], i: usize, eof: usize) -> (usize, usize) {
+        let mut i = Self::skip_leading_attrs(toks, i);
+        let semicolon_only = Self::is_semicolon_item(toks, i);
+        let (mut parens, mut braces) = (0usize, 0usize);
+        while i < toks.len() {
+            let tok = &toks[i];
+            if !tok.literal
+                && let Some(done) =
+                    Self::step_item_token(tok, i, semicolon_only, &mut parens, &mut braces)
+            {
+                return done;
+            }
+            i += 1;
+        }
+        (toks.len(), eof)
+    }
+
+    fn step_item_token(
+        tok: &Token<'_>,
+        i: usize,
+        semicolon_only: bool,
+        parens: &mut usize,
+        braces: &mut usize,
+    ) -> Option<(usize, usize)> {
+        match tok.text {
+            "(" | "[" => *parens += 1,
+            ")" | "]" => *parens = parens.saturating_sub(1),
+            "{" => *braces += 1,
+            "}" if *braces == 0 => return Some((i, tok.start)),
+            "}" => {
+                *braces -= 1;
+                if *braces == 0 && *parens == 0 && !semicolon_only {
+                    return Some((i + 1, tok.end));
+                }
+            }
+            ";" if *braces == 0 && *parens == 0 => return Some((i + 1, tok.end)),
+            _ => {}
+        }
+        None
+    }
 }
 
 /// Zero-allocation single-pass ASCII case-insensitive word scan for
