@@ -51,8 +51,9 @@ pub struct TestabilityReport {
 }
 
 /// Optional static hints collected outside the dependency graph (e.g. inline
-/// `#[cfg(test)]` files, out-of-line `#[cfg(test)] mod` targets, and disk
-/// `tests/*.rs` files excluded from the architecture graph).
+/// `#[cfg(test)]` files, out-of-line `#[cfg(test)] mod` targets, disk
+/// `tests/*.rs` files excluded from the architecture graph, and Rust files
+/// without executable function definitions).
 #[derive(Debug, Default, Clone)]
 pub struct TestabilityHints {
     /// Graph file node names that contain inline tests (e.g. Rust `#[cfg(test)]`).
@@ -63,6 +64,10 @@ pub struct TestabilityHints {
     /// Additional graph-relative test file paths discovered outside the graph
     /// (e.g. `crates/*/tests/*.rs` when `**/tests/**` is excluded from the graph).
     pub extra_test_files: Vec<String>,
+    /// Graph file node names containing no executable function definitions
+    /// (e.g. Rust type/re-export/trait-signature modules), exempted from
+    /// `testability-untested-module` while remaining in `production_modules`.
+    pub data_only_files: HashSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +89,10 @@ struct FileInfo<'a> {
 impl FileInfo<'_> {
     fn is_rust_facade(self) -> bool {
         self.ext == "rs" && matches!(self.stem, "lib" | "mod" | "main")
+    }
+
+    fn is_rust_lib_facade(self) -> bool {
+        self.ext == "rs" && self.stem == "lib"
     }
 
     fn is_rust_child_of(self, parent: Self) -> bool {
@@ -138,7 +147,7 @@ impl<'a> TestIndex<'a> {
         let mut kept = Vec::new();
         let mut stripped = false;
         for seg in dir.split('/') {
-            if matches!(seg, "__tests__" | "__specs__") {
+            if matches!(seg, "__tests__" | "__specs__" | "tests") {
                 stripped = true;
             } else if !seg.is_empty() {
                 kept.push(seg);
@@ -221,6 +230,21 @@ struct GraphIndex<'a> {
     test_index: TestIndex<'a>,
 }
 
+struct HintsRef<'a> {
+    inline_tested: &'a HashSet<String>,
+    excluded_test_files: &'a HashSet<String>,
+    extra_test_files: &'a [String],
+    data_only_files: &'a HashSet<String>,
+}
+
+struct NodeEval {
+    tested: bool,
+    suppress_untested: bool,
+    fan_in: usize,
+    fan_out: usize,
+    in_cycle: bool,
+}
+
 /// Analyze static testability signals in `O(V + E)` time without touching the filesystem.
 pub fn analyze_testability(graph: &Graph, report: &Report) -> TestabilityReport {
     analyze_testability_with_hints(graph, report, &TestabilityHints::default())
@@ -236,13 +260,22 @@ pub fn analyze_testability_with_inline_tests(
     report: &Report,
     inline_tested: &HashSet<String>,
 ) -> TestabilityReport {
-    let empty_excluded = HashSet::new();
-    analyze_with(graph, report, inline_tested, &empty_excluded, &[])
+    let empty = HashSet::new();
+    analyze_with(
+        graph,
+        report,
+        HintsRef {
+            inline_tested,
+            excluded_test_files: &empty,
+            extra_test_files: &[],
+            data_only_files: &empty,
+        },
+    )
 }
 
 /// Analyze static testability signals in `O(V + E)` time using externally
 /// gathered [`TestabilityHints`] (inline tests, out-of-line `#[cfg(test)] mod`
-/// exclusions, and extra disk `tests/*.rs` paths).
+/// exclusions, extra disk `tests/*.rs` paths, and `data_only_files`).
 pub fn analyze_testability_with_hints(
     graph: &Graph,
     report: &Report,
@@ -251,20 +284,17 @@ pub fn analyze_testability_with_hints(
     analyze_with(
         graph,
         report,
-        &hints.inline_tested,
-        &hints.excluded_test_files,
-        &hints.extra_test_files,
+        HintsRef {
+            inline_tested: &hints.inline_tested,
+            excluded_test_files: &hints.excluded_test_files,
+            extra_test_files: &hints.extra_test_files,
+            data_only_files: &hints.data_only_files,
+        },
     )
 }
 
-fn analyze_with(
-    graph: &Graph,
-    report: &Report,
-    inline_tested: &HashSet<String>,
-    excluded_test_files: &HashSet<String>,
-    extra_test_files: &[String],
-) -> TestabilityReport {
-    let indexed = index_graph(graph, excluded_test_files, extra_test_files);
+fn analyze_with(graph: &Graph, report: &Report, hints: HintsRef<'_>) -> TestabilityReport {
+    let indexed = index_graph(graph, hints.excluded_test_files, hints.extra_test_files);
     let in_cycle = collect_cyclic_flags(graph, report, &indexed.id_to_idx);
     let (fan_in, fan_out) = count_degrees(graph, &indexed.id_to_idx, &indexed.infos);
 
@@ -284,7 +314,9 @@ fn analyze_with(
         }
         out.production_modules += 1;
         let tested = indexed.test_index.has_test(info.dir, info.stem, info.ext)
-            || inline_tested.contains(&node.name);
+            || hints.inline_tested.contains(&node.name);
+        let suppress_untested =
+            info.is_rust_lib_facade() || hints.data_only_files.contains(&node.name);
         let concrete_fan_out = if info.is_rust_facade() {
             0
         } else {
@@ -292,10 +324,13 @@ fn analyze_with(
         };
         evaluate_node(
             &node.name,
-            tested,
-            fan_in[idx],
-            concrete_fan_out,
-            in_cycle[idx],
+            NodeEval {
+                tested,
+                suppress_untested,
+                fan_in: fan_in[idx],
+                fan_out: concrete_fan_out,
+                in_cycle: in_cycle[idx],
+            },
             &mut out,
         );
     }
@@ -348,31 +383,25 @@ fn index_graph<'a>(
     }
 }
 
-fn evaluate_node(
-    node_name: &str,
-    tested: bool,
-    fan_in: usize,
-    fan_out: usize,
-    in_cycle: bool,
-    out: &mut TestabilityReport,
-) {
-    if tested {
+fn evaluate_node(node_name: &str, eval: NodeEval, out: &mut TestabilityReport) {
+    if eval.tested {
         out.modules_with_tests += 1;
-    } else {
-        let high_fi = fan_in >= HIGH_FAN_IN_THRESHOLD;
+    } else if !eval.suppress_untested {
+        let high_fi = eval.fan_in >= HIGH_FAN_IN_THRESHOLD;
         if high_fi {
             out.untested_high_fan_in += 1;
         }
-        if high_fi || in_cycle {
-            let message = untested_message(node_name, fan_in, high_fi, in_cycle);
+        if high_fi || eval.in_cycle {
+            let message = untested_message(node_name, eval.fan_in, high_fi, eval.in_cycle);
             out.findings
                 .push(build_finding(RULE_UNTESTED_MODULE, node_name, message));
         }
     }
-    if fan_out >= HIGH_CONCRETE_FAN_OUT_THRESHOLD {
+    if eval.fan_out >= HIGH_CONCRETE_FAN_OUT_THRESHOLD {
         out.high_concrete_fan_out += 1;
         let message = format!(
-            "Production module '{node_name}' has {fan_out} concrete outgoing dependencies (>= {HIGH_CONCRETE_FAN_OUT_THRESHOLD}), making isolated testing harder."
+            "Production module '{node_name}' has {} concrete outgoing dependencies (>= {HIGH_CONCRETE_FAN_OUT_THRESHOLD}), making isolated testing harder.",
+            eval.fan_out
         );
         out.findings.push(build_finding(
             RULE_HIGH_CONCRETE_FAN_OUT,

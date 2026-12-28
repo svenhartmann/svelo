@@ -20,8 +20,9 @@ const MAX_DISK_TESTS_DEPTH: usize = 6;
 const MAX_DISK_TESTS_ENTRIES: usize = 4096;
 const MAX_DISK_TESTS_FILES: usize = 2048;
 
-struct CfgTestScan {
+struct RustFileScan {
     has_cfg_test: bool,
+    has_prod_fn: bool,
     out_of_line_mods: Vec<(String, Option<String>)>,
 }
 
@@ -56,10 +57,41 @@ impl<'a> DiskWalkBudget<'a> {
         self.out.push(path);
         true
     }
+
+    fn collect_nested_src_test_prefixes(node_name: &str, out: &mut BTreeSet<String>) {
+        let Some((dir, _)) = node_name.rsplit_once('/') else {
+            return;
+        };
+        let Some(src_end) = Self::src_root_end(dir) else {
+            return;
+        };
+        let mut cur = dir[..src_end].to_string();
+        out.insert(format!("{cur}/tests"));
+        let tail = dir[src_end..].strip_prefix('/').unwrap_or("");
+        for (depth, seg) in tail.split('/').filter(|s| !s.is_empty()).enumerate() {
+            if depth >= MAX_DISK_TESTS_DEPTH || seg == "tests" {
+                break;
+            }
+            cur.push('/');
+            cur.push_str(seg);
+            out.insert(format!("{cur}/tests"));
+        }
+    }
+
+    fn src_root_end(dir: &str) -> Option<usize> {
+        if dir == "src" || dir.starts_with("src/") {
+            return Some(3);
+        }
+        if let Some(idx) = dir.find("/src/") {
+            return Some(idx + 4);
+        }
+        dir.ends_with("/src").then_some(dir.len())
+    }
 }
 
 /// Collect inline `#[cfg(test)]` files, out-of-line `#[cfg(test)] mod` target
-/// files, and disk `tests/*.rs` files for all Rust crates present in `graph`.
+/// files, fn-free `data_only_files`, and disk `tests/*.rs` (crate-level and
+/// nested `src/**/tests/*.rs`) files for all Rust crates present in `graph`.
 pub(super) fn collect_rust_testability_hints(
     root: &Path,
     config: &Config,
@@ -67,12 +99,20 @@ pub(super) fn collect_rust_testability_hints(
 ) -> TestabilityHints {
     let mut hints = TestabilityHints::default();
     let mut known_rs: HashSet<&str> = HashSet::new();
-    let mut crate_prefixes: BTreeSet<&str> = BTreeSet::new();
+    let mut crate_test_prefixes: BTreeSet<String> = BTreeSet::new();
+    let mut nested_test_prefixes: BTreeSet<String> = BTreeSet::new();
 
     for node in &graph.nodes {
         if node.kind == NodeKind::File && node.name.ends_with(".rs") {
             known_rs.insert(node.name.as_str());
-            crate_prefixes.insert(crate_root_prefix(&node.name));
+            let crate_prefix = crate_root_prefix(&node.name);
+            let crate_tests = if crate_prefix.is_empty() {
+                "tests".to_string()
+            } else {
+                format!("{crate_prefix}/tests")
+            };
+            crate_test_prefixes.insert(crate_tests);
+            DiskWalkBudget::collect_nested_src_test_prefixes(&node.name, &mut nested_test_prefixes);
         }
     }
     if known_rs.is_empty() {
@@ -80,7 +120,11 @@ pub(super) fn collect_rust_testability_hints(
     }
 
     scan_graph_rust_files(root, config, graph, &known_rs, &mut hints);
-    collect_disk_tests(root, config, &crate_prefixes, &mut hints.extra_test_files);
+    let ordered: Vec<String> = crate_test_prefixes
+        .into_iter()
+        .chain(nested_test_prefixes)
+        .collect();
+    collect_disk_tests(root, config, &ordered, &mut hints.extra_test_files);
     hints
 }
 
@@ -100,9 +144,12 @@ fn scan_graph_rust_files(
             continue;
         };
         budget = budget.saturating_sub(bytes.len());
-        let scan = scan_rust_cfg_test(&String::from_utf8_lossy(&bytes));
+        let scan = RustFileScanner::scan(&String::from_utf8_lossy(&bytes));
         if scan.has_cfg_test {
             hints.inline_tested.insert(node.name.clone());
+        }
+        if !scan.has_prod_fn {
+            hints.data_only_files.insert(node.name.clone());
         }
         for (mod_name, path_attr) in scan.out_of_line_mods {
             resolve_mod_targets(
@@ -127,166 +174,548 @@ fn read_graph_rs_file(root: &Path, config: &Config, node_name: &str) -> Option<V
         .find_map(|rel| project_files::read_repo_file(root, &rel, MAX_INLINE_TEST_FILE_BYTES).ok())
 }
 
-struct CommentScanner {
-    block_depth: usize,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RustTok<'a> {
+    Ident(&'a str),
+    RawIdent(&'a str),
+    OuterAttr(&'a str),
+    LParen,
+    RParen,
+    LBracket,
+    RBracket,
+    LBrace,
+    RBrace,
+    Semi,
+    Other,
 }
 
-impl CommentScanner {
-    fn new() -> Self {
-        Self { block_depth: 0 }
-    }
+struct RustLexer<'a> {
+    src: &'a str,
+    bytes: &'a [u8],
+    pos: usize,
+}
 
-    fn strip_leading<'a>(&mut self, mut line: &'a str) -> &'a str {
-        loop {
-            if self.block_depth > 0 {
-                line = self.advance_block_comment(line);
-                if self.block_depth > 0 {
-                    return "";
-                }
-            }
-            line = line.trim_start();
-            if line.is_empty() || line.starts_with("//") {
-                return "";
-            }
-            if let Some(after) = line.strip_prefix("/*") {
-                self.block_depth = 1;
-                line = after;
-                continue;
-            }
-            return line;
+impl<'a> RustLexer<'a> {
+    fn new(src: &'a str) -> Self {
+        Self {
+            src,
+            bytes: src.as_bytes(),
+            pos: 0,
         }
     }
 
-    fn advance_block_comment<'a>(&mut self, line: &'a str) -> &'a str {
-        let b = line.as_bytes();
-        let mut i = 0usize;
-        while i + 1 < b.len() && self.block_depth > 0 {
-            if b[i] == b'/' && b[i + 1] == b'*' {
-                self.block_depth += 1;
-                i += 2;
-            } else if b[i] == b'*' && b[i + 1] == b'/' {
-                self.block_depth -= 1;
-                i += 2;
+    fn char_len_at(&self, idx: usize) -> usize {
+        if self.bytes[idx] < 0x80 {
+            1
+        } else {
+            self.src[idx..].chars().next().map_or(1, char::len_utf8)
+        }
+    }
+
+    fn advance_char(&mut self) {
+        self.pos += self.char_len_at(self.pos);
+    }
+
+    fn skip_ws_and_comments(&mut self) {
+        while self.pos < self.bytes.len() {
+            let b = self.bytes[self.pos];
+            if b.is_ascii_whitespace() {
+                self.pos += 1;
+            } else if self.bytes.get(self.pos..self.pos + 2) == Some(b"//") {
+                self.skip_line_comment();
+            } else if self.bytes.get(self.pos..self.pos + 2) == Some(b"/*") {
+                self.skip_block_comment();
             } else {
-                i += 1;
+                break;
             }
         }
-        if self.block_depth > 0 {
-            return "";
-        }
-        &line[i..]
     }
 
-    fn update_trailing(&mut self, line: &str) {
-        let b = line.as_bytes();
-        let mut i = 0usize;
-        while i < b.len() {
-            if self.block_depth == 0 && b[i] == b'"' {
-                i = Self::skip_quoted(b, i + 1);
+    fn skip_line_comment(&mut self) {
+        self.pos += 2;
+        while self.pos < self.bytes.len() && self.bytes[self.pos] != b'\n' {
+            self.pos += 1;
+        }
+    }
+
+    fn skip_block_comment(&mut self) {
+        self.pos += 2;
+        let mut depth = 1usize;
+        while self.pos + 1 < self.bytes.len() && depth > 0 {
+            if self.bytes[self.pos] == b'/' && self.bytes[self.pos + 1] == b'*' {
+                depth += 1;
+                self.pos += 2;
+            } else if self.bytes[self.pos] == b'*' && self.bytes[self.pos + 1] == b'/' {
+                depth -= 1;
+                self.pos += 2;
+            } else {
+                self.pos += 1;
+            }
+        }
+        if depth > 0 {
+            self.pos = self.bytes.len();
+        }
+    }
+
+    fn skip_quoted_string(&mut self) {
+        self.pos += 1;
+        while self.pos < self.bytes.len() {
+            match self.bytes[self.pos] {
+                b'\\' => {
+                    self.pos += 1;
+                    if self.pos < self.bytes.len() {
+                        self.advance_char();
+                    }
+                }
+                b'"' => {
+                    self.pos += 1;
+                    return;
+                }
+                _ => self.pos += 1,
+            }
+        }
+    }
+
+    fn try_skip_raw_string(&mut self) -> bool {
+        let mut j = self.pos;
+        if matches!(self.bytes[j], b'b' | b'c') {
+            if self.bytes.get(j + 1) != Some(&b'r') {
+                return false;
+            }
+            j += 2;
+        } else if self.bytes[j] == b'r' {
+            j += 1;
+        } else {
+            return false;
+        }
+        let hash_start = j;
+        while self.bytes.get(j) == Some(&b'#') {
+            j += 1;
+        }
+        if self.bytes.get(j) != Some(&b'"') {
+            return false;
+        }
+        let hashes = j - hash_start;
+        j += 1;
+        while j < self.bytes.len() {
+            if self.bytes[j] != b'"' {
+                j += 1;
                 continue;
             }
-            if self.block_depth == 0 && b.get(i..i + 2) == Some(b"//") {
+            j += 1;
+            let mut matched = 0usize;
+            while matched < hashes && self.bytes.get(j + matched) == Some(&b'#') {
+                matched += 1;
+            }
+            if matched == hashes {
+                self.pos = j + hashes;
+                return true;
+            }
+            j += matched;
+        }
+        self.pos = self.bytes.len();
+        true
+    }
+
+    fn skip_char_or_lifetime(&mut self) {
+        self.pos += 1;
+        let Some(&next) = self.bytes.get(self.pos) else {
+            return;
+        };
+        if next == b'\\' {
+            self.skip_escaped_char_tail();
+            return;
+        }
+        if !matches!(next, b'\'' | b'\n' | b'\r') {
+            let len = self.char_len_at(self.pos);
+            if self.bytes.get(self.pos + len) == Some(&b'\'') {
+                self.pos += len + 1;
                 return;
             }
-            if b.get(i..i + 2) == Some(b"/*") {
-                self.block_depth += 1;
-                i += 2;
-            } else if self.block_depth > 0 && b.get(i..i + 2) == Some(b"*/") {
-                self.block_depth -= 1;
-                i += 2;
-            } else {
-                i += 1;
+        }
+        while self
+            .bytes
+            .get(self.pos)
+            .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        {
+            self.pos += 1;
+        }
+    }
+
+    fn skip_escaped_char_tail(&mut self) {
+        self.pos += 1;
+        if self.pos < self.bytes.len() {
+            self.advance_char();
+        }
+        while self.pos < self.bytes.len() {
+            match self.bytes[self.pos] {
+                b'\'' => {
+                    self.pos += 1;
+                    return;
+                }
+                b'\n' | b'\r' => return,
+                _ => self.pos += 1,
             }
         }
     }
 
-    fn skip_quoted(bytes: &[u8], mut i: usize) -> usize {
-        while i < bytes.len() {
-            if bytes[i] == b'\\' {
-                i += 2;
+    fn scan_outer_attr(&mut self) -> RustTok<'a> {
+        self.pos += 2;
+        let start = self.pos;
+        let mut depth = 1usize;
+        while self.pos < self.bytes.len() && depth > 0 {
+            if self.bytes.get(self.pos..self.pos + 2) == Some(b"//") {
+                self.skip_line_comment();
+            } else if self.bytes.get(self.pos..self.pos + 2) == Some(b"/*") {
+                self.skip_block_comment();
+            } else if self.bytes[self.pos] == b'"' {
+                self.skip_quoted_string();
+            } else if self.bytes[self.pos] == b'\'' {
+                self.skip_char_or_lifetime();
+            } else if matches!(self.bytes[self.pos], b'r' | b'b' | b'c')
+                && !self
+                    .bytes
+                    .get(self.pos.wrapping_sub(1))
+                    .is_some_and(|p| p.is_ascii_alphanumeric() || *p == b'_')
+                && self.try_skip_raw_string()
+            {
                 continue;
-            }
-            if bytes[i] == b'"' {
-                return i + 1;
-            }
-            i += 1;
-        }
-        i
-    }
-}
-
-fn scan_rust_cfg_test(text: &str) -> CfgTestScan {
-    let mut out = CfgTestScan {
-        has_cfg_test: false,
-        out_of_line_mods: Vec::new(),
-    };
-    let mut comments = CommentScanner::new();
-    let mut in_cfg_test = false;
-    let mut pending_path: Option<String> = None;
-
-    for line in text.lines() {
-        let mut rest = comments.strip_leading(line);
-        if rest.is_empty() {
-            continue;
-        }
-        while rest.starts_with("#[") {
-            let Some((body, tail)) = parse_outer_attr(rest) else {
-                break;
-            };
-            if is_cfg_test_attr(body) {
-                out.has_cfg_test = true;
-                in_cfg_test = true;
-            } else if let Some(path_val) = parse_path_attr(body) {
-                pending_path = Some(path_val);
-            }
-            rest = comments.strip_leading(tail);
-        }
-        if !rest.is_empty() {
-            if in_cfg_test && let Some(mod_name) = parse_out_of_line_mod(rest) {
-                out.out_of_line_mods.push((mod_name, pending_path.take()));
-            }
-            in_cfg_test = false;
-            pending_path = None;
-            comments.update_trailing(rest);
-        }
-    }
-    out
-}
-
-fn parse_outer_attr(rest: &str) -> Option<(&str, &str)> {
-    let bytes = rest.as_bytes();
-    if !rest.starts_with("#[") {
-        return None;
-    }
-    let mut depth = 0usize;
-    let mut in_str = false;
-    let mut i = 1usize;
-    while i < bytes.len() {
-        if in_str {
-            if bytes[i] == b'\\' {
-                i += 2;
-                continue;
-            }
-            if bytes[i] == b'"' {
-                in_str = false;
-            }
-            i += 1;
-            continue;
-        }
-        match bytes[i] {
-            b'"' => in_str = true,
-            b'[' => depth += 1,
-            b']' => {
+            } else if self.bytes[self.pos] == b'[' {
+                depth += 1;
+                self.pos += 1;
+            } else if self.bytes[self.pos] == b']' {
                 depth -= 1;
                 if depth == 0 {
-                    return Some((&rest[2..i], &rest[i + 1..]));
+                    let body = &self.src[start..self.pos];
+                    self.pos += 1;
+                    return RustTok::OuterAttr(body);
+                }
+                self.pos += 1;
+            } else {
+                self.pos += 1;
+            }
+        }
+        RustTok::Other
+    }
+
+    fn scan_word(&mut self) -> RustTok<'a> {
+        let ch = self.bytes[self.pos];
+        if matches!(ch, b'r' | b'b' | b'c') && self.try_skip_raw_string() {
+            return RustTok::Other;
+        }
+        if matches!(ch, b'b' | b'c') && self.bytes.get(self.pos + 1) == Some(&b'"') {
+            self.pos += 1;
+            self.skip_quoted_string();
+            return RustTok::Other;
+        }
+        if ch == b'b' && self.bytes.get(self.pos + 1) == Some(&b'\'') {
+            self.pos += 1;
+            self.skip_char_or_lifetime();
+            return RustTok::Other;
+        }
+        if ch == b'r'
+            && self.bytes.get(self.pos + 1) == Some(&b'#')
+            && self
+                .bytes
+                .get(self.pos + 2)
+                .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
+        {
+            self.pos += 2;
+            return RustTok::RawIdent(self.take_ascii_ident());
+        }
+        RustTok::Ident(self.take_ascii_ident())
+    }
+
+    fn take_ascii_ident(&mut self) -> &'a str {
+        let start = self.pos;
+        while self
+            .bytes
+            .get(self.pos)
+            .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        {
+            self.pos += 1;
+        }
+        &self.src[start..self.pos]
+    }
+
+    fn punct_tok(ch: u8) -> Option<RustTok<'static>> {
+        match ch {
+            b'(' => Some(RustTok::LParen),
+            b')' => Some(RustTok::RParen),
+            b'[' => Some(RustTok::LBracket),
+            b']' => Some(RustTok::RBracket),
+            b'{' => Some(RustTok::LBrace),
+            b'}' => Some(RustTok::RBrace),
+            b';' => Some(RustTok::Semi),
+            _ => None,
+        }
+    }
+
+    fn next_tok(&mut self) -> Option<RustTok<'a>> {
+        self.skip_ws_and_comments();
+        let ch = *self.bytes.get(self.pos)?;
+        if let Some(punct) = Self::punct_tok(ch) {
+            self.pos += 1;
+            return Some(punct);
+        }
+        let tok = match ch {
+            b'#' if self.bytes.get(self.pos + 1) == Some(&b'[') => self.scan_outer_attr(),
+            b'"' => {
+                self.skip_quoted_string();
+                RustTok::Other
+            }
+            b'\'' => {
+                self.skip_char_or_lifetime();
+                RustTok::Other
+            }
+            b if b.is_ascii_alphabetic() || b == b'_' => self.scan_word(),
+            _ => {
+                self.advance_char();
+                RustTok::Other
+            }
+        };
+        Some(tok)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FnWatch {
+    Idle,
+    AfterFn,
+    InSig {
+        base_group: usize,
+        seen_params: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CfgModWatch<'a> {
+    None,
+    Start,
+    AfterPub,
+    ExpectName,
+    ExpectSemi(&'a str),
+}
+
+struct RustFileScanner<'a> {
+    has_cfg_test: bool,
+    has_prod_fn: bool,
+    out_of_line_mods: Vec<(String, Option<String>)>,
+    brace_depth: usize,
+    group_depth: usize,
+    cfg_test_skip_depth: Option<usize>,
+    pending_cfg_test: bool,
+    pending_path: Option<String>,
+    cfg_mod: CfgModWatch<'a>,
+    fn_watch: FnWatch,
+}
+
+impl<'a> RustFileScanner<'a> {
+    fn scan(text: &'a str) -> RustFileScan {
+        let mut scanner = Self {
+            has_cfg_test: false,
+            has_prod_fn: false,
+            out_of_line_mods: Vec::new(),
+            brace_depth: 0,
+            group_depth: 0,
+            cfg_test_skip_depth: None,
+            pending_cfg_test: false,
+            pending_path: None,
+            cfg_mod: CfgModWatch::None,
+            fn_watch: FnWatch::Idle,
+        };
+        let mut lexer = RustLexer::new(text);
+        while let Some(tok) = lexer.next_tok() {
+            scanner.step(tok);
+        }
+        RustFileScan {
+            has_cfg_test: scanner.has_cfg_test,
+            has_prod_fn: scanner.has_prod_fn,
+            out_of_line_mods: scanner.out_of_line_mods,
+        }
+    }
+
+    fn step(&mut self, tok: RustTok<'a>) {
+        if self.cfg_test_skip_depth.is_some() {
+            self.step_cfg_test_skip(tok);
+            return;
+        }
+        if let RustTok::OuterAttr(body) = tok {
+            self.step_outer_attr(body);
+            return;
+        }
+        if self.pending_cfg_test {
+            self.step_pending_cfg_test(tok);
+            return;
+        }
+        self.pending_path = None;
+        self.step_prod_tok(tok);
+    }
+
+    fn step_cfg_test_skip(&mut self, tok: RustTok<'a>) {
+        match tok {
+            RustTok::LBrace => self.brace_depth += 1,
+            RustTok::RBrace => {
+                self.brace_depth = self.brace_depth.saturating_sub(1);
+                if self.cfg_test_skip_depth == Some(self.brace_depth) {
+                    self.cfg_test_skip_depth = None;
                 }
             }
             _ => {}
         }
-        i += 1;
     }
-    None
+
+    fn step_outer_attr(&mut self, body: &'a str) {
+        if self.group_depth != 0 {
+            return;
+        }
+        if is_cfg_test_attr(body) {
+            self.has_cfg_test = true;
+            self.pending_cfg_test = true;
+            self.cfg_mod = CfgModWatch::Start;
+            self.fn_watch = FnWatch::Idle;
+        } else if let Some(path) = parse_path_attr(body) {
+            self.pending_path = Some(path);
+        }
+    }
+
+    fn step_pending_cfg_test(&mut self, tok: RustTok<'a>) {
+        match tok {
+            RustTok::LParen | RustTok::LBracket => {
+                self.group_depth += 1;
+                return;
+            }
+            RustTok::RParen | RustTok::RBracket => {
+                self.group_depth = self.group_depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        if self.group_depth > 0 {
+            self.update_braces(tok);
+            return;
+        }
+        match tok {
+            RustTok::LBrace => {
+                self.cfg_test_skip_depth = Some(self.brace_depth);
+                self.brace_depth += 1;
+                self.clear_pending_cfg_test();
+            }
+            RustTok::Semi => {
+                if let CfgModWatch::ExpectSemi(name) = self.cfg_mod {
+                    self.out_of_line_mods
+                        .push((name.to_string(), self.pending_path.take()));
+                }
+                self.clear_pending_cfg_test();
+            }
+            RustTok::RBrace => {
+                self.brace_depth = self.brace_depth.saturating_sub(1);
+                self.clear_pending_cfg_test();
+            }
+            other => {
+                self.cfg_mod = match (self.cfg_mod, other) {
+                    (CfgModWatch::Start, RustTok::Ident("pub")) => CfgModWatch::AfterPub,
+                    (CfgModWatch::Start | CfgModWatch::AfterPub, RustTok::Ident("mod")) => {
+                        CfgModWatch::ExpectName
+                    }
+                    (CfgModWatch::AfterPub, RustTok::RParen) => CfgModWatch::AfterPub,
+                    (CfgModWatch::ExpectName, RustTok::Ident(n) | RustTok::RawIdent(n)) => {
+                        CfgModWatch::ExpectSemi(n)
+                    }
+                    _ => CfgModWatch::None,
+                };
+            }
+        }
+    }
+
+    fn clear_pending_cfg_test(&mut self) {
+        self.pending_cfg_test = false;
+        self.pending_path = None;
+        self.cfg_mod = CfgModWatch::None;
+    }
+
+    fn update_braces(&mut self, tok: RustTok<'a>) {
+        match tok {
+            RustTok::LBrace => self.brace_depth += 1,
+            RustTok::RBrace => self.brace_depth = self.brace_depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+
+    fn step_prod_tok(&mut self, tok: RustTok<'a>) {
+        match self.fn_watch {
+            FnWatch::Idle => {
+                self.update_depths(tok);
+                if tok == RustTok::Ident("fn") {
+                    self.fn_watch = FnWatch::AfterFn;
+                }
+            }
+            FnWatch::AfterFn => {
+                if matches!(tok, RustTok::Ident(_) | RustTok::RawIdent(_)) {
+                    self.fn_watch = FnWatch::InSig {
+                        base_group: self.group_depth,
+                        seen_params: false,
+                    };
+                } else {
+                    self.update_depths(tok);
+                    self.fn_watch = FnWatch::Idle;
+                }
+            }
+            FnWatch::InSig {
+                base_group,
+                seen_params,
+            } => self.step_fn_sig(tok, base_group, seen_params),
+        }
+    }
+
+    fn step_fn_sig(&mut self, tok: RustTok<'a>, base_group: usize, seen_params: bool) {
+        match tok {
+            RustTok::LParen => {
+                if self.group_depth == base_group {
+                    self.fn_watch = FnWatch::InSig {
+                        base_group,
+                        seen_params: true,
+                    };
+                }
+                self.group_depth += 1;
+            }
+            RustTok::LBracket => self.group_depth += 1,
+            RustTok::RParen | RustTok::RBracket => {
+                if self.group_depth == base_group {
+                    self.fn_watch = FnWatch::Idle;
+                }
+                self.group_depth = self.group_depth.saturating_sub(1);
+            }
+            RustTok::Semi if self.group_depth == base_group => self.fn_watch = FnWatch::Idle,
+            RustTok::LBrace => {
+                self.brace_depth += 1;
+                if self.group_depth == base_group {
+                    if seen_params {
+                        self.has_prod_fn = true;
+                    }
+                    self.fn_watch = FnWatch::Idle;
+                }
+            }
+            RustTok::RBrace => {
+                self.brace_depth = self.brace_depth.saturating_sub(1);
+                if self.group_depth == base_group {
+                    self.fn_watch = FnWatch::Idle;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn update_depths(&mut self, tok: RustTok<'a>) {
+        match tok {
+            RustTok::LParen | RustTok::LBracket => self.group_depth += 1,
+            RustTok::RParen | RustTok::RBracket => {
+                self.group_depth = self.group_depth.saturating_sub(1);
+            }
+            RustTok::LBrace => self.brace_depth += 1,
+            RustTok::RBrace => self.brace_depth = self.brace_depth.saturating_sub(1),
+            _ => {}
+        }
+    }
 }
 
 fn is_cfg_test_attr(body: &str) -> bool {
@@ -332,40 +761,6 @@ fn parse_path_attr(body: &str) -> Option<String> {
         return None;
     }
     Some(inner.to_string())
-}
-
-fn parse_out_of_line_mod(mut rest: &str) -> Option<String> {
-    if let Some(after_pub) = rest.strip_prefix("pub") {
-        let first = after_pub.as_bytes().first().copied();
-        if matches!(first, Some(b'(') | Some(b' ') | Some(b'\t')) {
-            rest = after_pub.trim_start();
-            if let Some(in_vis) = rest.strip_prefix('(') {
-                let close = in_vis.find(')')?;
-                rest = in_vis[close + 1..].trim_start();
-            }
-        }
-    }
-    let after_mod = rest.strip_prefix("mod")?;
-    if !after_mod
-        .as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_whitespace)
-    {
-        return None;
-    }
-    let trimmed = after_mod.trim_start();
-    let ident_src = trimmed.strip_prefix("r#").unwrap_or(trimmed);
-    let end = ident_src
-        .bytes()
-        .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
-        .count();
-    if end == 0 {
-        return None;
-    }
-    let after_ident = ident_src[end..].trim_start();
-    after_ident
-        .starts_with(';')
-        .then(|| ident_src[..end].to_string())
 }
 
 fn resolve_mod_targets(
@@ -444,31 +839,29 @@ fn crate_root_prefix(node_name: &str) -> &str {
 fn collect_disk_tests(
     root: &Path,
     config: &Config,
-    crate_prefixes: &BTreeSet<&str>,
+    test_dir_prefixes: &[String],
     out: &mut Vec<String>,
 ) {
     let mut budget = DiskWalkBudget::new(out);
     let mut visited: HashSet<PathBuf> = HashSet::new();
 
-    for &prefix in crate_prefixes {
-        let graph_tests_prefix = if prefix.is_empty() {
-            "tests".to_string()
-        } else {
-            format!("{prefix}/tests")
-        };
+    for graph_tests_prefix in test_dir_prefixes {
         let candidates = config
             .project
             .source_roots
             .iter()
             .filter(|r| !r.is_empty() && *r != ".")
-            .map(|r| Path::new(r).join(&graph_tests_prefix))
-            .chain(std::iter::once(PathBuf::from(&graph_tests_prefix)));
+            .map(|r| Path::new(r).join(graph_tests_prefix))
+            .chain(std::iter::once(PathBuf::from(graph_tests_prefix)));
 
         for rel_dir in candidates {
             if !visited.insert(rel_dir.clone()) {
                 continue;
             }
-            walk_tests_dir(root, &rel_dir, &graph_tests_prefix, &mut budget);
+            if !budget.take_entry() {
+                return;
+            }
+            walk_tests_dir(root, &rel_dir, graph_tests_prefix, &mut budget);
         }
     }
 }
