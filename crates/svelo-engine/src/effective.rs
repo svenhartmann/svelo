@@ -2006,13 +2006,15 @@ mod characterization_tests {
                 "/src/shop/api/ @org/api\n/src/shop/app/ @org/app\n/src/shop/domain/ @org/domain\n",
             ),
         ]);
-        let mut config = Config::default();
-        config.ownership_rules = vec![OwnershipRule {
-            from: "@org/api".to_string(),
-            to: "@org/app".to_string(),
-            severity: Severity::Error,
-            message: "api must go through facade".to_string(),
-        }];
+        let config = Config {
+            ownership_rules: vec![OwnershipRule {
+                from: "@org/api".to_string(),
+                to: "@org/app".to_string(),
+                severity: Severity::Error,
+                message: "api must go through facade".to_string(),
+            }],
+            ..Default::default()
+        };
         let loaded = LoadedConfig {
             config: config.clone(),
             sources: all_default_sources(),
