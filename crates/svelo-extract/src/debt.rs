@@ -166,18 +166,54 @@ impl RustCfgTestMask {
         i
     }
 
+    /// Skip a bounded Rust visibility restriction like `(crate)` or
+    /// `(in crate::a::b)`. Stops immediately on non-visibility tokens
+    /// (`{`, `}`, `;`, `(`, literals, ...) or at `MAX_VIS_TOKENS` so
+    /// lookahead stays O(1) even on malformed input such as `pub( }`.
+    fn skip_pub_visibility(toks: &[Token<'_>], open_paren: usize) -> Option<usize> {
+        const MAX_VIS_TOKENS: usize = 32;
+        let start = open_paren + 1;
+        let limit = toks.len().min(start.saturating_add(MAX_VIS_TOKENS));
+        let mut i = start;
+        while i < limit {
+            let tok = &toks[i];
+            if tok.literal {
+                return None;
+            }
+            if tok.text == ")" {
+                return (i > start).then_some(i + 1);
+            }
+            let valid = tok.text == ":"
+                || tok
+                    .text
+                    .starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '$'));
+            if !valid {
+                return None;
+            }
+            i += 1;
+        }
+        None
+    }
+
     fn is_semicolon_item(toks: &[Token<'_>], mut i: usize) -> bool {
         if Self::is_token(toks.get(i), "pub") {
             i += 1;
             if Self::is_token(toks.get(i), "(") {
-                i = Self::skip_balanced(toks, i, "(", ")");
+                let Some(after_vis) = Self::skip_pub_visibility(toks, i) else {
+                    return false;
+                };
+                i = after_vis;
             }
         }
-        while toks
-            .get(i)
-            .is_some_and(|t| !t.literal && matches!(t.text, "default" | "unsafe" | "async"))
-        {
-            i += 1;
+        for _ in 0..4 {
+            if toks
+                .get(i)
+                .is_some_and(|t| !t.literal && matches!(t.text, "default" | "unsafe" | "async"))
+            {
+                i += 1;
+            } else {
+                break;
+            }
         }
         match toks.get(i).filter(|t| !t.literal).map(|t| t.text) {
             Some("use" | "static" | "type" | "let") => true,
