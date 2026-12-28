@@ -83,6 +83,9 @@ mod service_tables_php_tests;
 #[cfg(test)]
 #[path = "service_tables_ruby_tests.rs"]
 mod service_tables_ruby_tests;
+#[cfg(test)]
+#[path = "service_tables_sql_tests.rs"]
+mod service_tables_sql_tests;
 #[path = "service_tables_shared.rs"]
 mod shared;
 #[path = "service_tables_sql.rs"]
