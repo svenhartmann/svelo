@@ -554,4 +554,63 @@ mod unclosed_tail { // ä€🦀";
         let unclosed = format!("#[cfg(test)] mod u {{{}// TODO", "{".repeat(20_000));
         assert!(scan_debt("unclosed.rs", &unclosed, Lang::Rust).is_empty());
     }
+
+    // SPEC: R5
+    #[test]
+    fn rust_cfg_test_malformed_lookahead_stays_bounded() {
+        assert!(!RustCfgTestMask::is_semicolon_item(
+            &tokens("pub( } ) use foo;", Flavor::Rust),
+            0,
+        ));
+        assert!(!RustCfgTestMask::is_semicolon_item(
+            &tokens("pub( ; ) use foo;", Flavor::Rust),
+            0,
+        ));
+        assert!(!RustCfgTestMask::is_semicolon_item(
+            &tokens("pub( { ) use foo;", Flavor::Rust),
+            0,
+        ));
+        let over_cap = format!("pub({}) use foo;", "a ".repeat(40));
+        assert!(!RustCfgTestMask::is_semicolon_item(
+            &tokens(&over_cap, Flavor::Rust),
+            0,
+        ));
+        assert!(RustCfgTestMask::is_semicolon_item(
+            &tokens("pub(crate) use foo::{a, b};", Flavor::Rust),
+            0,
+        ));
+        assert!(RustCfgTestMask::is_semicolon_item(
+            &tokens("pub(in crate::a::b) use foo::{a, b};", Flavor::Rust),
+            0,
+        ));
+
+        let mut pub_unclosed = "#[cfg(test)] pub( }\n".repeat(20_000);
+        pub_unclosed.push_str("// TODO: after pub_unclosed\n");
+        assert_eq!(
+            kinds(&scan_debt("pub_unclosed.rs", &pub_unclosed, Lang::Rust)),
+            vec![(MarkerKind::Todo, 20_001)]
+        );
+
+        let attr_unclosed = "#[cfg(test)] #[a( }\n".repeat(20_000);
+        assert!(scan_debt("attr_unclosed.rs", &attr_unclosed, Lang::Rust).is_empty());
+
+        let mut extern_unclosed = "#[cfg(test)] extern \"C\" ( }\n".repeat(20_000);
+        extern_unclosed.push_str("// FIXME: after extern_unclosed\n");
+        assert_eq!(
+            kinds(&scan_debt(
+                "extern_unclosed.rs",
+                &extern_unclosed,
+                Lang::Rust
+            )),
+            vec![(MarkerKind::Fixme, 20_001)]
+        );
+
+        let mut pub_vis_use =
+            "#[cfg(test)] pub(in crate::a::b) use x::{a, b} /* TODO */;\n".repeat(20_000);
+        pub_vis_use.push_str("// HACK: after pub_vis_use\n");
+        assert_eq!(
+            kinds(&scan_debt("pub_vis_use.rs", &pub_vis_use, Lang::Rust)),
+            vec![(MarkerKind::Hack, 20_001)]
+        );
+    }
 }
