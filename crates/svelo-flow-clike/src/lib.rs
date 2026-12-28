@@ -7,6 +7,8 @@ pub mod decl;
 #[cfg(test)]
 mod decl_rules_tests;
 pub mod handlers;
+#[cfg(test)]
+mod handlers_tests;
 pub mod lex;
 pub mod quarkus_build;
 pub mod source;

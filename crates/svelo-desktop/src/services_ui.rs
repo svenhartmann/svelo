@@ -12,6 +12,8 @@ mod coupling_check;
 mod export;
 mod follow;
 pub(crate) mod layout;
+#[cfg(test)]
+mod layout_tests;
 pub(crate) mod paths;
 mod patterns;
 pub(crate) mod search;
