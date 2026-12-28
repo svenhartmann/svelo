@@ -1,6 +1,8 @@
 //! Matrix view state, one per Matrix tab (`instances`), and its data for
 //! the pane that shows it.
 
+#[cfg(test)]
+mod decoupling_tests;
 mod names;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -897,6 +899,79 @@ mod tests {
             pairs
                 .iter()
                 .all(|(f, t)| f.starts_with("lib") && t.starts_with("lib"))
+        );
+    }
+
+    /// Characterization of cycle selection, row/cell projection, and direct /
+    /// outside column mapping so decoupling preserves matrix UI behavior.
+    // SPEC: R6
+    #[test]
+    fn cycle_projection_populates_row_items_columns_and_path() {
+        let mut m = state();
+        let a = named(&m, "lib/src/a.rs");
+        m.query = "stale".into();
+        m.evidence = Some((a, 0));
+        choose_cycle(&mut m, Some(0));
+        assert!(m.query.is_empty());
+        assert_eq!(m.evidence, None);
+        assert_eq!(m.cycle, Some(0));
+        assert!(m.expanded.contains(&named(&m, "lib/src")));
+
+        m.only = true;
+        m.marked = Some(a);
+        let rows = m.visible_rows();
+        let items = row_items(&m, &rows, Locale::En, &slint::ModelRc::default());
+        let paths: Vec<&str> = items.iter().map(|r| r.path.as_str()).collect();
+        assert_eq!(paths, ["lib/src", "lib/src/a.rs", "lib/src/b.rs"]);
+        assert_eq!(marked_row(&m, &rows), 1);
+        assert_eq!(cycle_path(&m), "C1 · 2 · a.rs → b.rs → a.rs");
+        assert_eq!(items[0].badges.as_str(), "C1");
+        assert!(!items[0].in_cycle_path && items[1].in_cycle_path && items[2].in_cycle_path);
+        assert_eq!(
+            (items[0].parent, items[1].parent, items[2].parent),
+            (-1, 0, 0)
+        );
+        assert!(items.iter().all(|r| r.expanded && r.own_col == 1));
+        assert!(!items[0].marked && items[1].marked && !items[2].marked);
+        assert_eq!(items[0].cells.row_data(1).unwrap().as_str(), "3");
+        assert_eq!(items[1].cells.row_data(1).unwrap().as_str(), "2");
+        assert_eq!(items[2].cells.row_data(1).unwrap().as_str(), "1");
+
+        let direct = m
+            .matrix
+            .columns
+            .iter()
+            .find(|c| c.target == Target::Direct)
+            .expect("direct column");
+        let direct_col = column(&m, direct);
+        assert_eq!(
+            (
+                direct_col.kind,
+                direct_col.label.as_str(),
+                direct_col.context.as_str()
+            ),
+            (1, "p", "")
+        );
+
+        choose_cycle(&mut m, None);
+        assert_eq!((m.cycle, m.only), (None, false));
+        let app = named(&m, "app");
+        m.set_scope(Some(app));
+        let outside = m
+            .matrix
+            .columns
+            .iter()
+            .find(|c| c.target == Target::Outside)
+            .expect("outside column");
+        let outside_col = column(&m, outside);
+        assert_eq!(
+            (
+                outside_col.kind,
+                outside_col.label.as_str(),
+                outside_col.context.as_str(),
+                outside_col.path.as_str()
+            ),
+            (2, "", "", "")
         );
     }
 }
