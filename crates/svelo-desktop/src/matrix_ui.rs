@@ -4,243 +4,45 @@
 #[cfg(test)]
 mod decoupling_tests;
 mod names;
+mod state;
+mod view;
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
-
-use slint::{ComponentHandle, Model, SharedString, VecModel};
-use svelo_engine::core::NodeId;
+use slint::{ComponentHandle, SharedString};
 
 use crate::deferred::{Coalesce, TYPING};
-use crate::documents::with_store;
-use crate::export::GraphInput;
-use crate::follow::{self, Nav};
+use crate::follow;
 use crate::follow_ui;
-use crate::format::Locale;
-use crate::instances::{self, Instance};
-use crate::kpi::{self, Value};
-use crate::matrix::{Column, Matrix, MatrixRow, Target};
-use crate::model_sync::sync_rows;
-use crate::panes::Layout;
+use crate::instances;
 use crate::panes_ui;
-use crate::tab_support::{self, Texts, index, model};
-use crate::tree::{Sort, Tree};
-use crate::ui::{AppWindow, MatrixColumn, MatrixData, MatrixRowItem};
-use crate::view_export;
+use crate::ui::AppWindow;
 
-/// Rows per page, as the web viewer's matrix.
-const PAGE: usize = 120;
-/// Evidence edges listed at most for one cell.
-const EVIDENCE: usize = 40;
+pub use state::MatrixState;
 
-pub struct MatrixState {
-    /// Shared with the other views of the same document.
-    tree: Rc<Tree>,
-    project: String,
-    /// `None`: project overview; else a package node.
-    scope: Option<usize>,
-    /// Package nodes offered as scopes, sorted by name.
-    scopes: Vec<usize>,
-    matrix: Matrix,
-    /// Labels of the top rows (and their columns), see `names`.
-    labels: BTreeMap<usize, String>,
-    /// Full-graph node id → node index, for the evidence of a cell.
-    index: BTreeMap<NodeId, usize>,
-    expanded: BTreeSet<usize>,
-    query: String,
-    cycle: Option<usize>,
-    only: bool,
-    page: usize,
-    evidence: Option<(usize, usize)>,
-    /// The node revealed from the pane beside the matrix, highlighted.
-    marked: Option<usize>,
-}
+#[cfg(test)]
+use std::collections::BTreeSet;
+#[cfg(test)]
+use std::rc::Rc;
 
-impl MatrixState {
-    fn new(tree: Rc<Tree>, project: String) -> Self {
-        let mut scopes: Vec<usize> = (0..tree.nodes.len())
-            .filter(|&n| !tree.nodes[n].file)
-            .collect();
-        scopes.sort_by(|&a, &b| tree.nodes[a].name.cmp(&tree.nodes[b].name));
-        let matrix = Matrix::build(&tree, None, &project);
-        MatrixState {
-            labels: names::root_labels(&tree, &matrix.roots),
-            index: (tree.full.nodes.iter().enumerate())
-                .map(|(i, n)| (n.id, i))
-                .collect(),
-            tree,
-            project,
-            scope: None,
-            scopes,
-            matrix,
-            expanded: BTreeSet::new(),
-            query: String::new(),
-            cycle: None,
-            only: false,
-            page: 0,
-            evidence: None,
-            marked: None,
-        }
-    }
+#[cfg(test)]
+use slint::Model;
+#[cfg(test)]
+use svelo_engine::core::NodeId;
 
-    /// The rows the filters leave; keeps `page` within them, so paging
-    /// back works after a toggle, search or scope shrank the list.
-    fn visible_rows(&mut self) -> Vec<MatrixRow> {
-        let rows = self.matrix.rows(
-            &self.tree,
-            &self.expanded,
-            &self.query,
-            self.cycle,
-            self.only,
-        );
-        self.page = self.page.min(rows.len().div_ceil(PAGE).max(1) - 1);
-        rows
-    }
+#[cfg(test)]
+use crate::follow::Nav;
+#[cfg(test)]
+use crate::format::Locale;
+#[cfg(test)]
+use crate::matrix::Target;
+#[cfg(test)]
+use crate::tree::Tree;
+#[cfg(test)]
+use state::{PAGE, choose_cycle, count, cycle_path, marked_row};
+#[cfg(test)]
+use view::{column, evidence, row_items};
 
-    /// Show `node` (a tree node, as the Graph's): leave a scope that does
-    /// not hold it, drop filters, open its packages, page to its row and
-    /// mark it.
-    pub fn reveal(&mut self, node: usize) {
-        if node >= self.tree.nodes.len() {
-            return;
-        }
-        if self.scope.is_some() && !self.matrix.included.contains(&node) {
-            self.set_scope(None);
-        }
-        self.query.clear();
-        self.only = false;
-        let mut cur = self.tree.nodes[node].parent;
-        while let Some(p) = cur {
-            self.expanded.insert(p);
-            cur = self.tree.nodes[p].parent;
-        }
-        self.marked = Some(node);
-        let rows = self.visible_rows();
-        if let Some(i) = rows.iter().position(|r| r.node == node) {
-            self.page = i / PAGE;
-        }
-    }
-
-    fn set_scope(&mut self, scope: Option<usize>) {
-        self.scope = scope;
-        self.matrix = Matrix::build(&self.tree, scope, &self.project);
-        self.labels = names::root_labels(&self.tree, &self.matrix.roots);
-        self.expanded.clear();
-        self.cycle = None;
-        self.only = false;
-        self.page = 0;
-        self.evidence = None;
-        self.marked = None;
-    }
-
-    /// Where the matrix stands, for "Follow left": scope, open packages,
-    /// the row of the open cell.
-    fn marks(&self) -> follow::Marks {
-        follow::Marks {
-            scope: self.scope,
-            open: self.expanded.clone(),
-            selected: self.evidence.map(|(row, _)| row),
-        }
-    }
-
-    /// The packages a following tree view opens on a new pair: also those
-    /// the matrix skips, which `marks` leaves out so a scope change
-    /// reports no closes.
-    fn shown_open(&self) -> BTreeSet<String> {
-        let mut marks = self.marks();
-        marks.open.extend(self.matrix.shown_open(&self.tree));
-        follow::marks_open(&self.tree, &marks)
-    }
-
-    /// "Follow left": do what the left pane did. A scope the matrix does
-    /// not offer (a file) is revealed instead.
-    pub fn follow(&mut self, nav: &Nav) {
-        let node = |name: &str| instances::node_named(&self.tree, name);
-        match nav {
-            Nav::Scope(None) => self.set_scope(None),
-            Nav::Scope(Some(name)) => match node(name) {
-                Some(n) if self.scopes.contains(&n) => self.set_scope(Some(n)),
-                Some(n) => self.reveal(n),
-                None => {}
-            },
-            Nav::Expand { open, close } => {
-                let (open, close): (Vec<_>, Vec<_>) = (
-                    open.iter().filter_map(|n| node(n)).collect(),
-                    close.iter().filter_map(|n| node(n)).collect(),
-                );
-                self.expanded.extend(open);
-                for n in close {
-                    self.expanded.remove(&n);
-                }
-            }
-            // The scope package itself is no row of its matrix: keep it.
-            Nav::Select(name) => {
-                if let Some(n) = node(name).filter(|&n| Some(n) != self.scope) {
-                    self.reveal(n);
-                }
-            }
-        }
-    }
-
-    /// The export's input: every row of the scope at the open packages
-    /// (all pages, no search) and every link between them, as the web
-    /// exports the complete matrix scope.
-    pub fn export_input(&self) -> GraphInput {
-        let rows: BTreeSet<usize> = self
-            .matrix
-            .rows(&self.tree, &self.expanded, "", None, false)
-            .iter()
-            .map(|r| r.node)
-            .collect();
-        // The tree view shows a matrix row once its ancestors are open.
-        let mut open = self.expanded.clone();
-        for &row in &rows {
-            let mut cur = self.tree.nodes[row].parent;
-            while let Some(n) = cur {
-                open.insert(n);
-                cur = self.tree.nodes[n].parent;
-            }
-        }
-        let view = self.tree.view_sorted(&open, Sort::Alphabetical);
-        let links: Vec<usize> = (0..view.links.len()).collect();
-        let keep = |r: usize| rows.contains(&view.rows[r].node);
-        let mut input = view_export::tree_input(&self.tree, &view, &links, keep);
-        input.project = self.project.clone();
-        input.matrix = true;
-        input.filters.reference = self.marked.map(|n| self.tree.nodes[n].name.clone());
-        input
-    }
-}
-
-thread_local! {
-    /// Per pane: the data of the Matrix it shows.
-    static PANES: Rc<VecModel<MatrixData>> = Rc::new(VecModel::default());
-}
-
-impl Instance for MatrixState {
-    fn show(&mut self, ui: &AppWindow, pane: usize, id: u32) {
-        let rows = self.visible_rows();
-        let old = PANES.with(|m| m.row_data(pane)).unwrap_or_default();
-        let row = data(ui, self, &rows, id, &old);
-        PANES.with(|m| instances::set_row(m, pane, row));
-    }
-}
-
-/// Build, drop and show the active document's Matrices for `layout`; a
-/// tab's node is its scope.
-fn sync(ui: &AppWindow, layout: &Layout) -> Vec<u32> {
-    let Some(analysis) = with_store(|s| s.active()?.analysis.clone()) else {
-        return Vec::new();
-    };
-    let tree = tab_support::tree(&analysis.loaded());
-    let project = ui.get_project().to_string();
-    instances::sync(ui, layout, "dsm", &tree, |_, node| {
-        let mut m = MatrixState::new(tree.clone(), project.clone());
-        if let Some(n) = node.filter(|n| m.scopes.contains(n)) {
-            m.set_scope(Some(n));
-        }
-        Some(m)
-    })
+fn index(i: i32) -> Option<usize> {
+    usize::try_from(i).ok()
 }
 
 /// Change Matrix `id` with `f` and show it; its tab follows its scope.
@@ -285,8 +87,8 @@ fn on0(ui: &AppWindow, f: impl Fn(&mut MatrixState) + 'static) -> impl Fn(i32) +
 }
 
 pub fn wire(ui: &AppWindow) {
-    ui.set_matrix_panes(PANES.with(|m| m.clone()).into());
-    panes_ui::on_sync("dsm", sync);
+    view::attach(ui);
+    panes_ui::on_sync("dsm", view::sync);
     follow_ui::on_follow("dsm", |ui, id, nav| act(ui, id as i32, |m| m.follow(nav)));
     follow_ui::on_place("dsm", |id| {
         instances::with(id, |m: &mut MatrixState| {
@@ -326,7 +128,7 @@ pub fn wire(ui: &AppWindow) {
         m.set_scope(scope);
     }));
     // Entry 0 is "All dependencies".
-    ui.on_m_cycle(on(ui, |m, i: i32| choose_cycle(m, index(i - 1))));
+    ui.on_m_cycle(on(ui, |m, i: i32| state::choose_cycle(m, index(i - 1))));
     ui.on_m_toggle_only(on0(ui, |m| {
         m.only = !m.only && m.cycle.is_some();
         m.page = 0;
@@ -351,239 +153,6 @@ fn wire_cell(ui: &AppWindow) {
         };
         panes_ui::link_from(&ui, tab, node);
     });
-}
-
-/// Choosing a cycle opens its members' ancestors, as the web viewer does.
-fn choose_cycle(m: &mut MatrixState, cycle: Option<usize>) {
-    m.query.clear();
-    m.cycle = cycle.filter(|&c| c < m.matrix.cycles.len());
-    if m.cycle.is_none() {
-        m.only = false;
-    }
-    m.evidence = None;
-    if let Some(c) = m.cycle {
-        for &member in &m.matrix.cycles[c].members {
-            let mut cur = m.tree.nodes[member].parent;
-            while let Some(p) = cur {
-                m.expanded.insert(p);
-                cur = m.tree.nodes[p].parent;
-            }
-        }
-    }
-}
-
-/// A matrix count; `≥` marks one the analysis cut off.
-fn count(locale: Locale, n: usize, exact: bool) -> String {
-    let n = i64::try_from(n).unwrap_or(i64::MAX);
-    if exact {
-        locale.int(n)
-    } else {
-        locale.lower_bound(n)
-    }
-}
-
-fn row_items(
-    m: &MatrixState,
-    rows: &[MatrixRow],
-    locale: Locale,
-    old_rows: &slint::ModelRc<MatrixRowItem>,
-) -> Vec<MatrixRowItem> {
-    let mx = &m.matrix;
-    let path: BTreeSet<usize> = m
-        .cycle
-        .map(|c| mx.cycles[c].path.iter().copied().collect())
-        .unwrap_or_default();
-    let shown = rows.iter().skip(m.page * PAGE).take(PAGE);
-    let shown: Vec<_> = shown.collect();
-    let parents =
-        crate::tree_nav::parents(&shown.iter().map(|r| r.depth as i32).collect::<Vec<_>>());
-    shown
-        .into_iter()
-        .zip(parents)
-        .enumerate()
-        .map(|(i, (r, parent))| {
-            let n = &m.tree.nodes[r.node];
-            let cells = mx.cells.get(&r.node);
-            let cell_values = (0..mx.columns.len()).map(|c| {
-                cells
-                    .and_then(|row| row.get(&c))
-                    .map(|cell| count(locale, cell.count as usize, cell.exact))
-                    .unwrap_or_default()
-                    .into()
-            });
-            let cells_model = match old_rows.row_data(i) {
-                Some(prev) => sync_rows(&prev.cells, cell_values),
-                None => model(cell_values),
-            };
-            MatrixRowItem {
-                node: r.node as i32,
-                label: label(m, r).into(),
-                path: n.name.clone().into(),
-                depth: r.depth as i32,
-                package: !n.file,
-                expanded: m.expanded.contains(&r.node) || !m.query.trim().is_empty() || m.only,
-                in_cycle_path: path.contains(&r.node),
-                marked: m.marked == Some(r.node),
-                badges: badges(mx, r.node).into(),
-                own_col: mx.owner.get(&r.node).map_or(-1, |&c| c as i32),
-                parent,
-                cells: cells_model,
-            }
-        })
-        .collect()
-}
-
-/// Everything the Matrix view of tab `id` shows of `m`, in the models of
-/// `old` (what its pane showed before), changed in place.
-fn data(
-    ui: &AppWindow,
-    m: &MatrixState,
-    rows: &[MatrixRow],
-    id: u32,
-    old: &MatrixData,
-) -> MatrixData {
-    let texts = Texts::of(ui);
-    let mx = &m.matrix;
-    let records = if mx.total_exact {
-        Value::Count(mx.total as usize)
-    } else {
-        Value::AtLeast(mx.total as usize)
-    };
-    let mut scopes = vec![SharedString::from(texts.t("Project overview"))];
-    scopes.extend(
-        m.scopes
-            .iter()
-            .map(|&s| m.tree.nodes[s].name.as_str().into()),
-    );
-    let mut cycles = vec![SharedString::from(texts.t("All dependencies"))];
-    cycles.extend(
-        mx.cycles
-            .iter()
-            .map(|c| SharedString::from(format!("{} · {}", c.id, c.members.len()))),
-    );
-    // Position 0 of both lists is "Project overview" / "All dependencies".
-    let scope = m
-        .scope
-        .and_then(|s| m.scopes.iter().position(|&n| n == s))
-        .map_or(0, |i| i + 1);
-    let (title, lines) = evidence(m, texts.locale()).unwrap_or_default();
-    MatrixData {
-        id: id as i32,
-        columns: sync_rows(&old.columns, mx.columns.iter().map(|c| column(m, c))),
-        rows: sync_rows(&old.rows, row_items(m, rows, texts.locale(), &old.rows)),
-        kpis: sync_rows(
-            &old.kpis,
-            [
-                kpi::MATRIX_FILES.item(&texts, mx.files),
-                kpi::DEPENDENCY_EVIDENCE.item(&texts, records),
-                kpi::FILE_CYCLE_GROUPS.item(&texts, mx.cycles.len()),
-            ],
-        ),
-        row_start: (m.page * PAGE) as i32,
-        row_total: rows.len() as i32,
-        scopes: sync_rows(&old.scopes, scopes),
-        cycle_options: sync_rows(&old.cycle_options, cycles),
-        scope_index: scope as i32,
-        cycle_index: m.cycle.map_or(0, |c| c + 1) as i32,
-        query: m.query.as_str().into(),
-        only: m.only,
-        evidence: sync_rows(&old.evidence, lines),
-        evidence_title: title.into(),
-        cycle_path: cycle_path(m).into(),
-        marked_row: marked_row(m, rows),
-    }
-}
-
-/// A top row's label (unique among them), else the node's own segment.
-fn label(m: &MatrixState, r: &MatrixRow) -> String {
-    let own = || m.tree.nodes[r.node].label.clone();
-    if r.depth > 0 {
-        return own();
-    }
-    m.labels.get(&r.node).cloned().unwrap_or_else(own)
-}
-
-/// A column: a package labelled as its top row, the label's last segment
-/// over the rest (the context); the full path for the tooltip.
-fn column(m: &MatrixState, c: &Column) -> MatrixColumn {
-    let name = c.name.as_str();
-    let (label, context, kind) = match c.target {
-        Target::Package(p) => {
-            let label = label(m, &MatrixRow { node: p, depth: 0 });
-            match label.rsplit_once('/') {
-                Some((ctx, last)) => (last.to_string(), ctx.to_string(), 0),
-                None => (label, String::new(), 0),
-            }
-        }
-        Target::Direct => (name.to_string(), String::new(), 1),
-        Target::Outside => (String::new(), String::new(), 2),
-    };
-    MatrixColumn {
-        label: label.into(),
-        context: context.into(),
-        path: name.into(),
-        kind,
-    }
-}
-
-fn badges(mx: &Matrix, node: usize) -> String {
-    let Some(set) = mx.badges.get(&node) else {
-        return String::new();
-    };
-    let ids: Vec<&str> = set
-        .iter()
-        .take(3)
-        .map(|&c| mx.cycles[c].id.as_str())
-        .collect();
-    let more = if set.len() > 3 {
-        format!(" +{}", set.len() - 3)
-    } else {
-        String::new()
-    };
-    format!("{}{more}", ids.join(" "))
-}
-
-fn cycle_path(m: &MatrixState) -> String {
-    let Some(c) = m.cycle.map(|c| &m.matrix.cycles[c]) else {
-        return String::new();
-    };
-    let steps: Vec<&str> = c
-        .path
-        .iter()
-        .map(|&n| m.tree.nodes[n].label.as_str())
-        .collect();
-    format!("{} · {} · {}", c.id, c.path.len() - 1, steps.join(" → "))
-}
-
-/// The marked row's index on the shown page, for the view to scroll to.
-fn marked_row(m: &MatrixState, rows: &[MatrixRow]) -> i32 {
-    let shown = rows.iter().skip(m.page * PAGE).take(PAGE);
-    let marked = shown.into_iter().position(|r| m.marked == Some(r.node));
-    marked.map_or(-1, |i| i as i32)
-}
-
-/// Title and list of the open cell; `None` when no cell with
-/// dependencies is open.
-fn evidence(m: &MatrixState, locale: Locale) -> Option<(String, Vec<SharedString>)> {
-    let (row, col) = m.evidence?;
-    let cell = m.matrix.cells.get(&row)?.get(&col)?;
-    let name = |n: usize| m.tree.nodes[n].name.as_str();
-    let full = &m.tree.full;
-    let mut lines = Vec::new();
-    for &e in cell.edges.iter().take(EVIDENCE) {
-        let edge = &full.edges[e];
-        let (a, b) = (m.index[&edge.from], m.index[&edge.to]);
-        lines.push(SharedString::from(format!("{} → {}", name(a), name(b))));
-        for r in &edge.refs {
-            lines.push(format!("    {}:{}  {}", r.file, r.line, r.raw.trim()).into());
-        }
-    }
-    let more = cell.edges.len().saturating_sub(EVIDENCE);
-    if more > 0 {
-        lines.push(format!("… +{more}").into());
-    }
-    let shown = count(locale, cell.count as usize, cell.exact);
-    Some((format!("{} · {shown}", name(row)), lines))
 }
 
 #[cfg(test)]
