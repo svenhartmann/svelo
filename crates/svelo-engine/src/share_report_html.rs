@@ -749,3 +749,270 @@ fn gap(code: &str, severity: &str, category: &str, message: impl Into<String>) -
         message: message.into(),
     }
 }
+
+#[cfg(test)]
+mod decoupling_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use svelo_core::{
+        Config, CycleSampling, Edge, Finding, Leak, Node, NodeId, NodeKind, Ref, ReviewKpis,
+        SdpViolation, Severity, Status, Summary,
+    };
+    use svelo_report::HtmlReportPayload;
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
+
+    fn make_adversarial_run(root: &Path, modules: u32, edges_per_mod: u32) -> AnalysisRun {
+        let root_str = root.to_string_lossy();
+        let mut nodes = Vec::with_capacity(modules as usize);
+        let mut edges = Vec::with_capacity((modules * edges_per_mod) as usize);
+        for m in 0..modules {
+            let suffix = if m == 0 {
+                "</script><script>alert(1)</script><!--äöüß€🦀-->"
+            } else {
+                "ä€🦀"
+            };
+            nodes.push(Node {
+                id: NodeId(m),
+                name: format!("pkg/mod_{m:03}_{suffix}"),
+                kind: NodeKind::Module,
+                parent: None,
+                lang: None,
+            });
+            for step in 1..=edges_per_mod {
+                let to = (m + step) % modules;
+                if to != m {
+                    edges.push(Edge {
+                        from: NodeId(m),
+                        to: NodeId(to),
+                        refs: vec![Ref {
+                            file: format!("{root_str}/src/mod_{m:03}_ä€🦀.rs"),
+                            line: step,
+                            raw: "use crate::x; // <!-- & &#58; \r\n\u{2028}\u{2029}".into(),
+                        }],
+                        count: Some(1),
+                    });
+                }
+            }
+        }
+        let evil = format!(
+            "{root_str}/leak_ä€🦀.rs </script><script>x</script><!--\r\n\u{0085}\u{2028}\u{2029}\x00\x1b\x7f&&#58;javascript:alert(1)"
+        );
+        let view = Graph {
+            schema_version: 1,
+            root: root_str.into_owned(),
+            nodes: nodes.clone(),
+            edges,
+            semantic: None,
+            review_kpis: None,
+        };
+        let graph = Graph {
+            schema_version: 1,
+            root: String::new(),
+            nodes,
+            edges: Vec::new(),
+            semantic: None,
+            review_kpis: None,
+        };
+        let report = Report {
+            schema_version: 1,
+            summary: Summary {
+                nodes: modules,
+                edges: view.edges.len() as u32,
+                sccs: 1,
+                largest_scc: modules,
+                layer_violations: 0,
+                status: Status::Fail,
+                ccd: u64::from(modules) * 2,
+                acd: 2.0,
+                nccd: 1.0,
+            },
+            config: BTreeMap::new(),
+            findings: vec![Finding {
+                kind: FindingKind::Cycle,
+                id: "scc-0".into(),
+                severity: Severity::Error,
+                message: Some(evil.clone()),
+                evidence: vec![Ref {
+                    file: evil.clone(),
+                    line: 7,
+                    raw: evil.clone(),
+                }],
+                nodes: vec!["pkg/mod_000".into()],
+                edge_count: 1,
+                cycles_sampled: 1,
+                sampling: Some(CycleSampling {
+                    searched_from: None,
+                    explored_edges: 1,
+                    edge_budget: 1,
+                    budget_exhausted: true,
+                    length_limited: false,
+                    cycle_limit_reached: false,
+                    root_search_complete: false,
+                    complete: false,
+                }),
+                suggested_cuts: Vec::new(),
+            }],
+            metrics: BTreeMap::new(),
+            semantic: None,
+            review_kpis: Some(ReviewKpis {
+                sdp_violations: vec![SdpViolation {
+                    from: "a".into(),
+                    to: "b".into(),
+                    i_from: Some(0.1),
+                    i_to: Some(0.9),
+                    evidence: vec![evil.clone()],
+                }],
+                leaks: vec![Leak {
+                    from_file: evil.clone(),
+                    symbol: "secret".into(),
+                    in_file: evil,
+                    evidence: vec![format!("{}/ev.rs:1", root.to_string_lossy())],
+                }],
+                ..ReviewKpis::default()
+            }),
+        };
+        AnalysisRun {
+            graph,
+            report,
+            config: Config::default(),
+            view,
+            warnings: Vec::new(),
+            cache_hit: false,
+            source_names: Default::default(),
+        }
+    }
+
+    // SPEC: R6
+    #[test]
+    fn share_report_html_characterization_preserves_sanitizing_escaping_and_utf8() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("proj-ä€🦀-<img onerror=1>&<!--");
+        std::fs::create_dir_all(&root).expect("mkdir");
+        let run = make_adversarial_run(&root, 4, 2);
+
+        let html1 = share_report_html(&root, &run, DocLang::En).expect("html 1");
+        let html2 = share_report_html(&root, &run, DocLang::En).expect("html 2");
+        assert_eq!(html1, html2, "HTML output must stay byte-identical");
+        assert!(html1.len() < 2 * 1024 * 1024, "HTML exceeded 2 MiB budget");
+        assert!(html1.contains("script-src 'sha256-"), "missing CSP hash");
+        assert!(!html1.contains("http://") && !html1.contains("https://"));
+
+        let raw_root = root.to_string_lossy();
+        assert!(!html1.contains(&*raw_root), "raw root leaked into HTML");
+        if let Ok(canon) = root.canonical() {
+            assert!(
+                !html1.contains(&*canon.to_string_lossy()),
+                "canonical root leaked into HTML"
+            );
+        }
+
+        let marker = "<script type=\"application/json\" id=\"svelo-data\">";
+        let start = html1.find(marker).expect("data island") + marker.len();
+        let end = html1[start..].find("</script>").expect("island end") + start;
+        let island = &html1[start..end];
+        for bad in [
+            "</script>",
+            "<script>",
+            "<!--",
+            "-->",
+            "<",
+            ">",
+            "&",
+            "\u{2028}",
+            "\u{2029}",
+        ] {
+            assert!(!island.contains(bad), "unescaped {bad:?} in JSON island");
+        }
+
+        let t_start = html1.find("<title>").expect("title") + "<title>".len();
+        let t_end = html1[t_start..].find("</title>").expect("title end") + t_start;
+        let title = &html1[t_start..t_end];
+        assert!(!title.contains("<img") && !title.contains("<!--"));
+        assert!(title.contains("&lt;img") && title.contains("&amp;&lt;!--"));
+
+        let payload: HtmlReportPayload =
+            serde_json::from_str(island).expect("lossless JSON island parse");
+        assert!(payload.meta.project.contains("ä€🦀"));
+        let gap_codes: BTreeSet<&str> = payload
+            .evidence_gaps
+            .iter()
+            .map(|g| g.code.as_str())
+            .collect();
+        for code in [
+            "import_only",
+            "no_git_history",
+            "unmeasured_zones",
+            "cycle_sampling_incomplete",
+            "quality_not_imported",
+            "security_not_scanned",
+        ] {
+            assert!(gap_codes.contains(code), "missing evidence gap {code}");
+        }
+    }
+
+    // SPEC: R6
+    #[test]
+    fn share_report_html_characterization_scales_linearly_across_graph_and_path_axes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("scale-ä€🦀");
+        std::fs::create_dir_all(&root).expect("mkdir");
+
+        let small_run = make_adversarial_run(&root, 40, 4);
+        let large_run = make_adversarial_run(&root, 160, 4);
+        let (small_cpu, large_cpu) = fastest_pair(
+            3,
+            || {
+                let html = share_report_html(&root, &small_run, DocLang::En).expect("small");
+                std::hint::black_box(html.len());
+            },
+            || {
+                let html = share_report_html(&root, &large_run, DocLang::En).expect("large");
+                std::hint::black_box(html.len());
+            },
+        );
+        assert!(
+            small_cpu >= MIN_SMALL_SECS,
+            "small CPU {small_cpu}s < floor"
+        );
+        let graph_ratio = large_cpu / small_cpu;
+        assert!(
+            graph_ratio < 12.0,
+            "4x graph took {graph_ratio:.2}x CPU ({small_cpu:.4}s vs {large_cpu:.4}s)"
+        );
+
+        let sanitizer = PathSanitizer::new(&root);
+        let seg = format!("{}/seg_ä€🦀/", root.to_string_lossy());
+        let short_input = seg.repeat(600);
+        let long_input = seg.repeat(1200);
+        let (short_cpu, long_cpu) = fastest_pair(
+            3,
+            || {
+                let mut acc = 0usize;
+                for _ in 0..80 {
+                    acc += sanitizer.clean(&short_input).len();
+                }
+                std::hint::black_box(acc);
+            },
+            || {
+                let mut acc = 0usize;
+                for _ in 0..80 {
+                    acc += sanitizer.clean(&long_input).len();
+                }
+                std::hint::black_box(acc);
+            },
+        );
+        assert!(
+            short_cpu >= MIN_SMALL_SECS,
+            "short path CPU {short_cpu}s < floor"
+        );
+        let path_ratio = long_cpu / short_cpu;
+        assert!(
+            path_ratio < 6.0,
+            "2x path length took {path_ratio:.2}x CPU ({short_cpu:.4}s vs {long_cpu:.4}s)"
+        );
+        let cleaned = sanitizer.clean(&short_input);
+        assert!(!cleaned.contains(&*root.to_string_lossy()) && cleaned.contains("ä€🦀"));
+    }
+}
