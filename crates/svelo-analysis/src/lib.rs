@@ -51,6 +51,8 @@ mod lakos;
 mod layer_drift;
 mod layers;
 mod leaky;
+#[cfg(test)]
+mod leaky_tests;
 mod metrics;
 mod package_cycle;
 #[cfg(test)]
