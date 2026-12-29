@@ -29,6 +29,78 @@ pub struct PropagationCost {
     pub pc: f64,
 }
 
+/// Global MacCormack System Propagation Cost across all nodes of a graph (R1).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SystemPropagationCost {
+    /// Cumulative Component Dependency (sum of reachable node counts incl. self).
+    pub ccd: u64,
+    /// Total number of nodes in the graph.
+    pub nodes: usize,
+    /// `ccd / (nodes * nodes)` (`0.0` when `nodes == 0`).
+    pub pc: f64,
+}
+
+/// Decoupling Level (Mo, Cai, Kazman, ICSE 2016) over the DRH decomposition (R2).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DecouplingLevel {
+    /// Overall decoupling level in `0.0..=1.0` (`0.0` for an empty graph).
+    pub dl: f64,
+    /// Number of DRH modules with no transitive dependents outside the module.
+    pub independent_modules: usize,
+    /// Total nodes inside DRH modules that have transitive dependents outside.
+    pub design_rule_nodes: usize,
+    /// Number of non-empty DRH layers (`0` for an empty graph).
+    pub layers: usize,
+    /// Total number of nodes in the graph.
+    pub total_nodes: usize,
+}
+
+/// Core-Periphery structural classification of graph nodes (MacCormack / Baldwin-Clark, R3).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CorePeriphery {
+    /// Nodes in cyclic SCCs or with above-median transitive in- and out-reach.
+    pub core: usize,
+    /// Non-core nodes with high transitive fan-in (shared infrastructure).
+    pub shared: usize,
+    /// Non-core, non-shared nodes with high transitive fan-out (control/orchestrators).
+    pub control: usize,
+    /// Remaining non-isolated nodes.
+    pub periphery: usize,
+    /// Nodes with direct `fan_in == 0 && fan_out == 0`.
+    pub isolated: usize,
+    /// Total number of classified nodes.
+    pub total: usize,
+    /// `core / total` (`0.0` when `total == 0`).
+    pub core_share: f64,
+    /// `shared / total` (`0.0` when `total == 0`).
+    pub shared_share: f64,
+    /// `control / total` (`0.0` when `total == 0`).
+    pub control_share: f64,
+    /// `periphery / total` (`0.0` when `total == 0`).
+    pub periphery_share: f64,
+    /// `isolated / total` (`0.0` when `total == 0`).
+    pub isolated_share: f64,
+}
+
+/// One Hub-Like Dependency smell: a module with high, balanced direct fan-in and fan-out (R3).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HubLikeDependency {
+    /// Module name.
+    pub module: String,
+    /// Direct incoming dependencies.
+    pub fan_in: u32,
+    /// Direct outgoing dependencies.
+    pub fan_out: u32,
+    /// `fan_in + fan_out`.
+    pub total_degree: u32,
+    /// `min(fan_in, fan_out) / max(fan_in, fan_out)`.
+    pub balance_ratio: f64,
+}
+
 /// Share of nodes that live inside a cyclic SCC of size > 1.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -320,6 +392,18 @@ pub struct ReviewKpis {
     pub dependencies: Option<DependencyInventory>,
     /// Composite health index (R09); `None` when no part was measurable.
     pub health: Option<HealthIndex>,
+    /// Global MacCormack System Propagation Cost (R1); `None` when not measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_propagation_cost: Option<SystemPropagationCost>,
+    /// Decoupling Level across DRH layers (R2); `None` when not measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decoupling_level: Option<DecouplingLevel>,
+    /// Core-Periphery node distribution (R3); `None` when not measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core_periphery: Option<CorePeriphery>,
+    /// Hub-Like Dependency smells (R3); empty when none found or not measured.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hub_like_dependencies: Vec<HubLikeDependency>,
 }
 
 impl ReviewKpis {
@@ -560,6 +644,198 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<ZoneStats>(&json).expect("deserialization"),
             v
+        );
+    }
+
+    #[test]
+    fn structural_kpi_types_round_trip() {
+        // SPEC: R1
+        let spc = SystemPropagationCost {
+            ccd: 129,
+            nodes: 25,
+            pc: 129.0 / 625.0,
+        };
+        let spc_json = serde_json::to_string(&spc).expect("serialize spc");
+        assert_eq!(
+            serde_json::from_str::<SystemPropagationCost>(&spc_json).unwrap(),
+            spc
+        );
+        assert_eq!(spc.clone(), spc);
+        assert!(!format!("{spc:?}").is_empty());
+
+        let dl = DecouplingLevel {
+            dl: 0.75,
+            independent_modules: 4,
+            design_rule_nodes: 2,
+            layers: 3,
+            total_nodes: 6,
+        };
+        let dl_json = serde_json::to_string(&dl).expect("serialize dl");
+        assert_eq!(
+            serde_json::from_str::<DecouplingLevel>(&dl_json).unwrap(),
+            dl
+        );
+
+        let cp = CorePeriphery {
+            core: 2,
+            shared: 3,
+            control: 1,
+            periphery: 4,
+            isolated: 0,
+            total: 10,
+            core_share: 0.2,
+            shared_share: 0.3,
+            control_share: 0.1,
+            periphery_share: 0.4,
+            isolated_share: 0.0,
+        };
+        let cp_json = serde_json::to_string(&cp).expect("serialize cp");
+        assert_eq!(serde_json::from_str::<CorePeriphery>(&cp_json).unwrap(), cp);
+
+        let hub = HubLikeDependency {
+            module: "crates/core".to_string(),
+            fan_in: 5,
+            fan_out: 4,
+            total_degree: 9,
+            balance_ratio: 0.8,
+        };
+        let hub_json = serde_json::to_string(&hub).expect("serialize hub");
+        assert_eq!(
+            serde_json::from_str::<HubLikeDependency>(&hub_json).unwrap(),
+            hub
+        );
+    }
+
+    #[test]
+    fn structural_kpi_types_deserialize_from_empty_object() {
+        // SPEC: R1
+        let spc: SystemPropagationCost = serde_json::from_str("{}").expect("empty spc");
+        assert_eq!(spc, SystemPropagationCost::default());
+        assert_eq!((spc.ccd, spc.nodes, spc.pc), (0, 0, 0.0));
+
+        let dl: DecouplingLevel = serde_json::from_str("{}").expect("empty dl");
+        assert_eq!(dl, DecouplingLevel::default());
+        assert_eq!(
+            (
+                dl.dl,
+                dl.independent_modules,
+                dl.design_rule_nodes,
+                dl.layers,
+                dl.total_nodes
+            ),
+            (0.0, 0, 0, 0, 0)
+        );
+
+        let cp: CorePeriphery = serde_json::from_str("{}").expect("empty cp");
+        assert_eq!(cp, CorePeriphery::default());
+        assert_eq!(
+            (
+                cp.core,
+                cp.shared,
+                cp.control,
+                cp.periphery,
+                cp.isolated,
+                cp.total
+            ),
+            (0, 0, 0, 0, 0, 0)
+        );
+        assert_eq!(
+            (
+                cp.core_share,
+                cp.shared_share,
+                cp.control_share,
+                cp.periphery_share,
+                cp.isolated_share
+            ),
+            (0.0, 0.0, 0.0, 0.0, 0.0)
+        );
+
+        let hub: HubLikeDependency = serde_json::from_str("{}").expect("empty hub");
+        assert_eq!(hub, HubLikeDependency::default());
+        assert_eq!(
+            (
+                hub.module.as_str(),
+                hub.fan_in,
+                hub.fan_out,
+                hub.total_degree,
+                hub.balance_ratio
+            ),
+            ("", 0, 0, 0, 0.0)
+        );
+    }
+
+    #[test]
+    fn review_kpis_default_omits_structural_fields_and_loads_legacy() {
+        // SPEC: R1
+        let default_val = serde_json::to_value(ReviewKpis::default()).expect("default json");
+        let obj = default_val.as_object().expect("ReviewKpis JSON object");
+        for key in [
+            "system_propagation_cost",
+            "decoupling_level",
+            "core_periphery",
+            "hub_like_dependencies",
+        ] {
+            assert!(!obj.contains_key(key), "default ReviewKpis must omit {key}");
+        }
+
+        let legacy: ReviewKpis =
+            serde_json::from_str(r#"{"propagation_cost":[]}"#).expect("legacy ReviewKpis");
+        assert_eq!(legacy.system_propagation_cost, None);
+        assert_eq!(legacy.decoupling_level, None);
+        assert_eq!(legacy.core_periphery, None);
+        assert!(legacy.hub_like_dependencies.is_empty());
+    }
+
+    #[test]
+    fn review_kpis_populated_structural_fields_round_trip() {
+        // SPEC: R1
+        let populated = ReviewKpis {
+            system_propagation_cost: Some(SystemPropagationCost {
+                ccd: 10,
+                nodes: 4,
+                pc: 0.625,
+            }),
+            decoupling_level: Some(DecouplingLevel {
+                dl: 0.8,
+                independent_modules: 3,
+                design_rule_nodes: 1,
+                layers: 2,
+                total_nodes: 4,
+            }),
+            core_periphery: Some(CorePeriphery {
+                core: 0,
+                shared: 1,
+                control: 0,
+                periphery: 3,
+                isolated: 0,
+                total: 4,
+                core_share: 0.0,
+                shared_share: 0.25,
+                control_share: 0.0,
+                periphery_share: 0.75,
+                isolated_share: 0.0,
+            }),
+            hub_like_dependencies: vec![HubLikeDependency {
+                module: "hub".to_string(),
+                fan_in: 3,
+                fan_out: 3,
+                total_degree: 6,
+                balance_ratio: 1.0,
+            }],
+            ..Default::default()
+        };
+        let val = serde_json::to_value(&populated).expect("populated json");
+        for key in [
+            "system_propagation_cost",
+            "decoupling_level",
+            "core_periphery",
+            "hub_like_dependencies",
+        ] {
+            assert!(val.get(key).is_some(), "missing {key}");
+        }
+        assert_eq!(
+            serde_json::from_value::<ReviewKpis>(val).unwrap(),
+            populated
         );
     }
 }

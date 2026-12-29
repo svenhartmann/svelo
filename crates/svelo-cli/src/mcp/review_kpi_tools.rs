@@ -498,6 +498,7 @@ mod tests {
                 trend: None,
                 parts: [("tangledness".to_string(), 0.5f64)].into_iter().collect(),
             }),
+            ..Default::default()
         }
     }
 
