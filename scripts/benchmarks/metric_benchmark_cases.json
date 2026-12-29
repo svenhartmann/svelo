@@ -1,0 +1,51 @@
+{
+  "offline": [
+    {
+      "id": "lakos-chain",
+      "path": "fixtures/metric-validation/lakos-chain",
+      "module_depth": 1,
+      "description": "Lakos (1996) 4-node linear dependency chain"
+    },
+    {
+      "id": "lakos-tree",
+      "path": "fixtures/metric-validation/lakos-tree",
+      "module_depth": 1,
+      "description": "Lakos (1996) 7-node balanced binary dependency tree"
+    },
+    {
+      "id": "design-rule-star",
+      "path": "fixtures/metric-validation/design-rule-star",
+      "module_depth": 1,
+      "description": "Mo, Cai, Kazman (ICSE 2016) design-rule star (4 leaves -> 1 interface)"
+    },
+    {
+      "id": "hub-and-cycle",
+      "path": "fixtures/metric-validation/hub-and-cycle",
+      "module_depth": 1,
+      "description": "MacCormack/Arcan combined cyclic core and balanced hub-like dependency"
+    }
+  ],
+  "live": [
+    {
+      "id": "google-gson",
+      "url": "https://github.com/google/gson",
+      "ref": "gson-parent-2.11.0",
+      "module_depth": 2,
+      "description": "Google Gson Java JSON library (pinned release tag)"
+    },
+    {
+      "id": "junit4",
+      "url": "https://github.com/junit-team/junit4",
+      "ref": "r4.13.2",
+      "module_depth": 2,
+      "description": "JUnit 4 Java testing framework (pinned release tag)"
+    },
+    {
+      "id": "pallets-flask",
+      "url": "https://github.com/pallets/flask",
+      "ref": "3.0.3",
+      "module_depth": 2,
+      "description": "Pallets Flask Python web framework (pinned release tag)"
+    }
+  ]
+}
