@@ -77,6 +77,13 @@ export struct ClustersData {
     tables: [ClusterTableItem],
     owners: [ClusterOwnerItem],
     alignment-summary: string,
+    alignment-available: bool,
+    alignment-mojofm: string,
+    alignment-declared-q: string,
+    alignment-optimal-q: string,
+    alignment-gap: string,
+    alignment-source: string,
+    alignment-counts: string,
 }
 
 component ClusterListRow inherits Rectangle {
@@ -261,6 +268,65 @@ export component ClustersPanel inherits VerticalLayout {
                         text: @tr("Simulate full split");
                         compact: true;
                         clicked => { root.action("clusters-sim-full", ""); }
+                    }
+                }
+            }
+
+            // Declared-vs-Optimal modularity alignment & MoJoFM (R2).
+            Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-2;
+                height: align-box.preferred-height + 12px;
+                align-box := VerticalLayout {
+                    x: 8px;
+                    y: 6px;
+                    width: parent.width - 16px;
+                    spacing: 3px;
+                    Text {
+                        text: @tr("Modularity alignment");
+                        color: Theme.text;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-strong;
+                        wrap: word-wrap;
+                    }
+                    if root.data.alignment-available: VerticalLayout {
+                        spacing: 2px;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 6px;
+                            Badge {
+                                text: @tr("MoJoFM {}", root.data.alignment-mojofm);
+                                variant: "accent";
+                            }
+                        }
+                        Text {
+                            text: @tr("Declared Q {} · Optimal Q {} · ΔQ {}", root.data.alignment-declared-q, root.data.alignment-optimal-q, root.data.alignment-gap);
+                            color: Theme.text;
+                            font-family: Theme.mono-family;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Clusters (decl → opt, nodes): {}", root.data.alignment-counts);
+                            color: Theme.muted;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Partition source: {}", root.data.alignment-source);
+                            color: Theme.muted;
+                            font-family: Theme.mono-family;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if !root.data.alignment-available: Text {
+                        text: @tr("No module alignment measured for this graph.");
+                        color: Theme.muted;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
                     }
                 }
             }

@@ -4,6 +4,7 @@
 
 mod actions;
 pub mod clusters;
+mod clusters_alignment;
 #[cfg(test)]
 #[path = "graph_ui/clusters_tests.rs"]
 mod clusters_tests;
