@@ -16,6 +16,7 @@ mod edit;
 mod figure;
 mod fitness;
 mod follow;
+mod goals;
 mod markdown;
 mod mermaid;
 mod rich;
