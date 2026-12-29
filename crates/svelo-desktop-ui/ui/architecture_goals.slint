@@ -1,0 +1,546 @@
+// Architecture tab, "Quality goals" (R3, ADR 0003): ISO/IEC 25010 quality
+// goals assessed against static and imported evidence (never "Pass" or "Goal met").
+import { Theme } from "theme.slint";
+import { Button, Badge, PageTitle, SectionHeading } from "widgets.slint";
+import { Fmt } from "format.slint";
+import { Fit } from "architecture_blocks.slint";
+
+export struct ArcGoalBreach {
+    metric: string,
+    actual: string,
+    limit: string,
+    message: string,
+}
+
+export struct ArcGoalFinding {
+    id: string,
+    severity: string,
+    message: string,
+    file: string,
+    line: int,
+    location: string,
+}
+
+export struct ArcGoal {
+    name: string,
+    priority: string,
+    attribute: string,
+    sub-attribute: string,
+    scope: string,
+    scenario: string,
+    enforce: bool,
+    status: string,
+    threshold-breaches: [ArcGoalBreach],
+    kpis: [string],
+    evidence-sources: [string],
+    gaps: [string],
+    findings: [ArcGoalFinding],
+}
+
+export struct ArcGoals {
+    configured: bool,
+    goals-count: int,
+    no-findings-count: int,
+    findings-count: int,
+    unassessed-count: int,
+    goals: [ArcGoal],
+}
+
+component SummaryPill inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tint: Theme.text;
+    background: Theme.panel-2;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        width: parent.width;
+        padding: 10px;
+        spacing: 2px;
+        Text {
+            text: root.label;
+            color: Theme.muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.value;
+            color: root.tint;
+            font-size: Theme.font-section;
+            font-weight: Theme.weight-strong;
+        }
+    }
+}
+
+component BreachBox inherits Rectangle {
+    in property <ArcGoalBreach> breach;
+    background: Theme.danger.with-alpha(0.10);
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.danger;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        width: parent.width;
+        padding: 8px;
+        spacing: 2px;
+        Text {
+            text: root.breach.metric;
+            color: Theme.danger;
+            font-size: Theme.font-mono;
+            font-family: Theme.mono-family;
+            font-weight: Theme.weight-strong;
+            wrap: word-wrap;
+        }
+        Text {
+            text: @tr("Actual {} · Limit {}", root.breach.actual, root.breach.limit);
+            color: Theme.text;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+        if root.breach.message != "": Fit {
+            Text {
+                text: root.breach.message;
+                color: Theme.muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+component FindingBox inherits Rectangle {
+    in property <ArcGoalFinding> finding;
+    in property <bool> narrow;
+    callback open-source(string, int);
+
+    background: Theme.panel;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: root.finding.severity == "error" ? Theme.danger : Theme.border;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        width: parent.width;
+        padding: 8px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 6px;
+            if root.finding.severity != "": Badge {
+                y: (parent.height - self.height) / 2;
+                text: root.finding.severity;
+                variant: root.finding.severity == "error" ? "danger"
+                    : root.finding.severity == "warning" ? "warning" : "accent";
+            }
+            Text {
+                text: root.finding.id;
+                color: Theme.muted;
+                font-size: Theme.font-mono;
+                font-family: Theme.mono-family;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+        }
+        if root.finding.message != "" && root.finding.message != root.finding.id: Fit {
+            Text {
+                text: root.finding.message;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+            }
+        }
+        if root.finding.location != "" && !root.narrow: HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.finding.location;
+                color: Theme.muted;
+                font-size: Theme.font-mono;
+                font-family: Theme.mono-family;
+                overflow: elide;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Button {
+                compact: true;
+                text: @tr("Open file");
+                clicked => { root.open-source(root.finding.file, root.finding.line); }
+            }
+        }
+        if root.finding.location != "" && root.narrow: Fit {
+            spacing: 4px;
+            Text {
+                text: root.finding.location;
+                color: Theme.muted;
+                font-size: Theme.font-mono;
+                font-family: Theme.mono-family;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    compact: true;
+                    text: @tr("Open file");
+                    clicked => { root.open-source(root.finding.file, root.finding.line); }
+                }
+            }
+        }
+    }
+}
+
+component GoalCard inherits Rectangle {
+    in property <ArcGoal> goal;
+    in property <bool> narrow;
+    callback open-source(string, int);
+
+    pure function status-label(s: string) -> string {
+        if s == "no_findings" { return @tr("No findings"); }
+        if s == "findings" { return @tr("Findings"); }
+        if s == "no_evidence" { return @tr("No evidence"); }
+        if s == "not_assessable" { return @tr("Not assessable"); }
+        return @tr("Unclassified");
+    }
+
+    pure function status-variant(s: string) -> string {
+        if s == "no_findings" { return "accent"; }
+        if s == "findings" { return "danger"; }
+        if s == "no_evidence" || s == "unclassified" { return "warning"; }
+        return "neutral";
+    }
+
+    background: Theme.panel-2;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.goal.status == "findings" ? Theme.danger
+        : root.goal.status == "no_evidence" ? Theme.warning : Theme.border;
+    height: body.preferred-height;
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding: 12px;
+        spacing: 8px;
+
+        // Title + primary status/priority/enforce badges.
+        if !root.narrow: Fit {
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.goal.name;
+                    color: Theme.text;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-strong;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                Badge {
+                    y: (parent.height - self.height) / 2;
+                    text: root.status-label(root.goal.status);
+                    variant: root.status-variant(root.goal.status);
+                }
+                if root.goal.priority != "": Badge {
+                    y: (parent.height - self.height) / 2;
+                    text: root.goal.priority;
+                    variant: "neutral";
+                }
+                if root.goal.enforce: Badge {
+                    y: (parent.height - self.height) / 2;
+                    text: @tr("Enforced");
+                    variant: "p1";
+                }
+            }
+        }
+        if root.narrow: Fit {
+            spacing: 6px;
+            Text {
+                text: root.goal.name;
+                color: Theme.text;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-strong;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                Badge {
+                    text: root.status-label(root.goal.status);
+                    variant: root.status-variant(root.goal.status);
+                }
+                if root.goal.priority != "": Badge {
+                    text: root.goal.priority;
+                    variant: "neutral";
+                }
+            }
+            if root.goal.enforce: HorizontalLayout {
+                alignment: start;
+                Badge { text: @tr("Enforced"); variant: "p1"; }
+            }
+        }
+
+        // ISO/IEC 25010 attribute and optional sub-attribute badges.
+        if !root.narrow && (root.goal.attribute != "" || root.goal.sub-attribute != ""): HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            if root.goal.attribute != "": Badge { text: root.goal.attribute; variant: "accent"; }
+            if root.goal.sub-attribute != "": Badge { text: root.goal.sub-attribute; variant: "neutral"; }
+        }
+        if root.narrow && root.goal.attribute != "": HorizontalLayout {
+            alignment: start;
+            Badge { text: root.goal.attribute; variant: "accent"; }
+        }
+        if root.narrow && root.goal.sub-attribute != "": HorizontalLayout {
+            alignment: start;
+            Badge { text: root.goal.sub-attribute; variant: "neutral"; }
+        }
+
+        if root.goal.scope != "": Fit {
+            Text {
+                text: @tr("Scope: {}", root.goal.scope);
+                color: Theme.muted;
+                font-size: Theme.font-mono;
+                font-family: Theme.mono-family;
+                wrap: word-wrap;
+            }
+        }
+
+        if root.goal.scenario != "": Fit {
+            Text {
+                text: root.goal.scenario;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+            }
+        }
+
+        // ADR 0003: absence of findings never proves absence of defects.
+        if root.goal.status == "no_findings": Fit {
+            Rectangle {
+                background: Theme.accent.with-alpha(0.08);
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                height: note-body.preferred-height;
+                note-body := VerticalLayout {
+                    width: parent.width;
+                    padding: 8px;
+                    Text {
+                        text: @tr("No findings from the available sources. Absence of findings does not prove the absence of defects.");
+                        color: Theme.muted;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        if root.goal.threshold-breaches.length > 0: Fit {
+            spacing: 6px;
+            SectionHeading { text: @tr("Threshold breaches"); }
+            for b in root.goal.threshold-breaches: Fit {
+                BreachBox { breach: b; }
+            }
+        }
+
+        if root.goal.kpis.length > 0: Fit {
+            spacing: 4px;
+            SectionHeading { text: @tr("KPIs"); }
+            for k in root.goal.kpis: Fit {
+                Text {
+                    text: k;
+                    color: Theme.text;
+                    font-size: Theme.font-mono;
+                    font-family: Theme.mono-family;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if root.goal.evidence-sources.length > 0: Fit {
+            spacing: 4px;
+            SectionHeading { text: @tr("Evidence sources"); }
+            for src in root.goal.evidence-sources: Fit {
+                Text {
+                    text: src;
+                    color: Theme.muted;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if root.goal.gaps.length > 0: Fit {
+            spacing: 4px;
+            SectionHeading { text: @tr("Evidence gaps"); }
+            for gap in root.goal.gaps: Fit {
+                Text {
+                    text: "• " + gap;
+                    color: Theme.warning;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if root.goal.findings.length > 0: Fit {
+            spacing: 6px;
+            SectionHeading { text: @tr("Findings"); }
+            for f in root.goal.findings: Fit {
+                FindingBox {
+                    finding: f;
+                    narrow: root.narrow;
+                    open-source(file, line) => { root.open-source(file, line); }
+                }
+            }
+        }
+    }
+}
+
+export component GoalsPanel inherits Rectangle {
+    in property <ArcGoals> goals;
+    in property <bool> narrow;
+    callback open-settings();
+    callback open-source(string, int);
+
+    background: Theme.panel;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: body.preferred-height;
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding-left: root.narrow ? Theme.page-pad : 30px;
+        padding-right: root.narrow ? Theme.page-pad : 30px;
+        padding-top: 26px;
+        padding-bottom: 24px;
+        spacing: 16px;
+
+        if !root.narrow: Fit {
+            HorizontalLayout {
+                spacing: 10px;
+                PageTitle {
+                    horizontal-stretch: 1;
+                    text: @tr("Quality goals");
+                    sub: @tr("ISO/IEC 25010 quality goals from svelo.toml assessed against static and imported evidence.");
+                }
+                VerticalLayout {
+                    alignment: start;
+                    Button {
+                        compact: true;
+                        primary: true;
+                        text: @tr("Edit in Settings");
+                        clicked => { root.open-settings(); }
+                    }
+                }
+            }
+        }
+        if root.narrow: Fit {
+            spacing: 10px;
+            PageTitle {
+                text: @tr("Quality goals");
+                sub: @tr("ISO/IEC 25010 quality goals from svelo.toml assessed against static and imported evidence.");
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    compact: true;
+                    primary: true;
+                    text: @tr("Edit in Settings");
+                    clicked => { root.open-settings(); }
+                }
+            }
+        }
+
+        if !root.narrow: HorizontalLayout {
+            spacing: 10px;
+            SummaryPill {
+                label: @tr("Goals");
+                value: Fmt.int(root.goals.goals-count);
+                tint: root.goals.goals-count > 0 ? Theme.accent : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("No findings");
+                value: Fmt.int(root.goals.no-findings-count);
+                tint: root.goals.no-findings-count > 0 ? Theme.accent : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("Findings");
+                value: Fmt.int(root.goals.findings-count);
+                tint: root.goals.findings-count > 0 ? Theme.danger : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("Unassessed");
+                value: Fmt.int(root.goals.unassessed-count);
+                tint: root.goals.unassessed-count > 0 ? Theme.warning : Theme.muted;
+            }
+        }
+        if root.narrow: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                SummaryPill {
+                    label: @tr("Goals");
+                    value: Fmt.int(root.goals.goals-count);
+                    tint: root.goals.goals-count > 0 ? Theme.accent : Theme.muted;
+                }
+                SummaryPill {
+                    label: @tr("No findings");
+                    value: Fmt.int(root.goals.no-findings-count);
+                    tint: root.goals.no-findings-count > 0 ? Theme.accent : Theme.muted;
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                SummaryPill {
+                    label: @tr("Findings");
+                    value: Fmt.int(root.goals.findings-count);
+                    tint: root.goals.findings-count > 0 ? Theme.danger : Theme.muted;
+                }
+                SummaryPill {
+                    label: @tr("Unassessed");
+                    value: Fmt.int(root.goals.unassessed-count);
+                    tint: root.goals.unassessed-count > 0 ? Theme.warning : Theme.muted;
+                }
+            }
+        }
+
+        if !root.goals.configured: Fit {
+            Rectangle {
+                background: Theme.panel-2;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.border;
+                height: empty-body.preferred-height;
+                empty-body := VerticalLayout {
+                    width: parent.width;
+                    padding: 14px;
+                    spacing: 8px;
+                    Text {
+                        text: @tr("No quality goals are configured for this project yet. Declare [[architecture.goals]] with ISO/IEC 25010 quality attributes in Settings → Architecture to track evidence per goal.");
+                        color: Theme.muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            compact: true;
+                            text: @tr("Configure goals in Settings");
+                            clicked => { root.open-settings(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        for g in root.goals.goals: Fit {
+            GoalCard {
+                goal: g;
+                narrow: root.narrow;
+                open-source(file, line) => { root.open-source(file, line); }
+            }
+        }
+    }
+}

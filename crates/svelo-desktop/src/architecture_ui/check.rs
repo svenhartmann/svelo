@@ -216,19 +216,74 @@ fn save(buf: &[PremultipliedRgbaColor], tab: usize) {
         .expect("png");
 }
 
+/// Quality goals view populated with long texts, breaches, KPIs, gaps, and findings.
+fn goals_model() -> ArchitectureModel {
+    let goal = ArcGoal {
+        name: "Maintainable and fault-tolerant core services across bounded modules".into(),
+        priority: "P0".into(),
+        attribute: "Performance efficiency".into(),
+        sub_attribute: "Resource utilization".into(),
+        scope: "crates/svelo-engine/src/quality_goals/**".into(),
+        scenario: LONG.into(),
+        enforce: true,
+        status: "findings".into(),
+        threshold_breaches: rows(vec![ArcGoalBreach {
+            metric: "max_p95_latency_ms".into(),
+            actual: "420.5".into(),
+            limit: "250".into(),
+            message: LONG.into(),
+        }]),
+        kpis: rows(vec![SharedString::from("coverage.coverage_percent: 82.5")]),
+        evidence_sources: rows(vec![
+            SharedString::from("✓ Static analysis"),
+            SharedString::from("– Runtime profile"),
+        ]),
+        gaps: rows(vec![SharedString::from(LONG)]),
+        findings: rows(vec![ArcGoalFinding {
+            id: "layer-violation-core-domain".into(),
+            severity: "error".into(),
+            message: LONG.into(),
+            file: "crates/svelo-engine/src/quality_goals.rs".into(),
+            line: 42,
+            location: "crates/svelo-engine/src/quality_goals.rs:42".into(),
+        }]),
+    };
+    ArchitectureModel {
+        state: 1,
+        chapters: model().chapters,
+        goals_view: true,
+        goals: ArcGoals {
+            configured: true,
+            goals_count: 1,
+            no_findings_count: 0,
+            findings_count: 1,
+            unassessed_count: 0,
+            goals: rows(vec![goal]),
+        },
+        ..Default::default()
+    }
+}
+
 /// The page with `model`, its chapter tabs (0 the text, 1 the diagrams)
-/// drawn one after the other.
-fn render(model: ArchitectureModel) -> [Vec<PremultipliedRgbaColor>; 2] {
+/// and the quality goals page (2) drawn one after the other.
+fn render(model: ArchitectureModel) -> [Vec<PremultipliedRgbaColor>; 3] {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     window.set_size(PhysicalSize::new(W as u32, H as u32));
     slint::platform::set_platform(Box::new(Pixels(window.clone()))).expect("platform");
     let page = Page::new().expect("component");
     page.show().expect("shown");
     page.global::<ArchitectureData>().set_model(model);
-    [0, 1].map(|tab| {
-        page.global::<ArchitectureData>().set_chapter_tab(tab);
+    let text_buf = {
+        page.global::<ArchitectureData>().set_chapter_tab(0);
         frame(&window)
-    })
+    };
+    let diag_buf = {
+        page.global::<ArchitectureData>().set_chapter_tab(1);
+        frame(&window)
+    };
+    page.global::<ArchitectureData>().set_model(goals_model());
+    let goals_buf = frame(&window);
+    [text_buf, diag_buf, goals_buf]
 }
 
 /// Asserts that nothing is drawn in the gap between the chapter panel's

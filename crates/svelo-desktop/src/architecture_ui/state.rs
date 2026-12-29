@@ -13,7 +13,7 @@ use svelo_engine::report::Arc42Document;
 use svelo_engine::report::arc42_file::MARKER;
 
 use super::visual::{self, Kind, Map, MapState, RELATIONS_PAGE};
-use super::{catalogue, edit, fitness, target};
+use super::{catalogue, edit, fitness, goals, target};
 use crate::documents::{self, DocId};
 use crate::tab_support::Texts;
 use crate::ui::AppWindow;
@@ -33,6 +33,9 @@ pub struct ArchitectureState {
     /// Fitness rule findings and whether the Fitness rules page is open.
     pub(super) fitness: Result<Vec<svelo_engine::core::Finding>, String>,
     pub(super) fitness_open: bool,
+    /// Quality goal assessments and whether the Quality goals page is open.
+    pub(super) goals: Vec<svelo_engine::core::GoalAssessment>,
+    pub(super) goals_open: bool,
     pub(super) model: SourceModel,
     pub(super) deps: Vec<(usize, usize)>,
     pub(super) calls: Vec<(usize, usize)>,
@@ -100,6 +103,8 @@ pub(super) fn build_from(
         target_open: false,
         fitness: fitness::evaluate(root, config, &graph, report),
         fitness_open: false,
+        goals: goals::evaluate(root, config, &graph, report),
+        goals_open: false,
         graph,
         doc,
         model,
@@ -153,6 +158,13 @@ pub(super) fn snapshot_overrides(s: &mut ArchitectureState) {
         if !component.is_empty() {
             s.target.open.insert(component.into());
         }
+    }
+    // `SVELO_DESKTOP_ARC_GOALS=1` opens the quality goals page.
+    if std::env::var("SVELO_DESKTOP_ARC_GOALS").is_ok_and(|v| !v.is_empty() && v != "0") {
+        s.goals_open = true;
+        s.catalogue = false;
+        s.target_open = false;
+        s.fitness_open = false;
     }
     if let Ok(name) = std::env::var("SVELO_DESKTOP_ARC_SCOPE") {
         s.maps[Kind::Dependencies as usize].scope =
