@@ -667,7 +667,7 @@ commented-out suggestions.
 
 ## 12. Safeguards for Svelo's architecture
 
-1. **Cargo metadata allowlist:** `scripts/checks/check_architecture.py` checks the twenty-six workspace crates and every manifest dependency against Section 3.2, including build, dev, optional and target-specific entries. Seventy-six edges are currently allowed and present (including ten dev-only edges to `svelo-test-support`). Cargo alone does not prevent forbidden acyclic layer edges.
+1. **Cargo metadata allowlist:** `scripts/checks/check_architecture.py` checks the twenty-five workspace crates and every manifest dependency against Section 3.2, including build, dev, optional and target-specific entries. Seventy-six edges are currently allowed and present (including eleven dev-only edges to `svelo-test-support`). Cargo alone does not prevent forbidden acyclic layer edges.
 2. **Dependency sink:** shared types live in `svelo-core`. L1 crates (`extract`, `analysis`, `report`, `store`) have no dependencies on one another; a type needed by several L1 crates belongs in `svelo-core`.
 3. **CI source scan:** `svelo check .` additionally runs with Svelo's own `svelo.toml`. It resolves imports between the workspace crates, but only those used in scanned non-test source; the manifest allowlist also covers declared build, dev, optional and target-specific dependencies, so the scan does not replace it.
 

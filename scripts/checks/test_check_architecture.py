@@ -58,7 +58,7 @@ def metadata():
 
 class ArchitectureTests(unittest.TestCase):
     def test_real_allowlist_is_nonempty(self):
-        self.assertEqual(verify(metadata()), 75)
+        self.assertEqual(verify(metadata()), 76)
 
     def test_mcp_is_integrated_in_cli_not_a_separate_crate(self):
         self.assertNotIn("mcp", ALLOWED)

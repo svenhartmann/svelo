@@ -11,4 +11,5 @@ serde_json.workspace = true
 svelo-core = { path = "../svelo-core" }
 
 [dev-dependencies]
+svelo-test-support = { path = "../svelo-test-support" }
 tempfile.workspace = true

@@ -41,7 +41,7 @@ may_depend_on = ["test-support"]
 [[layers]]
 name = "extract"
 contains = ["svelo-extract", "svelo-extract/**"]
-may_depend_on = ["core"]
+may_depend_on = ["core", "test-support"]
 
 [[layers]]
 name = "analysis"

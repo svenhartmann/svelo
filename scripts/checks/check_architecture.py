@@ -16,7 +16,7 @@ ALLOWED = {
     "update": set(),
     "desktop-ui": set(),
     "test-support": set(),
-    "extract": {"core"},
+    "extract": {"core", "test-support"},
     "analysis": {"core", "test-support"},
     "report": {"core", "test-support"},
     "store": {"core"},

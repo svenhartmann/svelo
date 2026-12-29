@@ -81,6 +81,9 @@ export SVELO_LOG_DIR="${SVELO_LOG_DIR:-$logs/svelo-logs}"
 export SVELO_CACHE_DIR="${SVELO_CACHE_DIR:-$logs/svelo-cache}"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 export DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+# Mirror CI (.github/workflows/ci.yml): avoid ~10 min debug-symbol linking on lbug/desktop test binaries.
+export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}"
+export CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}"
 
 failed=0
 run() {
@@ -123,7 +126,7 @@ run_mcp_smoke() {
 run fmt cargo fmt --all -- --check
 if [ "$mode" = full ]; then
     run clippy cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-    run test cargo test --workspace --locked --no-fail-fast
+    run test cargo test --workspace --features svelo-desktop/ui-live --locked --no-fail-fast
     run test-db cargo test --workspace --all-features --locked --no-fail-fast
 elif [ "$mode" = rdeps-lib ]; then
     if [ -n "$pkgs" ]; then
@@ -138,10 +141,10 @@ elif [ -n "$pkgs" ]; then
     args=$(printf -- '-p %s ' $pkgs)
     run clippy cargo clippy $args --all-targets --locked -- -D warnings
     run test cargo test $args --locked --no-fail-fast
-    run test-build cargo test --workspace --locked --no-run
+    run test-build cargo test --workspace --features svelo-desktop/ui-live --locked --no-run
 else
     echo "crates: none touched, clippy and test skipped"
-    run test-build cargo test --workspace --locked --no-run
+    run test-build cargo test --workspace --features svelo-desktop/ui-live --locked --no-run
 fi
 run checks python3 -m unittest discover -s scripts/checks -p 'test_*.py'
 run architecture python3 scripts/checks/check_architecture.py

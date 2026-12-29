@@ -57,14 +57,14 @@ pub fn fastest(runs: usize, mut f: impl FnMut()) -> f64 {
 pub fn fastest_pair(runs: usize, mut small: impl FnMut(), mut large: impl FnMut()) -> (f64, f64) {
     const MAX_REPS: usize = 4096;
     let mut reps = 1usize;
-    let s = loop {
+    loop {
         let t = fastest(runs, || {
             for _ in 0..reps {
                 small();
             }
         });
         if t >= MIN_SMALL_SECS || reps >= MAX_REPS {
-            break t;
+            break;
         }
         let scale = if t > 0.0 {
             ((MIN_SMALL_SECS * 1.25 / t).ceil() as usize).clamp(2, MAX_REPS)
@@ -72,12 +72,27 @@ pub fn fastest_pair(runs: usize, mut small: impl FnMut(), mut large: impl FnMut(
             2
         };
         reps = reps.saturating_mul(scale).min(MAX_REPS);
-    };
-    let l = fastest(runs, || {
-        for _ in 0..reps {
-            large();
-        }
-    });
+    }
+    // Interleave small and large within each run so instrumentation/CPU drift affects both equally.
+    let (mut s, mut l) = (f64::MAX, f64::MAX);
+    for _ in 0..runs {
+        s = s.min(
+            cpu(|| {
+                for _ in 0..reps {
+                    small();
+                }
+            })
+            .as_secs_f64(),
+        );
+        l = l.min(
+            cpu(|| {
+                for _ in 0..reps {
+                    large();
+                }
+            })
+            .as_secs_f64(),
+        );
+    }
     (s, l)
 }
 

@@ -5406,6 +5406,7 @@ dependencies = [
  "ignore",
  "serde_json",
  "svelo-core",
+ "svelo-test-support",
  "tempfile",
 ]
 
