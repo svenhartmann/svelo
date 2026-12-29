@@ -844,3 +844,184 @@ fn deep_analysis_settings_validate_preview_and_save() {
     assert!(saved.contains("[[rules.cypher]]"), "{saved}");
     assert!(saved.contains("no-ui-to-db"), "{saved}");
 }
+
+// SPEC: R8
+#[test]
+fn quality_goal_form_renders_sub_attribute_enforce_and_thresholds_without_stray_heading() {
+    let (_dir, _, mut s) = project("");
+
+    let empty_items = in_group(&mut s, Group::Architecture);
+    assert!(
+        !empty_items
+            .iter()
+            .any(|i| i.kind == HEADING && i.label.contains("thresholds")),
+        "must not emit a stray top-level thresholds heading outside goal entries"
+    );
+
+    s.add_entry("architecture.goals");
+    let items = in_group(&mut s, Group::Architecture);
+    assert!(
+        !items
+            .iter()
+            .any(|i| i.kind == HEADING && i.label.contains("thresholds")),
+        "thresholds inside goal entries must not emit a top-level heading"
+    );
+
+    let sub = item(&items, "architecture.goals[0].sub_attribute");
+    assert!(sub.nested);
+    assert_eq!(sub.widget, 3);
+    assert_eq!(sub.options.row_count(), 26);
+
+    let enforce = item(&items, "architecture.goals[0].enforce");
+    assert!(enforce.nested);
+    assert_eq!(enforce.widget, 0);
+    assert!(!enforce.checked);
+    assert_eq!((enforce.provenance, enforce.can_reset), (2, false));
+
+    for (metric, expected_widget) in [
+        ("max_findings", 1),
+        ("max_failed_tests", 1),
+        ("max_flaky_test_percent", 2),
+        ("min_coverage_percent", 2),
+        ("min_mutation_killed_percent", 2),
+        ("max_p95_latency_ms", 2),
+        ("max_n_plus_one", 1),
+        ("max_breaking_changes", 1),
+        ("max_propagation_cost", 2),
+        ("max_tangledness", 2),
+        ("max_bus_factor_1_hotspots", 1),
+        ("max_unpinned_images", 1),
+    ] {
+        let path = format!("architecture.goals[0].thresholds.{metric}");
+        let row = item(&items, &path);
+        assert!(row.nested, "{path} must be nested inside goal card");
+        assert_eq!(row.widget, expected_widget, "{path}");
+    }
+}
+
+// SPEC: R8
+#[test]
+fn quality_goal_validation_errors_bind_to_their_rows_and_save_round_trips() {
+    use crate::config_editor::FieldValue;
+
+    let (dir, _, mut s) = project("");
+    let arch_idx = Group::ALL
+        .iter()
+        .position(|g| *g == Group::Architecture)
+        .unwrap();
+
+    s.add_entry("architecture.goals");
+    s.edit("architecture.goals[0].name", "Modularity goal");
+    s.set(
+        "architecture.goals[0].attribute",
+        FieldValue::Text("maintainability".into()),
+    );
+    s.set(
+        "architecture.goals[0].sub_attribute",
+        FieldValue::Text("fault_tolerance".into()),
+    );
+    let (items, placed) = {
+        s.group = Group::Architecture;
+        s.items()
+    };
+    assert!(placed, "sub_attribute mismatch must attach to its row");
+    let sub_err = &item(&items, "architecture.goals[0].sub_attribute").error;
+    assert!(
+        sub_err.contains("reliability") && sub_err.contains("maintainability"),
+        "unexpected sub_attribute error: {sub_err}"
+    );
+    assert!(s.groups()[arch_idx].failed);
+    s.save();
+    assert!(
+        fs::read_to_string(config_file(dir.path()))
+            .unwrap()
+            .is_empty(),
+        "mismatched sub_attribute must block save"
+    );
+
+    s.set(
+        "architecture.goals[0].sub_attribute",
+        FieldValue::Text("analysability".into()),
+    );
+    assert_eq!(s.errors(), 0, "{:?}", s.invalid);
+
+    // Negative float threshold fails engine validation and binds to that threshold row.
+    s.edit("architecture.goals[0].thresholds.max_p95_latency_ms", "-5");
+    let (items, placed) = {
+        s.group = Group::Architecture;
+        s.items()
+    };
+    assert!(placed, "negative float threshold must attach to its row");
+    let lat_err = &item(
+        &items,
+        "architecture.goals[0].thresholds.max_p95_latency_ms",
+    )
+    .error;
+    assert!(
+        lat_err.contains("not negative"),
+        "unexpected latency error: {lat_err}"
+    );
+    assert!(s.groups()[arch_idx].failed);
+
+    // Non-finite float and negative int stay as field errors and block save.
+    s.edit(
+        "architecture.goals[0].thresholds.max_propagation_cost",
+        "NaN",
+    );
+    s.edit("architecture.goals[0].thresholds.max_unpinned_images", "-1");
+    let items = in_group(&mut s, Group::Architecture);
+    assert!(
+        !item(
+            &items,
+            "architecture.goals[0].thresholds.max_propagation_cost"
+        )
+        .error
+        .is_empty()
+    );
+    assert!(
+        !item(
+            &items,
+            "architecture.goals[0].thresholds.max_unpinned_images"
+        )
+        .error
+        .is_empty()
+    );
+    s.save();
+    assert!(
+        fs::read_to_string(config_file(dir.path()))
+            .unwrap()
+            .is_empty(),
+        "invalid thresholds must block save"
+    );
+
+    // Fix thresholds, toggle enforce, save and verify persisted TOML.
+    s.edit("architecture.goals[0].thresholds.max_p95_latency_ms", "250");
+    s.edit(
+        "architecture.goals[0].thresholds.max_propagation_cost",
+        "0.2",
+    );
+    s.edit("architecture.goals[0].thresholds.max_unpinned_images", "0");
+    s.set("architecture.goals[0].enforce", FieldValue::Bool(true));
+    assert_eq!(s.errors(), 0, "{:?}", s.invalid);
+
+    s.save();
+    assert!(s.save_error.is_empty() && !s.changed_on_disk);
+    let saved = fs::read_to_string(config_file(dir.path())).unwrap();
+    assert!(
+        saved.contains("sub_attribute = \"analysability\""),
+        "{saved}"
+    );
+    assert!(saved.contains("enforce = true"), "{saved}");
+    assert!(saved.contains("max_p95_latency_ms = 250"), "{saved}");
+    assert!(saved.contains("max_propagation_cost = 0.2"), "{saved}");
+    assert!(saved.contains("max_unpinned_images = 0"), "{saved}");
+
+    // Resetting optional fields removes them from the saved file.
+    s.reset("architecture.goals[0].sub_attribute");
+    s.reset("architecture.goals[0].thresholds.max_p95_latency_ms");
+    s.save();
+    assert!(s.save_error.is_empty() && !s.changed_on_disk);
+    let saved = fs::read_to_string(config_file(dir.path())).unwrap();
+    assert!(!saved.contains("sub_attribute"), "{saved}");
+    assert!(!saved.contains("max_p95_latency_ms"), "{saved}");
+}

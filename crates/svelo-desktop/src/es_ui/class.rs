@@ -12,6 +12,8 @@ pub mod wrap;
 #[cfg(test)]
 mod boxes_check;
 #[cfg(test)]
+mod boxes_tests;
+#[cfg(test)]
 mod canvas_check;
 #[cfg(test)]
 mod details_check;

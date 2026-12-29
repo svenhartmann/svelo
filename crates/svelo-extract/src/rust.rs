@@ -37,8 +37,9 @@ enum RustVis {
 /// Exported / crate-internal / file-private symbol split of one file (WP-02).
 ///
 /// Rule: `pub` → exported, `pub(...)` and bare `mod` → crate-internal, private
-/// declarations → internal. Trait impl (`impl ... for ...`) and `trait` bodies
-/// do not contribute to `internal`; private `use` statements are ignored.
+/// declarations → internal. `#[cfg(test)]` items, trait impl (`impl ... for ...`),
+/// `trait` bodies and private inherent `impl` items on non-exported types do not
+/// contribute to `internal`; private `use` statements are ignored.
 pub fn scan_visibility(content: &str) -> svelo_core::Visibility {
     let raw = crate::lex::tokens(content, crate::lex::Flavor::Rust);
     let tokens: Vec<&str> = raw
@@ -201,10 +202,50 @@ impl<'a> UseTreeState<'a> {
     }
 }
 
+#[derive(Default)]
+struct ImplHeader<'a> {
+    in_where: bool,
+    is_trait_impl: bool,
+    target_type: Option<&'a str>,
+}
+
+impl<'a> ImplHeader<'a> {
+    fn observe(
+        &mut self,
+        tok: &'a str,
+        prev: Option<&str>,
+        next1: Option<&str>,
+        next2: Option<&str>,
+    ) {
+        if tok == "where" {
+            self.in_where = true;
+            return;
+        }
+        if self.in_where || self.is_trait_impl {
+            return;
+        }
+        if tok == "for" {
+            if !(next1 == Some("<") && next2 == Some("'")) {
+                self.is_trait_impl = true;
+            }
+        } else if prev != Some("'") && is_ident_word(tok) {
+            self.target_type = Some(tok);
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Scope {
+    Block,
+    Impl(usize),
+}
+
 struct VisibilityScanner<'a> {
     tokens: &'a [&'a str],
     pos: usize,
     visibility: svelo_core::Visibility,
+    scopes: Vec<Scope>,
+    deferred_impl_groups: Vec<(&'a str, Vec<&'a str>)>,
 }
 
 impl<'a> VisibilityScanner<'a> {
@@ -213,6 +254,8 @@ impl<'a> VisibilityScanner<'a> {
             tokens,
             pos: 0,
             visibility: svelo_core::Visibility::default(),
+            scopes: Vec::new(),
+            deferred_impl_groups: Vec::new(),
         }
     }
 
@@ -223,8 +266,11 @@ impl<'a> VisibilityScanner<'a> {
     fn scan(&mut self) {
         while self.pos < self.tokens.len() {
             let start = self.pos;
-            self.skip_attributes();
+            let skip_cfg_test = self.skip_attributes();
             if matches!(self.peek(0), Some("}" | ";")) {
+                if self.peek(0) == Some("}") {
+                    self.scopes.pop();
+                }
                 self.pos += 1;
                 continue;
             }
@@ -232,22 +278,63 @@ impl<'a> VisibilityScanner<'a> {
                 continue;
             };
             self.skip_modifiers();
+            if skip_cfg_test {
+                self.skip_cfg_item();
+                continue;
+            }
             if !self.scan_item(vis) && self.pos == start {
                 self.pos += 1;
             }
         }
+        self.flush_deferred_impls();
     }
 
-    fn skip_attributes(&mut self) {
+    fn flush_deferred_impls(&mut self) {
+        for (target, names) in self.deferred_impl_groups.drain(..) {
+            if target.is_empty() || !self.visibility.exported.contains(target) {
+                continue;
+            }
+            self.visibility
+                .internal
+                .extend(names.into_iter().map(str::to_string));
+        }
+    }
+
+    fn skip_attributes(&mut self) -> bool {
+        let mut cfg_test = false;
         while self.peek(0) == Some("#") {
             if self.peek(1) == Some("[") {
                 self.pos += 2;
+                cfg_test |= is_cfg_test_tokens(self.tokens.get(self.pos..).unwrap_or_default());
                 self.skip_balanced("[", "]");
             } else if self.peek(1) == Some("!") && self.peek(2) == Some("[") {
                 self.pos += 3;
                 self.skip_balanced("[", "]");
             } else {
                 break;
+            }
+        }
+        cfg_test
+    }
+
+    fn skip_cfg_item(&mut self) {
+        let Some(keyword) = self.peek(0) else {
+            return;
+        };
+        match keyword {
+            "use" | "const" | "static" | "type" | "crate" => {
+                self.pos += 1;
+                self.skip_to_semi();
+            }
+            "macro_rules" if self.peek(1) == Some("!") => self.skip_macro_rules(),
+            "{" => {
+                self.pos += 1;
+                self.skip_balanced("{", "}");
+            }
+            _ => {
+                if self.skip_to_body_or_semi() {
+                    self.skip_balanced("{", "}");
+                }
             }
         }
     }
@@ -311,7 +398,10 @@ impl<'a> VisibilityScanner<'a> {
             }
             "macro_rules" if self.peek(1) == Some("!") => self.skip_macro_rules(),
             "crate" => self.skip_to_semi(),
-            "{" => self.pos += 1,
+            "{" => {
+                self.scopes.push(Scope::Block);
+                self.pos += 1;
+            }
             _ => return false,
         }
         true
@@ -326,8 +416,13 @@ impl<'a> VisibilityScanner<'a> {
             };
             self.record(name, effective);
         }
-        if matches!(self.peek(0), Some(";" | "{")) {
-            self.pos += 1;
+        match self.peek(0) {
+            Some("{") => {
+                self.scopes.push(Scope::Block);
+                self.pos += 1;
+            }
+            Some(";") => self.pos += 1,
+            _ => {}
         }
     }
 
@@ -354,30 +449,28 @@ impl<'a> VisibilityScanner<'a> {
 
     fn scan_impl(&mut self) {
         let mut depth = HeaderDepth::default();
-        let mut in_where = false;
-        let mut is_trait_impl = false;
+        let mut header = ImplHeader::default();
         while let Some(tok) = self.peek(0) {
             let prev = self
                 .pos
                 .checked_sub(1)
                 .and_then(|i| self.tokens.get(i).copied());
             let flat = depth.is_flat();
-            if flat && tok == "where" {
-                in_where = true;
-            } else if flat
-                && !in_where
-                && tok == "for"
-                && !(self.peek(1) == Some("<") && self.peek(2) == Some("'"))
-            {
-                is_trait_impl = true;
+            if flat {
+                header.observe(tok, prev, self.peek(1), self.peek(2));
             }
             self.pos += 1;
             if flat && tok == ";" {
                 return;
             }
             if flat && tok == "{" {
-                if is_trait_impl {
+                if header.is_trait_impl {
                     self.skip_balanced("{", "}");
+                } else {
+                    let idx = self.deferred_impl_groups.len();
+                    self.deferred_impl_groups
+                        .push((header.target_type.unwrap_or(""), Vec::new()));
+                    self.scopes.push(Scope::Impl(idx));
                 }
                 return;
             }
@@ -427,12 +520,22 @@ impl<'a> VisibilityScanner<'a> {
         }
     }
 
-    fn record(&mut self, name: &str, vis: RustVis) {
+    fn record(&mut self, name: &'a str, vis: RustVis) {
         match vis {
-            RustVis::Exported => self.visibility.exported.insert(name.to_string()),
-            RustVis::CrateInternal => self.visibility.crate_internal.insert(name.to_string()),
-            RustVis::Private => self.visibility.internal.insert(name.to_string()),
-        };
+            RustVis::Exported => {
+                self.visibility.exported.insert(name.to_string());
+            }
+            RustVis::CrateInternal => {
+                self.visibility.crate_internal.insert(name.to_string());
+            }
+            RustVis::Private => {
+                if let Some(Scope::Impl(idx)) = self.scopes.last().copied() {
+                    self.deferred_impl_groups[idx].1.push(name);
+                } else {
+                    self.visibility.internal.insert(name.to_string());
+                }
+            }
+        }
     }
 
     fn skip_balanced(&mut self, open: &str, close: &str) -> bool {
@@ -493,6 +596,10 @@ impl<'a> VisibilityScanner<'a> {
             }
         }
     }
+}
+
+fn is_cfg_test_tokens(rest: &[&str]) -> bool {
+    matches!(rest, ["cfg", "(", "test", ")", "]", ..])
 }
 
 fn is_ident_word(tok: &str) -> bool {

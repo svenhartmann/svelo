@@ -122,9 +122,6 @@ pub const FILE_ONLY: &[&str] = &[
     "security",
     "architecture.adr_dir",
     "architecture.decisions[].guards",
-    "architecture.goals[].sub_attribute",
-    "architecture.goals[].enforce",
-    "architecture.goals[].thresholds",
 ];
 
 pub const SEVERITIES: &[&str] = &["error", "warning", "info"];
@@ -157,6 +154,35 @@ pub const QUALITY_ATTRIBUTES: &[&str] = &[
     "maintainability",
     "portability",
     "safety",
+];
+/// Spellings of `svelo_core::QualitySubAttribute` (ISO/IEC 25010:2023).
+pub const QUALITY_SUB_ATTRIBUTES: &[&str] = &[
+    "modularity",
+    "reusability",
+    "analysability",
+    "modifiability",
+    "testability",
+    "maturity",
+    "availability",
+    "fault_tolerance",
+    "recoverability",
+    "operability",
+    "confidentiality",
+    "integrity",
+    "non_repudiation",
+    "accountability",
+    "authenticity",
+    "resistance",
+    "time_behaviour",
+    "resource_utilization",
+    "capacity",
+    "co_existence",
+    "interoperability",
+    "adaptability",
+    "installability",
+    "replaceability",
+    "scalability",
+    "fail_safe",
 ];
 
 const fn f(path: &'static str, kind: Kind, group: Group, description: &'static str) -> Field {
@@ -825,6 +851,12 @@ pub const FIELDS: &[Field] = &[
         G::Architecture,
         "ISO/IEC 25010 characteristic the goal addresses; empty leaves the goal unclassified.",
     ),
+    opt(
+        "architecture.goals[].sub_attribute",
+        K::Enum(QUALITY_SUB_ATTRIBUTES),
+        G::Architecture,
+        "ISO/IEC 25010 sub-characteristic; must belong to the selected quality attribute.",
+    ),
     f(
         "architecture.goals[].scope",
         K::List,
@@ -836,6 +868,90 @@ pub const FIELDS: &[Field] = &[
         K::Text,
         G::Architecture,
         "Quality scenario: stimulus, response and measure.",
+    ),
+    f(
+        "architecture.goals[].enforce",
+        K::Bool,
+        G::Architecture,
+        "Fail svelo check when a quantitative threshold of this goal is breached.",
+    ),
+    f(
+        "architecture.goals[].thresholds",
+        K::Table,
+        G::Architecture,
+        "Quantitative limits evaluated against collected evidence for this goal.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_findings",
+        K::Int,
+        G::Architecture,
+        "Maximum number of findings matching this goal.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_failed_tests",
+        K::Int,
+        G::Architecture,
+        "Maximum number of failed tests from imported test reports.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_flaky_test_percent",
+        K::Float,
+        G::Architecture,
+        "Maximum percentage (0 to 100) of flaky test groups.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.min_coverage_percent",
+        K::Float,
+        G::Architecture,
+        "Minimum line coverage percentage (0 to 100) from imported coverage reports.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.min_mutation_killed_percent",
+        K::Float,
+        G::Architecture,
+        "Minimum killed mutation percentage (0 to 100) from imported mutation reports.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_p95_latency_ms",
+        K::Float,
+        G::Architecture,
+        "Maximum 95th-percentile latency in milliseconds from recorded traces.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_n_plus_one",
+        K::Int,
+        G::Architecture,
+        "Maximum number of detected N+1 database access patterns.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_breaking_changes",
+        K::Int,
+        G::Architecture,
+        "Maximum number of breaking API or data contract changes.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_propagation_cost",
+        K::Float,
+        G::Architecture,
+        "Maximum structural propagation cost (0 to 1) in scope.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_tangledness",
+        K::Float,
+        G::Architecture,
+        "Maximum share (0 to 1) of modules in cycles in scope.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_bus_factor_1_hotspots",
+        K::Int,
+        G::Architecture,
+        "Maximum number of hotspots with a bus factor of 1.",
+    ),
+    opt(
+        "architecture.goals[].thresholds.max_unpinned_images",
+        K::Int,
+        G::Architecture,
+        "Maximum number of container images without an explicit digest or pinned version.",
     ),
     f(
         "architecture.constraints",
@@ -1172,10 +1288,10 @@ pub fn parent_of(path: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::{FILE_ONLY, QUALITY_ATTRIBUTES};
+    use super::{FILE_ONLY, QUALITY_ATTRIBUTES, QUALITY_SUB_ATTRIBUTES, field};
 
     #[test]
-    fn catalogue_lists_safety_and_marks_new_goal_fields_file_only() {
+    fn catalogue_lists_safety_and_exposes_new_goal_fields() {
         assert!(QUALITY_ATTRIBUTES.contains(&"safety"));
         for classic in [
             "functional_suitability",
@@ -1189,12 +1305,14 @@ mod tests {
         ] {
             assert!(QUALITY_ATTRIBUTES.contains(&classic), "missing {classic}");
         }
-        for field in [
+        assert_eq!(QUALITY_SUB_ATTRIBUTES.len(), 26);
+        for moved in [
             "architecture.goals[].sub_attribute",
             "architecture.goals[].enforce",
             "architecture.goals[].thresholds",
         ] {
-            assert!(FILE_ONLY.contains(&field), "missing FILE_ONLY {field}");
+            assert!(!FILE_ONLY.contains(&moved), "still FILE_ONLY: {moved}");
+            assert!(field(moved).is_some(), "missing in FIELDS: {moved}");
         }
     }
 }
