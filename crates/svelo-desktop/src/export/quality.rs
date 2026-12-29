@@ -3,6 +3,7 @@
 //! the tab's filters.
 
 use serde_json::{Value, json};
+use svelo_engine::analysis::TestabilityReport;
 use svelo_engine::{
     CodeMetricsReport, CohesionReport, CoverageCounter, DuplicationReport, KnowledgeReport,
     MeasurementReport, MutationReport, QualityHistoryReport, TestEvidenceReport,
@@ -23,6 +24,7 @@ pub struct QualityInput<'a> {
     pub tests: &'a TestEvidenceReport,
     pub mutations: &'a MutationReport,
     pub duplicates: &'a DuplicationReport,
+    pub testability: &'a TestabilityReport,
 }
 
 /// The tab's settings under the web's names (`engineeringUi`).
@@ -49,7 +51,7 @@ pub fn quality_snapshot(project: &str, q: &QualityInput, f: &QualityFilters) -> 
         json!({
             "code_metrics": q.code, "knowledge_metrics": q.knowledge, "measurement_runs": q.measurements,
             "cohesion": q.cohesion, "quality_history": q.history, "test_evidence": q.tests,
-            "mutations": q.mutations, "duplicates": q.duplicates,
+            "mutations": q.mutations, "duplicates": q.duplicates, "testability": q.testability,
         }),
     );
     Snapshot(Value::Object(map))
@@ -142,6 +144,7 @@ pub(super) fn markdown(s: &Value) -> Lines {
     history(&mut lines, s);
     evidence(&mut lines, s);
     duplicates(&mut lines, s);
+    testability(&mut lines, s);
     lines
 }
 
@@ -509,6 +512,52 @@ fn duplicates(lines: &mut Lines, s: &Value) {
     }
 }
 
+fn testability(lines: &mut Lines, s: &Value) {
+    let t = &s["testability"];
+    if t.is_null() {
+        return;
+    }
+    let status = if t["production_modules"].as_u64().unwrap_or(0) == 0 {
+        "unavailable"
+    } else {
+        "ready"
+    };
+    push(
+        lines,
+        &[
+            String::new(),
+            "## Testability".into(),
+            String::new(),
+            format!("Status: {status}"),
+            format!(
+                "Production modules: {} · Modules with tests: {} · Untested high fan-in: {} · High concrete fan-out: {}",
+                vcell(&t["production_modules"]),
+                vcell(&t["modules_with_tests"]),
+                vcell(&t["untested_high_fan_in"]),
+                vcell(&t["high_concrete_fan_out"]),
+            ),
+        ],
+    );
+    if let Some(lim) = t["limitation"].as_str().filter(|l| !l.is_empty()) {
+        push(lines, &[String::new(), cell(lim)]);
+    }
+    for f in items(t, "findings") {
+        push(
+            lines,
+            &[
+                String::new(),
+                format!(
+                    "{} · {} · {}",
+                    vcell(&f["rule"]),
+                    vcell(&f["severity"]),
+                    vcell(&f["node"]),
+                ),
+                vcell(&f["message"]),
+            ],
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -528,6 +577,8 @@ mod tests {
         let tests = svelo_engine::read_test_evidence(&root, &run.config, &run.graph);
         let mutations = svelo_engine::read_mutations(&root, &run.config, &run.graph);
         let duplicates = svelo_engine::read_duplicates(&root, &run.config, &run.graph);
+        let testability =
+            svelo_engine::analyze_testability_project(&root, &run.config, &run.graph, &run.report);
         let input = QualityInput {
             code: &code,
             knowledge: None,
@@ -537,6 +588,7 @@ mod tests {
             tests: &tests,
             mutations: &mutations,
             duplicates: &duplicates,
+            testability: &testability,
         };
         let s = quality_snapshot("ts-cyclic", &input, &QualityFilters::default());
         let v: Value = serde_json::from_str(&s.json()).expect("valid JSON");

@@ -1,5 +1,118 @@
 //! Static testability section (`Section::Testability`, R5) for the Quality tab.
 
+use std::collections::BTreeSet;
+
+use svelo_engine::analysis::{TestabilityFinding, TestabilityReport};
+use svelo_engine::core::Severity;
+
+use super::card::{Builder, Card, Kind};
+use super::rows::{Scope, matches};
+use crate::tab_support::Texts;
+
+/// Status code of the static testability section.
+pub fn status(report: &TestabilityReport) -> &'static str {
+    if report.production_modules == 0 {
+        "unavailable"
+    } else {
+        "ready"
+    }
+}
+
+/// Findings filtered by the active scope and case-insensitive search query.
+pub fn rows<'a>(
+    report: &'a TestabilityReport,
+    scope: &Scope,
+    query: &str,
+) -> Vec<&'a TestabilityFinding> {
+    report
+        .findings
+        .iter()
+        .filter(|f| scope.all() || scope.names.contains(&f.node) || scope.paths.contains(&f.node))
+        .filter(|f| matches(query, &format!("{} {} {}", f.rule, f.node, f.message)))
+        .collect()
+}
+
+/// KPI summary card with the real counts from [`TestabilityReport`] and its
+/// epistemic limitation note (never a synthetic score).
+pub fn summary_card(lang: &Texts, nodes: &BTreeSet<String>, report: &TestabilityReport) -> Card {
+    let mut b = Builder::new(lang, nodes, lang.t("Static testability summary"));
+    b.card.key = "testability-summary".into();
+    b.push(
+        Kind::Text,
+        lang.f(
+            "Production modules: {total} · Modules with tests: {tested}",
+            &[
+                ("total", report.production_modules.to_string()),
+                ("tested", report.modules_with_tests.to_string()),
+            ],
+        ),
+    )
+    .push(
+        Kind::Text,
+        lang.f(
+            "Untested high fan-in: {untested} · High concrete fan-out: {coupled}",
+            &[
+                ("untested", report.untested_high_fan_in.to_string()),
+                ("coupled", report.high_concrete_fan_out.to_string()),
+            ],
+        ),
+    )
+    .push(Kind::Small, lang.t(&report.limitation));
+    b.done()
+}
+
+fn severity_label(lang: &Texts, severity: Severity) -> &str {
+    match severity {
+        Severity::Error => lang.t("error"),
+        Severity::Warning => lang.t("warning"),
+        Severity::Info => lang.t("note"),
+    }
+}
+
+/// One static testability finding card with rule, severity, message, path and
+/// optional graph-locate action.
+pub fn finding_card(lang: &Texts, nodes: &BTreeSet<String>, finding: &TestabilityFinding) -> Card {
+    let level = severity_label(lang, finding.severity);
+    let mut b = Builder::new(lang, nodes, format!("{} · {level}", finding.rule));
+    b.card.key = finding.id.clone();
+    b.push(Kind::Text, &finding.message)
+        .push(Kind::Path, &finding.node)
+        .locate(Some(&finding.node));
+    b.done()
+}
+
+/// Total matching records and one page of cards (summary card first, followed
+/// by filtered finding cards).
+pub fn records(
+    lang: &Texts,
+    nodes: &BTreeSet<String>,
+    report: &TestabilityReport,
+    scope: &Scope,
+    query: &str,
+    limit: usize,
+) -> (usize, Vec<Card>) {
+    if report.production_modules == 0 {
+        return (0, Vec::new());
+    }
+    let matched = rows(report, scope, query);
+    if matched.is_empty() && (!query.is_empty() || !scope.all()) {
+        return (0, Vec::new());
+    }
+    let total = 1 + matched.len();
+    if limit == 0 {
+        return (total, Vec::new());
+    }
+    let mut cards = Vec::with_capacity(total.min(limit));
+    cards.push(summary_card(lang, nodes, report));
+    cards.extend(
+        matched
+            .into_iter()
+            .take(limit - 1)
+            .map(|f| finding_card(lang, nodes, f)),
+    );
+    (total, cards)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;

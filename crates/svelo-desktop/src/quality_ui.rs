@@ -169,16 +169,24 @@ pub fn show(ui: &AppWindow, data: &Loaded) {
     tab_support::show_async(ui, || {
         let lang = Texts::of(ui);
         let calls = Calls::of(data);
-        let (root, graph, config, sources) = (
+        let (root, graph, config, report, sources) = (
             data.root.to_path_buf(),
             data.run.graph.clone(),
             data.run.config.clone(),
+            data.run.report.clone(),
             data.sources.clone(),
         );
         move || {
             let mut s = QualityState::new(
                 lang,
-                Inputs::compute(&root, &graph, &config, &sources, &calls.get()),
+                Inputs::compute_with_report(
+                    &root,
+                    &graph,
+                    &config,
+                    &report,
+                    &sources,
+                    &calls.get(),
+                ),
             );
             snapshot_view(&mut s);
             s
@@ -228,6 +236,7 @@ pub fn export(ui: &AppWindow) -> Option<crate::export::Snapshot> {
             tests: &i.tests,
             mutations: &i.mutations,
             duplicates: &i.duplicates,
+            testability: &i.testability,
         };
         let filters = QualityFilters {
             section: s.view.section.key().into(),

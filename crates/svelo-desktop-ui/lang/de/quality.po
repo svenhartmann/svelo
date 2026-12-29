@@ -584,3 +584,27 @@ msgstr "{} weitere unter Qualität → Importierte Qualitätsbefunde"
 
 msgid "{} active imported quality findings in this file or subtree; the inspector lists them. Suppressed, unmapped and changed-since-import findings are not counted."
 msgstr "{} aktive importierte Qualitätsbefunde in dieser Datei oder im Unterbaum; der Inspektor listet sie. Unterdrückte, nicht zugeordnete und seit dem Import geänderte Befunde zählen nicht."
+
+msgid "Testability"
+msgstr "Testbarkeit"
+
+msgid "Static testability signals from the dependency graph and Rust test hints: high-fan-in production modules without associated tests and modules with high concrete fan-out. Static heuristics do not replace measured test coverage."
+msgstr "Statische Testbarkeits-Signale aus dem Abhängigkeitsgraphen und Rust-Testhinweisen: Produktionsmodule mit hohem Fan-in ohne zugeordnete Tests sowie Module mit hohem konkretem Fan-out. Statische Heuristiken ersetzen keine gemessene Testabdeckung."
+
+msgid "No production modules in this scope."
+msgstr "Keine Produktionsmodule in diesem Bereich."
+
+msgid "Static testability is computed from the scanned sources; there is nothing to import."
+msgstr "Die statische Testbarkeit wird aus den gescannten Quellen berechnet; es gibt nichts zu importieren."
+
+msgid "Static testability summary"
+msgstr "Statische Testbarkeit — Übersicht"
+
+msgid "Production modules: {{total}} · Modules with tests: {{tested}}"
+msgstr "Produktionsmodule: {{total}} · Module mit Tests: {{tested}}"
+
+msgid "Untested high fan-in: {{untested}} · High concrete fan-out: {{coupled}}"
+msgstr "Ungetestet (hoher Fan-in): {{untested}} · Hoher konkreter Fan-out: {{coupled}}"
+
+msgid "Static test-file association heuristics do not replace measured test coverage."
+msgstr "Statische Heuristiken zur Testdatei-Zuordnung ersetzen keine gemessene Testabdeckung."

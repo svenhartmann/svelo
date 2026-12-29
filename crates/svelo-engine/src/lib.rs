@@ -329,6 +329,7 @@ pub use quality_gate::{
     QualityGateOptions, QualityGateReport, evaluate_quality_gate,
 };
 pub use quality_goals::quality_goal_assessment;
+pub use quality_goals_sources::analyze_testability_project;
 pub use quality_history::{
     ModuleQualityDelta, ModuleQualitySnapshot, QualityAnalyzerIdentity, QualityComparison,
     QualityHistoryEntry, QualityHistoryPoint, QualityHistoryReport, QualityMetricDelta,

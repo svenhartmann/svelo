@@ -16,6 +16,7 @@ use svelo_core::{
 mod quality_goals_static;
 #[path = "quality_goals_testability.rs"]
 mod quality_goals_testability;
+pub use quality_goals_testability::analyze_testability_project;
 
 use quality_goals_static::{
     AdvisoryCollector, MAX_ADVISORY_FIELD_BYTES, absent, cap_str, count, join_capped, kpi,

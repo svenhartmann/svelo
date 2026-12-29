@@ -10,8 +10,8 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-use svelo_analysis::TestabilityHints;
-use svelo_core::{Config, Graph, NodeKind};
+use svelo_analysis::{TestabilityHints, TestabilityReport, analyze_testability_with_hints};
+use svelo_core::{Config, Graph, NodeKind, Report};
 use svelo_flow_common::project_files;
 
 const MAX_INLINE_TEST_FILE_BYTES: u64 = 1024 * 1024;
@@ -87,6 +87,19 @@ impl<'a> DiskWalkBudget<'a> {
         }
         dir.ends_with("/src").then_some(dir.len())
     }
+}
+
+/// Run static testability analysis over `graph` and `report`, enriched with
+/// bounded, symlink-safe Rust inline/out-of-line/disk test hints collected
+/// under `root`.
+pub fn analyze_testability_project(
+    root: &Path,
+    config: &Config,
+    graph: &Graph,
+    report: &Report,
+) -> TestabilityReport {
+    let hints = collect_rust_testability_hints(root, config, graph);
+    analyze_testability_with_hints(graph, report, &hints)
 }
 
 /// Collect inline `#[cfg(test)]` files, out-of-line `#[cfg(test)] mod` target
