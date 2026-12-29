@@ -562,4 +562,196 @@ mod tests {
             v
         );
     }
+
+    #[test]
+    fn structural_kpi_types_round_trip() {
+        // SPEC: R1
+        let spc = SystemPropagationCost {
+            ccd: 129,
+            nodes: 25,
+            pc: 129.0 / 625.0,
+        };
+        let spc_json = serde_json::to_string(&spc).expect("serialize spc");
+        assert_eq!(
+            serde_json::from_str::<SystemPropagationCost>(&spc_json).unwrap(),
+            spc
+        );
+        assert_eq!(spc.clone(), spc);
+        assert!(!format!("{spc:?}").is_empty());
+
+        let dl = DecouplingLevel {
+            dl: 0.75,
+            independent_modules: 4,
+            design_rule_nodes: 2,
+            layers: 3,
+            total_nodes: 6,
+        };
+        let dl_json = serde_json::to_string(&dl).expect("serialize dl");
+        assert_eq!(
+            serde_json::from_str::<DecouplingLevel>(&dl_json).unwrap(),
+            dl
+        );
+
+        let cp = CorePeriphery {
+            core: 2,
+            shared: 3,
+            control: 1,
+            periphery: 4,
+            isolated: 0,
+            total: 10,
+            core_share: 0.2,
+            shared_share: 0.3,
+            control_share: 0.1,
+            periphery_share: 0.4,
+            isolated_share: 0.0,
+        };
+        let cp_json = serde_json::to_string(&cp).expect("serialize cp");
+        assert_eq!(serde_json::from_str::<CorePeriphery>(&cp_json).unwrap(), cp);
+
+        let hub = HubLikeDependency {
+            module: "crates/core".to_string(),
+            fan_in: 5,
+            fan_out: 4,
+            total_degree: 9,
+            balance_ratio: 0.8,
+        };
+        let hub_json = serde_json::to_string(&hub).expect("serialize hub");
+        assert_eq!(
+            serde_json::from_str::<HubLikeDependency>(&hub_json).unwrap(),
+            hub
+        );
+    }
+
+    #[test]
+    fn structural_kpi_types_deserialize_from_empty_object() {
+        // SPEC: R1
+        let spc: SystemPropagationCost = serde_json::from_str("{}").expect("empty spc");
+        assert_eq!(spc, SystemPropagationCost::default());
+        assert_eq!((spc.ccd, spc.nodes, spc.pc), (0, 0, 0.0));
+
+        let dl: DecouplingLevel = serde_json::from_str("{}").expect("empty dl");
+        assert_eq!(dl, DecouplingLevel::default());
+        assert_eq!(
+            (
+                dl.dl,
+                dl.independent_modules,
+                dl.design_rule_nodes,
+                dl.layers,
+                dl.total_nodes
+            ),
+            (0.0, 0, 0, 0, 0)
+        );
+
+        let cp: CorePeriphery = serde_json::from_str("{}").expect("empty cp");
+        assert_eq!(cp, CorePeriphery::default());
+        assert_eq!(
+            (
+                cp.core,
+                cp.shared,
+                cp.control,
+                cp.periphery,
+                cp.isolated,
+                cp.total
+            ),
+            (0, 0, 0, 0, 0, 0)
+        );
+        assert_eq!(
+            (
+                cp.core_share,
+                cp.shared_share,
+                cp.control_share,
+                cp.periphery_share,
+                cp.isolated_share
+            ),
+            (0.0, 0.0, 0.0, 0.0, 0.0)
+        );
+
+        let hub: HubLikeDependency = serde_json::from_str("{}").expect("empty hub");
+        assert_eq!(hub, HubLikeDependency::default());
+        assert_eq!(
+            (
+                hub.module.as_str(),
+                hub.fan_in,
+                hub.fan_out,
+                hub.total_degree,
+                hub.balance_ratio
+            ),
+            ("", 0, 0, 0, 0.0)
+        );
+    }
+
+    #[test]
+    fn review_kpis_default_omits_structural_fields_and_loads_legacy() {
+        // SPEC: R1
+        let default_val = serde_json::to_value(ReviewKpis::default()).expect("default json");
+        let obj = default_val.as_object().expect("ReviewKpis JSON object");
+        for key in [
+            "system_propagation_cost",
+            "decoupling_level",
+            "core_periphery",
+            "hub_like_dependencies",
+        ] {
+            assert!(!obj.contains_key(key), "default ReviewKpis must omit {key}");
+        }
+
+        let legacy: ReviewKpis =
+            serde_json::from_str(r#"{"propagation_cost":[]}"#).expect("legacy ReviewKpis");
+        assert_eq!(legacy.system_propagation_cost, None);
+        assert_eq!(legacy.decoupling_level, None);
+        assert_eq!(legacy.core_periphery, None);
+        assert!(legacy.hub_like_dependencies.is_empty());
+    }
+
+    #[test]
+    fn review_kpis_populated_structural_fields_round_trip() {
+        // SPEC: R1
+        let populated = ReviewKpis {
+            system_propagation_cost: Some(SystemPropagationCost {
+                ccd: 10,
+                nodes: 4,
+                pc: 0.625,
+            }),
+            decoupling_level: Some(DecouplingLevel {
+                dl: 0.8,
+                independent_modules: 3,
+                design_rule_nodes: 1,
+                layers: 2,
+                total_nodes: 4,
+            }),
+            core_periphery: Some(CorePeriphery {
+                core: 0,
+                shared: 1,
+                control: 0,
+                periphery: 3,
+                isolated: 0,
+                total: 4,
+                core_share: 0.0,
+                shared_share: 0.25,
+                control_share: 0.0,
+                periphery_share: 0.75,
+                isolated_share: 0.0,
+            }),
+            hub_like_dependencies: vec![HubLikeDependency {
+                module: "hub".to_string(),
+                fan_in: 3,
+                fan_out: 3,
+                total_degree: 6,
+                balance_ratio: 1.0,
+            }],
+            ..Default::default()
+        };
+        let val = serde_json::to_value(&populated).expect("populated json");
+        for key in [
+            "system_propagation_cost",
+            "decoupling_level",
+            "core_periphery",
+            "hub_like_dependencies",
+        ] {
+            assert!(val.get(key).is_some(), "missing {key}");
+        }
+        assert_eq!(
+            serde_json::from_value::<ReviewKpis>(val).unwrap(),
+            populated
+        );
+    }
 }
