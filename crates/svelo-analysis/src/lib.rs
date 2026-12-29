@@ -89,6 +89,7 @@ mod scc;
 mod sdp;
 mod simulate;
 mod simulate_add;
+mod structural_smells;
 #[cfg(test)]
 mod structural_smells_tests;
 mod tangles;
@@ -162,6 +163,9 @@ pub use rules::{check_dependency_rules, check_orphans, validate_dependency_rules
 pub use scc::{Scc, find_sccs, index_sccs};
 pub use sdp::sdp_violations;
 pub use simulate::{SimDelta, SimNodeKind, SimOp, apply_ops, simulate, simulate_applied};
+pub use structural_smells::{
+    MAX_HUB_LIKE, core_periphery, core_periphery_with_sccs, hub_like_dependencies,
+};
 pub use tangles::{hub_gini, tangledness, tangledness_with_sccs};
 pub use testability::{
     HIGH_CONCRETE_FAN_OUT_THRESHOLD, HIGH_FAN_IN_THRESHOLD, RULE_HIGH_CONCRETE_FAN_OUT,
