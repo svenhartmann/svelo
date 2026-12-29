@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import selectors
+import signal
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,9 @@ import time
 from urllib.parse import urlsplit
 
 MAX_OUTPUT_BYTES = 16 * 1024 * 1024
+MAX_CASES_BYTES = 1 * 1024 * 1024
+MAX_GRAPH_NODES = 10_000
+MAX_GRAPH_EDGES = 200_000
 FLOAT_TOLERANCE = 1e-6
 MAX_HUB_LIKE = 100
 MIN_HUB_DEGREE = 3
@@ -32,9 +36,9 @@ MAX_CELL_LEN = 240
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CASES_PATH = Path(__file__).with_name("metric_benchmark_cases.json")
 GITHUB_URL_RE = re.compile(
-    r"^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(\.git)?$"
+    r"\Ahttps://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(\.git)?\Z"
 )
-GIT_REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/@-]{0,127}$")
+GIT_REF_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._/@-]{0,127}\Z")
 
 
 class RunnerError(Exception):
@@ -92,6 +96,10 @@ class GraphMetricsRef:
     def __init__(self, nodes, edges):
         self.nodes = list(nodes)
         n = len(self.nodes)
+        if n > MAX_GRAPH_NODES:
+            raise RunnerError(f"graph node count {n} exceeds MAX_GRAPH_NODES ({MAX_GRAPH_NODES})")
+        if len(edges) > MAX_GRAPH_EDGES:
+            raise RunnerError(f"graph edge count {len(edges)} exceeds MAX_GRAPH_EDGES ({MAX_GRAPH_EDGES})")
         seen = set()
         adj = [[] for _ in range(n)]
         rev_adj = [[] for _ in range(n)]
@@ -166,6 +174,7 @@ class GraphMetricsRef:
             for u in scc:
                 comp_of[u] = cid
         self.cyclic_count = len(comp_size)
+        self._cyclic_mask = (1 << self.cyclic_count) - 1
         for u in range(n):
             if comp_of[u] == -1:
                 comp_of[u] = len(comp_size)
@@ -217,9 +226,12 @@ class GraphMetricsRef:
 
     def _mask_node_count(self, mask):
         total = mask.bit_count()
-        for c in range(self.cyclic_count):
-            if (mask >> c) & 1:
-                total += self.comp_size[c] - 1
+        m = mask & self._cyclic_mask
+        while m:
+            lsb = m & -m
+            idx = lsb.bit_length() - 1
+            total += self.comp_size[idx] - 1
+            m ^= lsb
         return total
 
     def lakos(self):
@@ -508,9 +520,16 @@ class MetricComparator:
         if not isinstance(svelo_val, (int, float)) or isinstance(svelo_val, bool):
             diffs.append({"metric": name, "svelo": svelo_val, "reference": ref_val, "delta": "type_mismatch"})
             return
-        delta = float(svelo_val) - float(ref_val)
+        try:
+            svelo_f = float(svelo_val)
+            ref_f = float(ref_val)
+        except OverflowError as exc:
+            raise RunnerError(
+                f"numeric overflow comparing metric `{sanitize_text(name)}`: {exc}"
+            ) from exc
+        delta = svelo_f - ref_f
         if not math.isfinite(delta) or abs(delta) > tolerance:
-            diffs.append({"metric": name, "svelo": float(svelo_val), "reference": float(ref_val), "delta": delta})
+            diffs.append({"metric": name, "svelo": svelo_f, "reference": ref_f, "delta": delta})
 
     @classmethod
     def _compare_mapping(cls, diffs, prefix, svelo_map, ref_map, spec):
@@ -657,8 +676,19 @@ def validate_offline_path(raw_path, repo_root):
     return resolved
 
 
+def _has_forbidden_chars(text):
+    return any(
+        ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or ch in ("\u2028", "\u2029") or ch.isspace()
+        for ch in text
+    )
+
+
 def _validate_live_url(url):
-    match = GITHUB_URL_RE.match(url) if isinstance(url, str) else None
+    match = (
+        GITHUB_URL_RE.fullmatch(url)
+        if isinstance(url, str) and not _has_forbidden_chars(url)
+        else None
+    )
     if not match or match.group(1) in (".", "..") or match.group(2) in (".", ".."):
         raise RunnerError(f"invalid live repository URL: {sanitize_text(url)}")
     parsed = urlsplit(url)
@@ -678,7 +708,8 @@ def _validate_live_url(url):
 def _validate_live_ref(ref):
     bad_ref = (
         not isinstance(ref, str)
-        or not GIT_REF_RE.match(ref)
+        or _has_forbidden_chars(ref)
+        or not GIT_REF_RE.fullmatch(ref)
         or any(tok in ref for tok in ("..", "//", "@{"))
         or ref.endswith((".", ".lock"))
     )
@@ -693,7 +724,18 @@ def validate_live_case(entry):
 
 
 def _terminate_proc(proc):
-    if proc.poll() is None:
+    if os.name == "posix":
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(proc.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+            if sig == signal.SIGTERM:
+                try:
+                    proc.wait(timeout=0.2)
+                except subprocess.TimeoutExpired:
+                    pass
+    elif proc.poll() is None:
         proc.kill()
     try:
         proc.wait(timeout=5)
@@ -709,6 +751,7 @@ def run_capped_command(cmd, timeout, max_output_bytes, env=None):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             env=env,
+            start_new_session=(os.name == "posix"),
         )
     except OSError as exc:
         raise RunnerError(f"failed to execute `{sanitize_text(cmd[0])}`: {exc}") from exc
@@ -722,7 +765,6 @@ def run_capped_command(cmd, timeout, max_output_bytes, env=None):
         while sel.get_map():
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                _terminate_proc(proc)
                 raise RunnerError(f"command timed out after {timeout}s: {sanitize_text(cmd[0])}")
             for key, _ in sel.select(timeout=min(remaining, 0.25)):
                 chunk = os.read(key.fd, 65536)
@@ -732,7 +774,6 @@ def run_capped_command(cmd, timeout, max_output_bytes, env=None):
                 buf = buffers[key.data]
                 buf.extend(chunk)
                 if len(buf) > max_output_bytes:
-                    _terminate_proc(proc)
                     raise RunnerError(
                         f"subprocess output size exceeded max limit of {max_output_bytes} bytes"
                     )
@@ -740,10 +781,11 @@ def run_capped_command(cmd, timeout, max_output_bytes, env=None):
         try:
             returncode = proc.wait(timeout=remaining)
         except subprocess.TimeoutExpired as exc:
-            _terminate_proc(proc)
             raise RunnerError(f"command timed out after {timeout}s: {sanitize_text(cmd[0])}") from exc
         return returncode, bytes(buffers["out"]), bytes(buffers["err"])
     finally:
+        if proc.returncode is None:
+            _terminate_proc(proc)
         sel.close()
         for stream in (proc.stdout, proc.stderr):
             if stream is not None:
@@ -753,7 +795,7 @@ def run_capped_command(cmd, timeout, max_output_bytes, env=None):
 def _parse_json_stdout(raw_bytes, label):
     try:
         data = json.loads(raw_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError, OverflowError) as exc:
         raise RunnerError(f"invalid JSON from {label}: {exc}") from exc
     if not isinstance(data, dict):
         raise RunnerError(f"expected JSON object from {label}")
@@ -765,6 +807,14 @@ def _extract_graph(dsm_doc):
     cells = dsm_doc.get("cells")
     if not isinstance(order, list) or not isinstance(cells, list):
         raise RunnerError("dsm JSON missing `order` or `cells`")
+    if len(order) > MAX_GRAPH_NODES:
+        raise RunnerError(
+            f"graph node count {len(order)} exceeds MAX_GRAPH_NODES ({MAX_GRAPH_NODES})"
+        )
+    if len(cells) > MAX_GRAPH_EDGES:
+        raise RunnerError(
+            f"graph edge count {len(cells)} exceeds MAX_GRAPH_EDGES ({MAX_GRAPH_EDGES})"
+        )
     nodes = [str(name) for name in order]
     n = len(nodes)
     edges = []
@@ -840,7 +890,13 @@ def evaluate_case(entry, mode, args):
         with tempfile.TemporaryDirectory(prefix="svelo-bench-live-") as tmp_dir:
             clone_dir = Path(tmp_dir) / "repo"
             git_cmd = [
-                "git", "clone", "--depth", "1", "--branch", ref,
+                "git",
+                "-c", "http.followRedirects=false",
+                "-c", "protocol.allow=never",
+                "-c", "protocol.https.allow=always",
+                "-c", "core.symlinks=false",
+                "-c", "submodule.recurse=false",
+                "clone", "--depth", "1", "--branch", ref,
                 "--single-branch", "--", url, str(clone_dir),
             ]
             g_code, _, g_err = run_capped_command(git_cmd, args.timeout, args.max_output_bytes, env=env)
@@ -867,15 +923,29 @@ def evaluate_case(entry, mode, args):
 
 
 def _select_cases(cases_path, live_enabled):
+    path = Path(cases_path)
     try:
-        doc = json.loads(Path(cases_path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        if path.stat().st_size > MAX_CASES_BYTES:
+            raise RunnerError(f"cases file exceeds MAX_CASES_BYTES ({MAX_CASES_BYTES} bytes)")
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_CASES_BYTES + 1)
+    except OSError as exc:
+        raise RunnerError(f"failed to load cases file: {exc}") from exc
+    if len(raw) > MAX_CASES_BYTES:
+        raise RunnerError(f"cases file exceeds MAX_CASES_BYTES ({MAX_CASES_BYTES} bytes)")
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError, OverflowError) as exc:
         raise RunnerError(f"failed to load cases file: {exc}") from exc
     if not isinstance(doc, dict):
         raise RunnerError("cases JSON must be an object with `offline` and `live` lists")
-    selected = [("offline", item) for item in doc.get("offline", [])]
+    offline_list = doc.get("offline", [])
+    live_list = doc.get("live", [])
+    if not isinstance(offline_list, list) or not isinstance(live_list, list):
+        raise RunnerError("cases JSON `offline` and `live` fields must be lists")
+    selected = [("offline", item) for item in offline_list]
     if live_enabled:
-        selected.extend(("live", item) for item in doc.get("live", []))
+        selected.extend(("live", item) for item in live_list)
     if not selected:
         raise RunnerError("no benchmark cases selected")
     for mode, item in selected:
@@ -911,7 +981,7 @@ def main(argv=None):
         results = [evaluate_case(entry, mode, args) for mode, entry in selected]
     except RunnerError as exc:
         sys.stderr.write(f"error: {sanitize_text(exc)}\n")
-        return 2
+        return 1
     any_fail = any(case["status"] != "pass" for case in results)
     report = {
         "mode": "live" if args.live else "offline",
