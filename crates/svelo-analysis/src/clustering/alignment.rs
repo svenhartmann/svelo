@@ -27,11 +27,16 @@ pub struct ModularityAlignment {
     pub mojofm: f64,
 }
 
-/// Iterative DFS frame for deterministic Kuhn bipartite matching.
-struct KuhnFrame {
-    left: usize,
-    edge_idx: usize,
-    via_right: usize,
+/// Deterministic iterative Hopcroft-Karp matcher (`O(E * sqrt(V))` worst case,
+/// `O(V + E)` on comb-chain graphs, zero recursion).
+struct HopcroftKarp<'a> {
+    adj: &'a [Vec<usize>],
+    match_left: Vec<usize>,
+    match_right: Vec<usize>,
+    dist: Vec<usize>,
+    iter_pos: Vec<usize>,
+    queue: Vec<usize>,
+    stack: Vec<(usize, usize)>,
 }
 
 /// Compute Declared-vs-Optimal modularity alignment (`Q_declared`, `ΔQ`, `MoJoFM`)
@@ -272,77 +277,108 @@ fn majority_tags_for_sorted(sorted_tags: &[usize]) -> (Vec<usize>, usize) {
     (winners, max_count)
 }
 
-/// Deterministic maximum bipartite matching (Kuhn's algorithm with stamp array).
+/// Deterministic maximum bipartite matching (iterative Hopcroft-Karp with
+/// per-vertex edge cursors).
 fn max_bipartite_matching(adj: &[Vec<usize>], num_right: usize) -> usize {
-    let mut match_right = vec![NONE; num_right];
-    let mut seen_stamp = vec![0usize; num_right];
-    let mut stack = Vec::new();
-    let mut stamp = 0usize;
-    let mut matched = 0usize;
-
-    for (left, neighbors) in adj.iter().enumerate() {
-        if let Some(&free_right) = neighbors.iter().find(|&&r| match_right[r] == NONE) {
-            match_right[free_right] = left;
-            matched += 1;
-            continue;
-        }
-        stamp += 1;
-        if kuhn_augment(
-            left,
-            adj,
-            &mut match_right,
-            &mut seen_stamp,
-            stamp,
-            &mut stack,
-        ) {
-            matched += 1;
-        }
-    }
-    matched
+    HopcroftKarp::new(adj, num_right).solve()
 }
 
-fn kuhn_augment(
-    start_left: usize,
-    adj: &[Vec<usize>],
-    match_right: &mut [usize],
-    seen_stamp: &mut [usize],
-    stamp: usize,
-    stack: &mut Vec<KuhnFrame>,
-) -> bool {
-    stack.clear();
-    stack.push(KuhnFrame {
-        left: start_left,
-        edge_idx: 0,
-        via_right: NONE,
-    });
-
-    while let Some(frame) = stack.last_mut() {
-        let neighbors = &adj[frame.left];
-        if frame.edge_idx >= neighbors.len() {
-            stack.pop();
-            continue;
+impl<'a> HopcroftKarp<'a> {
+    fn new(adj: &'a [Vec<usize>], num_right: usize) -> Self {
+        let num_left = adj.len();
+        Self {
+            adj,
+            match_left: vec![NONE; num_left],
+            match_right: vec![NONE; num_right],
+            dist: vec![NONE; num_left],
+            iter_pos: vec![0; num_left],
+            queue: Vec::with_capacity(num_left),
+            stack: Vec::new(),
         }
-        let right = neighbors[frame.edge_idx];
-        frame.edge_idx += 1;
-        if seen_stamp[right] == stamp {
-            continue;
-        }
-        seen_stamp[right] = stamp;
-
-        let prev_left = match_right[right];
-        if prev_left == NONE {
-            let mut free_right = right;
-            while let Some(step) = stack.pop() {
-                match_right[free_right] = step.left;
-                free_right = step.via_right;
-            }
-            return true;
-        }
-        stack.push(KuhnFrame {
-            left: prev_left,
-            edge_idx: 0,
-            via_right: right,
-        });
     }
-    false
+
+    fn solve(&mut self) -> usize {
+        let mut matched = 0usize;
+        loop {
+            let found_dist = self.bfs();
+            if found_dist == NONE {
+                break;
+            }
+            self.iter_pos.fill(0);
+            for left in 0..self.adj.len() {
+                if self.match_left[left] == NONE && self.dfs(left, found_dist) {
+                    matched += 1;
+                }
+            }
+        }
+        matched
+    }
+
+    fn bfs(&mut self) -> usize {
+        self.dist.fill(NONE);
+        self.queue.clear();
+        for (left, &matched_r) in self.match_left.iter().enumerate() {
+            if matched_r == NONE {
+                self.dist[left] = 0;
+                self.queue.push(left);
+            }
+        }
+
+        let mut found_dist = NONE;
+        let mut head = 0usize;
+        while head < self.queue.len() {
+            let left = self.queue[head];
+            head += 1;
+            if self.dist[left] >= found_dist {
+                break;
+            }
+            let next_dist = self.dist[left] + 1;
+            for &right in &self.adj[left] {
+                let paired = self.match_right[right];
+                if paired == NONE {
+                    found_dist = self.dist[left];
+                    break;
+                }
+                if self.dist[paired] == NONE {
+                    self.dist[paired] = next_dist;
+                    self.queue.push(paired);
+                }
+            }
+        }
+        found_dist
+    }
+
+    fn dfs(&mut self, start_left: usize, found_dist: usize) -> bool {
+        self.stack.clear();
+        self.stack.push((start_left, NONE));
+
+        while let Some(&(left, _)) = self.stack.last() {
+            let idx = self.iter_pos[left];
+            if idx >= self.adj[left].len() {
+                self.dist[left] = NONE;
+                self.stack.pop();
+                continue;
+            }
+            self.iter_pos[left] = idx + 1;
+            let right = self.adj[left][idx];
+            let paired = self.match_right[right];
+            if paired == NONE {
+                self.augment_stack(right);
+                return true;
+            }
+            if self.dist[left] < found_dist && self.dist[paired] == self.dist[left] + 1 {
+                self.stack.push((paired, right));
+            }
+        }
+        false
+    }
+
+    fn augment_stack(&mut self, mut free_right: usize) {
+        while let Some((left, via_right)) = self.stack.pop() {
+            self.match_left[left] = free_right;
+            self.match_right[free_right] = left;
+            self.dist[left] = NONE;
+            free_right = via_right;
+        }
+    }
 }
