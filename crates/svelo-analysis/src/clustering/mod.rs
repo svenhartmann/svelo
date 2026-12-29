@@ -1,5 +1,7 @@
 //! Deterministic multi-signal bounded-context clustering (ADR 0034).
 
+#[cfg(test)]
+mod alignment_tests;
 pub(crate) mod explain;
 pub(crate) mod louvain;
 pub(crate) mod signals;

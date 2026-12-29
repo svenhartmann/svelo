@@ -2,8 +2,11 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use svelo_analysis::{ClusteringConfig, SharedTableSeverity, SignalAvailability, SignalKind};
-use svelo_core::SveloError;
+use svelo_analysis::{
+    ClusteringConfig, ClusteringReport, ModularityAlignment, SharedTableSeverity,
+    SignalAvailability, SignalKind,
+};
+use svelo_core::{LayerConfig, LayerOrigin, SveloError};
 
 use crate::clustering::{DecomposeOptions, analyze_bounded_contexts};
 use crate::config::load_config;
@@ -324,4 +327,159 @@ fn within_scoping_unknown_module_error_and_disable_flags() {
         assert_eq!(s.status, SignalAvailability::Disabled);
         assert_eq!(s.effective_weight, 0.0);
     }
+}
+
+fn write_ts_pair(root: &Path, dir: &str, a: &str, b: &str) {
+    write(
+        root,
+        &format!("src/{dir}/{a}.ts"),
+        &format!("import {{ {b} }} from './{b}';\nexport const {a} = {b} + 1;\n"),
+    );
+    write(
+        root,
+        &format!("src/{dir}/{b}.ts"),
+        &format!("import {{ {a} }} from './{a}';\nexport const {b} = {a} ? 1 : 0;\n"),
+    );
+}
+
+fn layer_cfg(name: &str, contains: &[&str], origin: LayerOrigin) -> LayerConfig {
+    LayerConfig {
+        name: name.into(),
+        contains: contains.iter().map(|g| (*g).into()).collect(),
+        may_depend_on: vec![],
+        origin,
+    }
+}
+
+#[test]
+fn alignment_uses_module_prefix_and_excludes_unassigned_nodes() {
+    // SPEC: R4
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+
+    write_ts_pair(root, "alpha", "a", "b");
+    write_ts_pair(root, "beta", "x", "y");
+    write(root, "src/orphan/solo.ts", "export const solo = 42;\n");
+
+    let run = analyze_run_quiet(root, &load_config(None, root).unwrap(), Level::File).unwrap();
+    let opts = DecomposeOptions {
+        level: Level::File,
+        enable_git: false,
+        enable_tables: false,
+        enable_ownership: false,
+        ..Default::default()
+    };
+    let report =
+        analyze_bounded_contexts(root, &run.config, (&run.graph, &run.source_names), &opts)
+            .unwrap();
+
+    assert_eq!(report.unassigned_nodes, vec!["orphan/solo.ts"]);
+    let alignment: &ModularityAlignment = report
+        .alignment
+        .as_ref()
+        .expect("alignment should be populated");
+    assert_eq!(alignment.partition_source, "module_prefix");
+    assert_eq!(alignment.declared_clusters, 2);
+    assert_eq!(alignment.optimal_clusters, 2);
+    assert_eq!(alignment.assigned_nodes, 4);
+    assert!((alignment.optimal_modularity_q - report.modularity_q).abs() < 1e-9);
+    assert!((alignment.declared_modularity_q - alignment.optimal_modularity_q).abs() < 1e-9);
+    assert!(alignment.modularity_gap.abs() < 1e-9);
+    assert!((alignment.mojofm - 100.0).abs() < 1e-9);
+
+    let json = serde_json::to_string(&report).unwrap();
+    let decoded: ClusteringReport = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded.alignment, report.alignment);
+}
+
+#[test]
+fn alignment_uses_declared_layers_with_unlayered_fallback() {
+    // SPEC: R4
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+
+    write_ts_pair(root, "domain", "a", "b");
+    write_ts_pair(root, "infra", "c", "d");
+    write_ts_pair(root, "misc", "e", "f");
+
+    let run = analyze_run_quiet(root, &load_config(None, root).unwrap(), Level::File).unwrap();
+    let opts = DecomposeOptions {
+        level: Level::File,
+        enable_git: false,
+        enable_tables: false,
+        enable_ownership: false,
+        ..Default::default()
+    };
+
+    let mut aligned_cfg = run.config.clone();
+    aligned_cfg.layers = vec![
+        layer_cfg("domain", &["domain/**"], LayerOrigin::Declared),
+        layer_cfg("infra", &["infra/**"], LayerOrigin::Declared),
+        layer_cfg("derived_misc", &["misc/**"], LayerOrigin::Derived),
+    ];
+    let aligned =
+        analyze_bounded_contexts(root, &aligned_cfg, (&run.graph, &run.source_names), &opts)
+            .unwrap();
+    let a = aligned.alignment.as_ref().expect("declared alignment");
+    assert_eq!(a.partition_source, "declared_layers");
+    assert_eq!(a.declared_clusters, 3);
+    assert_eq!(a.optimal_clusters, 3);
+    assert_eq!(a.assigned_nodes, 6);
+    assert!((a.mojofm - 100.0).abs() < 1e-9);
+    assert!(a.modularity_gap.abs() < 1e-9);
+
+    let mut skewed_cfg = run.config.clone();
+    skewed_cfg.layers = vec![
+        layer_cfg(
+            "mix1",
+            &["domain/a.ts", "infra/c.ts"],
+            LayerOrigin::Declared,
+        ),
+        layer_cfg(
+            "mix2",
+            &["domain/b.ts", "infra/d.ts"],
+            LayerOrigin::Declared,
+        ),
+    ];
+    let skewed =
+        analyze_bounded_contexts(root, &skewed_cfg, (&run.graph, &run.source_names), &opts)
+            .unwrap();
+    let s = skewed.alignment.as_ref().expect("skewed alignment");
+    assert_eq!(s.partition_source, "declared_layers");
+    assert_eq!(s.declared_clusters, 3);
+    assert!(s.mojofm < 100.0, "expected mojofm < 100, got {}", s.mojofm);
+    assert!(s.modularity_gap > 0.0);
+    assert!(s.declared_modularity_q < s.optimal_modularity_q);
+}
+
+#[test]
+fn alignment_is_none_and_omitted_from_json_when_fewer_than_two_coupled_nodes() {
+    // SPEC: R4
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+
+    write(root, "src/alpha/a.ts", "export const a = 1;\n");
+    write(root, "src/beta/b.ts", "export const b = 2;\n");
+
+    let run = analyze_run_quiet(root, &load_config(None, root).unwrap(), Level::File).unwrap();
+    let opts = DecomposeOptions {
+        level: Level::File,
+        enable_git: false,
+        enable_tables: false,
+        enable_ownership: false,
+        ..Default::default()
+    };
+    let report =
+        analyze_bounded_contexts(root, &run.config, (&run.graph, &run.source_names), &opts)
+            .unwrap();
+
+    assert!(report.clusters.is_empty());
+    assert_eq!(report.unassigned_nodes.len(), 2);
+    assert!(report.alignment.is_none());
+
+    let value = serde_json::to_value(&report).unwrap();
+    assert!(
+        value.get("alignment").is_none(),
+        "alignment should be omitted from JSON when None: {value}"
+    );
 }
