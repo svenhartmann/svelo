@@ -28,6 +28,7 @@ mod clustering_louvain_tests;
 mod clustering_sim_bridge_tests;
 mod cuts;
 mod cycles;
+mod decoupling_level;
 #[cfg(test)]
 mod decoupling_level_tests;
 mod derive;
@@ -111,6 +112,7 @@ pub use clustering::{
 };
 pub use cuts::suggest_cuts;
 pub use cycles::{CycleSample, DEFAULT_EDGE_BUDGET, sample_cycles, sample_cycles_bounded};
+pub use decoupling_level::{decoupling_level, decoupling_level_with_sccs};
 pub use derive::{DerivedLayers, infer_layers, suggest_depth};
 pub use dsm::dsm_layout;
 pub use fitness_deps::{
