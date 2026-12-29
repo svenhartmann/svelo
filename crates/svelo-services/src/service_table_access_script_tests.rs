@@ -652,11 +652,18 @@ fn huge_literals_return_on_a_small_stack() {
     }
 }
 
-/// CPU seconds of the calling thread, the minimum of three runs.
-fn fastest(file: &str, text: &str) -> f64 {
-    svelo_test_support::test_clock::fastest(3, || {
-        run(file, text);
-    })
+/// Growth ratio of CPU time (`large / small`) from interleaved calibrated runs.
+fn growth_ratio(file: &str, small: &str, large: &str) -> f64 {
+    let (s, l) = svelo_test_support::test_clock::fastest_pair(
+        3,
+        || {
+            run(file, small);
+        },
+        || {
+            run(file, large);
+        },
+    );
+    l / s
 }
 
 #[test]
@@ -677,7 +684,7 @@ fn reading_grows_linearly_with_the_number_of_literals() {
         ("m.py", &py_file as &dyn Fn(usize) -> String),
         ("m.ts", &ts_file),
     ] {
-        let ratio = fastest(name, &make(24_000)) / fastest(name, &make(6000));
+        let ratio = growth_ratio(name, &make(6000), &make(24_000));
         eprintln!("{name} growth ratio {ratio}");
         assert!(ratio < 8.0, "{name}: ratio {ratio}");
     }
@@ -693,7 +700,7 @@ fn deep_brackets_unterminated_strings_and_one_huge_line_stay_linear() {
             "(\"`".repeat(n)
         )
     };
-    let ratio = fastest("m.py", &file(400_000)) / fastest("m.py", &file(100_000));
+    let ratio = growth_ratio("m.py", &file(100_000), &file(400_000));
     eprintln!("growth ratio {ratio}");
     assert!(ratio < 8.0, "ratio {ratio}");
     let ts_file = |n: usize| -> String {
@@ -704,7 +711,7 @@ fn deep_brackets_unterminated_strings_and_one_huge_line_stay_linear() {
             "[{`".repeat(n)
         )
     };
-    let ratio = fastest("m.ts", &ts_file(400_000)) / fastest("m.ts", &ts_file(100_000));
+    let ratio = growth_ratio("m.ts", &ts_file(100_000), &ts_file(400_000));
     eprintln!("growth ratio {ratio}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }
@@ -725,8 +732,7 @@ fn one_long_line_of_literals_grows_linearly_with_the_gate_open_and_closed() {
         ("m.js", "const pg = require('pg');\n", "// bundle\n"),
     ] {
         for (what, head) in [("open", open), ("closed", closed)] {
-            let ratio =
-                fastest(file, &line(file, head, 40_000)) / fastest(file, &line(file, head, 10_000));
+            let ratio = growth_ratio(file, &line(file, head, 10_000), &line(file, head, 40_000));
             eprintln!("{file} one line {what} ratio {ratio}");
             assert!(ratio < 8.0, "{file} {what}: ratio {ratio}");
         }
@@ -822,7 +828,7 @@ fn the_number_of_parse_attempts_per_file_is_bounded_so_junk_stays_cheap() {
             .map(|i| format!("s{i} = \"update the {}\"\n", "x ".repeat(2000)))
             .collect()
     };
-    let ratio = fastest("m.py", &file(8000)) / fastest("m.py", &file(2000));
+    let ratio = growth_ratio("m.py", &file(2000), &file(8000));
     eprintln!("attempts ratio {ratio}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }

@@ -279,18 +279,21 @@ fn many(n: usize) -> String {
     s
 }
 
-fn best(src: &str) -> f64 {
-    assert!(!run(src).0.is_empty());
-    svelo_test_support::test_clock::fastest(3, || {
-        run(src);
-    })
-}
-
 #[test]
 fn growth_with_four_times_the_structs_stays_below_eight() {
     let (small, big) = (many(5_000), many(20_000));
-    let (t_small, t_big) = (best(&small).max(1e-6), best(&big));
-    let ratio = t_big / t_small;
+    assert!(!run(&small).0.is_empty());
+    assert!(!run(&big).0.is_empty());
+    let (t_small, t_big) = svelo_test_support::test_clock::fastest_pair(
+        3,
+        || {
+            run(&small);
+        },
+        || {
+            run(&big);
+        },
+    );
+    let ratio = t_big / t_small.max(1e-6);
     assert!(ratio < 8.0, "ratio {ratio}");
 }
 

@@ -16,20 +16,25 @@ fn yaml_entries(n: usize) -> String {
     text
 }
 
-/// CPU microseconds of the fastest of three runs.
-fn best_of_three(file: &str, text: &str) -> u128 {
-    let seconds = svelo_test_support::test_clock::fastest(3, || {
-        run(file, text);
-    });
-    (seconds * 1e6) as u128
+/// Growth ratio of CPU time (`large / small`) from interleaved calibrated runs.
+fn ratio_of_three(file: &str, small: &str, large: &str) -> f64 {
+    let (s, l) = svelo_test_support::test_clock::fastest_pair(
+        3,
+        || {
+            run(file, small);
+        },
+        || {
+            run(file, large);
+        },
+    );
+    l / s
 }
 
 #[test]
 fn a_full_megabyte_of_createtable_entries_reads_linearly() {
     let (small, large) = (yaml_entries(5_000), yaml_entries(20_000));
     assert_eq!(run("a.yaml", &large).0.len(), 20_000);
-    let ratio =
-        best_of_three("a.yaml", &large) as f64 / best_of_three("a.yaml", &small).max(1) as f64;
+    let ratio = ratio_of_three("a.yaml", &small, &large);
     eprintln!("RATIO yaml-1MiB {ratio:.2}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }
@@ -46,9 +51,8 @@ fn alias_bomb(depth: usize) -> String {
 #[test]
 fn an_alias_bomb_neither_stalls_nor_blows_up() {
     // One more level multiplies the expansion by 9; refused early, it costs about the same.
-    let text = alias_bomb(10);
-    let ratio = best_of_three("bomb.yaml", &alias_bomb(10)).max(1_000) as f64
-        / best_of_three("bomb.yaml", &alias_bomb(9)).max(1_000) as f64;
+    let (small, text) = (alias_bomb(9), alias_bomb(10));
+    let ratio = ratio_of_three("bomb.yaml", &small, &text);
     assert!(ratio < 3.0, "ratio {ratio:.2}");
     let (found, notes) = run("bomb.yaml", &text);
     assert!(found.is_empty());
@@ -104,10 +108,10 @@ type Shape = (&'static str, fn(usize) -> String, usize);
 
 const HEADER: &str = "databaseChangeLog: ";
 
-/// Best of three of the 4N run over the best of three of the N run (the small one at least 1 ms).
+/// Best of three of the 4N run over the N run via interleaved calibrated timing.
 fn growth(make: impl Fn(usize) -> String, n: usize) -> f64 {
     let (small, large) = (make(n), make(4 * n));
-    best_of_three("g.yaml", &large) as f64 / best_of_three("g.yaml", &small).max(1_000) as f64
+    ratio_of_three("g.yaml", &small, &large)
 }
 
 /// Brackets in quoted scalars and comments must neither raise nor lower the nesting count:
@@ -215,11 +219,11 @@ fn an_xml_element_with_very_many_attributes_is_refused_in_linear_time() {
         let attrs: String = (0..n).map(|i| format!("a{i:05}=\"1\" ")).collect();
         format!("<databaseChangeLog><x {attrs}/></databaseChangeLog>")
     };
-    let ratio = best_of_three("g.xml", &make(60_000)) as f64
-        / best_of_three("g.xml", &make(15_000)).max(1_000) as f64;
+    let (small, large) = (make(15_000), make(60_000));
+    let ratio = ratio_of_three("g.xml", &small, &large);
     eprintln!("RATIO xml-attrs {ratio:.2}");
     assert!(ratio < 8.0, "ratio {ratio}");
-    assert_eq!(run("g.xml", &make(60_000)).1.len(), 1);
+    assert_eq!(run("g.xml", &large).1.len(), 1);
 }
 
 #[test]
@@ -294,8 +298,7 @@ fn deep_xml(depth: usize, ops: usize) -> String {
 fn operations_below_deep_xml_nesting_are_read_in_linear_time() {
     let (small, large) = (deep_xml(1_000, 2_500), deep_xml(4_000, 10_000));
     assert_eq!(run("g.xml", &large).0.len(), 10_000);
-    let ratio =
-        best_of_three("g.xml", &large) as f64 / best_of_three("g.xml", &small).max(1_000) as f64;
+    let ratio = ratio_of_three("g.xml", &small, &large);
     eprintln!("RATIO xml-deep {ratio:.2}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }

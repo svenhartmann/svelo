@@ -147,18 +147,15 @@ fn hostile_input_does_not_panic() {
     run("ActiveRecord::Migration[\n");
 }
 
-fn timed(n: usize) -> f64 {
+fn schema_text(n: usize) -> String {
     let text = format!(
         "ActiveRecord::Schema.define do\n{}end\n",
         "  create_table \"t\", force: :cascade do |t|\n    t.string \"a\"\n  end\n".repeat(n)
     );
-    let (mut f, mut n) = (Vec::new(), Vec::new());
-    read("db/schema.rb", &text, &mut f, &mut n);
+    let (mut f, mut notes) = (Vec::new(), Vec::new());
+    read("db/schema.rb", &text, &mut f, &mut notes);
     assert_eq!(f.len(), n_of(&text));
-    svelo_test_support::test_clock::fastest(3, || {
-        let (mut f, mut n) = (Vec::new(), Vec::new());
-        read("db/schema.rb", &text, &mut f, &mut n);
-    })
+    text
 }
 
 fn n_of(text: &str) -> usize {
@@ -167,7 +164,18 @@ fn n_of(text: &str) -> usize {
 
 #[test]
 fn reading_grows_linearly_with_the_blocks() {
-    let (small, large) = (timed(50_000), timed(200_000));
+    let (small_src, large_src) = (schema_text(50_000), schema_text(200_000));
+    let (small, large) = svelo_test_support::test_clock::fastest_pair(
+        3,
+        || {
+            let (mut f, mut n) = (Vec::new(), Vec::new());
+            read("db/schema.rb", &small_src, &mut f, &mut n);
+        },
+        || {
+            let (mut f, mut n) = (Vec::new(), Vec::new());
+            read("db/schema.rb", &large_src, &mut f, &mut n);
+        },
+    );
     assert!(large / small < 8.0, "ratio {}", large / small);
 }
 
@@ -195,15 +203,20 @@ fn an_inheritance_chain_of_models_reads_in_linear_time() {
         }
         text
     };
-    let time = |text: &str| {
-        svelo_test_support::test_clock::fastest(3, || {
-            let (mut f, mut n) = (Vec::new(), Vec::new());
-            read("a.rb", text, &mut f, &mut n);
-        })
-    };
     let (small, large) = (chain(12_000), chain(48_000));
     assert_eq!(names(&large).len(), 47_999);
-    let ratio = time(&large) / time(&small);
+    let (t_small, t_large) = svelo_test_support::test_clock::fastest_pair(
+        3,
+        || {
+            let (mut f, mut n) = (Vec::new(), Vec::new());
+            read("a.rb", &small, &mut f, &mut n);
+        },
+        || {
+            let (mut f, mut n) = (Vec::new(), Vec::new());
+            read("a.rb", &large, &mut f, &mut n);
+        },
+    );
+    let ratio = t_large / t_small;
     assert!(ratio < 8.0, "ratio {ratio}");
 }
 

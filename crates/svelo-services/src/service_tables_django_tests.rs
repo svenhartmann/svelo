@@ -219,7 +219,7 @@ fn hostile_input_does_not_hang_or_panic() {
     );
 }
 
-fn timed(n: usize) -> f64 {
+fn models_text(n: usize) -> String {
     let mut text = String::from(HEAD);
     for i in 0..n {
         let base = if i == 0 {
@@ -229,15 +229,23 @@ fn timed(n: usize) -> f64 {
         };
         text += &format!("class C{i}({base}):\n    class Meta:\n        db_table = \"t{i}\"\n");
     }
-    test_clock::fastest(3, || {
-        let (found, _) = run("shop/models.py", &text);
-        assert_eq!(found.len(), n);
-    })
+    text
 }
 
 #[test]
 fn fifty_thousand_classes_grow_linearly() {
-    let (small, large) = (timed(12_500), timed(50_000));
+    let (small_src, large_src) = (models_text(12_500), models_text(50_000));
+    let (small, large) = test_clock::fastest_pair(
+        3,
+        || {
+            let (found, _) = run("shop/models.py", &small_src);
+            assert_eq!(found.len(), 12_500);
+        },
+        || {
+            let (found, _) = run("shop/models.py", &large_src);
+            assert_eq!(found.len(), 50_000);
+        },
+    );
     assert!(large < small * 8.0, "{small} -> {large}");
 }
 

@@ -267,11 +267,18 @@ fn huge_literals_return_on_a_small_stack() {
     assert_eq!(notes.len(), 2, "{notes:?}");
 }
 
-/// CPU seconds of the fastest of three runs.
-fn fastest(file: &str, text: &str) -> f64 {
-    test_clock::fastest(3, || {
-        run(file, text);
-    })
+/// Growth ratio of CPU time (`large / small`) from interleaved calibrated runs.
+fn growth_ratio(file: &str, small: &str, large: &str) -> f64 {
+    let (s, l) = test_clock::fastest_pair(
+        3,
+        || {
+            run(file, small);
+        },
+        || {
+            run(file, large);
+        },
+    );
+    l / s
 }
 
 #[test]
@@ -283,7 +290,7 @@ fn reading_grows_linearly_with_the_number_of_literals() {
     };
     let (small, large) = (file(6000), file(24_000));
     let (small, large) = (format!("{SPRING}\n{small}"), format!("{SPRING}\n{large}"));
-    let ratio = fastest("R.java", &large) / fastest("R.java", &small);
+    let ratio = growth_ratio("R.java", &small, &large);
     eprintln!("growth ratio {ratio}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }
@@ -297,7 +304,7 @@ fn annotations_with_unbalanced_brackets_stay_linear() {
         )
     };
     let (small, large) = (file(40_000), file(160_000));
-    let ratio = fastest("R.java", &large) / fastest("R.java", &small);
+    let ratio = growth_ratio("R.java", &small, &large);
     eprintln!("growth ratio {ratio}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }

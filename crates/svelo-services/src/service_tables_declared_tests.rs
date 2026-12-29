@@ -154,8 +154,12 @@ fn growth_is_linear() {
     ] {
         let (small, large) = (make(50_000), make(200_000));
         assert_eq!(run(file, &small).0.len(), 50_000);
-        let ratio = svelo_test_support::test_clock::fastest(3, || drop(run(file, &large)))
-            / svelo_test_support::test_clock::fastest(3, || drop(run(file, &small)));
+        let (t_small, t_large) = svelo_test_support::test_clock::fastest_pair(
+            3,
+            || drop(run(file, &small)),
+            || drop(run(file, &large)),
+        );
+        let ratio = t_large / t_small;
         assert!(ratio < 8.0, "{file}: {ratio}");
     }
 }

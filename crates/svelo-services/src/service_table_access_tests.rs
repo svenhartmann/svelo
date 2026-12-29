@@ -281,11 +281,18 @@ fn without_accesses_the_json_has_no_accesses_key() {
     assert!(json["accesses"][0].get("schema").is_none());
 }
 
-/// CPU seconds of the fastest of three runs.
-fn fastest(text: &str) -> f64 {
-    test_clock::fastest(3, || {
-        run(text, Dialect::Generic);
-    })
+/// Growth ratio of CPU time (`large / small`) from interleaved calibrated runs.
+fn growth_ratio(small: &str, large: &str) -> f64 {
+    let (s, l) = test_clock::fastest_pair(
+        3,
+        || {
+            run(small, Dialect::Generic);
+        },
+        || {
+            run(large, Dialect::Generic);
+        },
+    );
+    l / s
 }
 
 #[test]
@@ -295,7 +302,7 @@ fn reading_grows_linearly_with_the_number_of_literals() {
             .map(|i| format!("    // note {i}\n    var q{i} = conn.Query(\"SELECT a, b FROM t{} WHERE id = @id\");\n    string s{i} = \"hello\";\n    var c{i} = new SqlCommand(sql{i}, conn);\n    const string sql{i} = \"SELECT * FROM u{} WHERE a = 1\";\n", i % 50, i % 50))
             .collect()
     };
-    let ratio = fastest(&file(24_000)) / fastest(&file(6000));
+    let ratio = growth_ratio(&file(6000), &file(24_000));
     eprintln!("growth ratio {ratio}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }
@@ -308,7 +315,7 @@ fn reading_grows_linearly_with_the_length_of_a_line_and_of_the_file() {
             "f(int x = (1)); // \"\n".repeat(n)
         )
     };
-    let ratio = fastest(&file(160_000)) / fastest(&file(40_000));
+    let ratio = growth_ratio(&file(40_000), &file(160_000));
     eprintln!("growth ratio {ratio}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }
@@ -322,7 +329,7 @@ fn deeply_nested_brackets_and_one_huge_line_stay_linear() {
             ")".repeat(n)
         )
     };
-    let ratio = fastest(&file(1_200_000)) / fastest(&file(300_000));
+    let ratio = growth_ratio(&file(300_000), &file(1_200_000));
     eprintln!("growth ratio {ratio}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }

@@ -306,18 +306,22 @@ fn only_single_table_makes_children_silent() {
     }
 }
 
-/// CPU seconds of `reps` runs of the reader over `text`, one run measured.
-fn once(text: &str, reps: usize) -> f64 {
-    svelo_test_support::test_clock::fastest(1, || {
-        for _ in 0..reps {
-            run("a.php", text);
-        }
-    })
-}
-
 /// N against 4N of an input that must stay linear; the ratio is printed.
 fn stays_linear(what: &str, build: impl Fn(usize) -> String, n: usize, reps: usize) {
-    let (small, large) = (once(&build(n), reps), once(&build(4 * n), reps));
+    let (small_src, large_src) = (build(n), build(4 * n));
+    let (small, large) = svelo_test_support::test_clock::fastest_pair(
+        3,
+        || {
+            for _ in 0..reps {
+                run("a.php", &small_src);
+            }
+        },
+        || {
+            for _ in 0..reps {
+                run("a.php", &large_src);
+            }
+        },
+    );
     eprintln!(
         "stall {what}: small {:.1} ms, large {:.1} ms, ratio {:.2}",
         small * 1e3,

@@ -530,11 +530,18 @@ fn huge_literals_return_on_a_small_stack() {
     }
 }
 
-/// CPU seconds of the calling thread, the minimum of three runs.
-fn fastest(file: &str, text: &str) -> f64 {
-    svelo_test_support::test_clock::fastest(3, || {
-        run(file, text);
-    })
+/// Growth ratio of CPU time (`large / small`) from interleaved calibrated runs.
+fn growth_ratio(file: &str, small: &str, large: &str) -> f64 {
+    let (s, l) = svelo_test_support::test_clock::fastest_pair(
+        3,
+        || {
+            run(file, small);
+        },
+        || {
+            run(file, large);
+        },
+    );
+    l / s
 }
 
 #[test]
@@ -555,7 +562,7 @@ fn reading_grows_linearly_with_the_number_of_literals() {
         ("r.go", &go_file as &dyn Fn(usize) -> String),
         ("r.php", &php_file),
     ] {
-        let ratio = fastest(name, &make(24_000)) / fastest(name, &make(6000));
+        let ratio = growth_ratio(name, &make(6000), &make(24_000));
         eprintln!("{name} growth ratio {ratio}");
         assert!(ratio < 8.0, "{name}: ratio {ratio}");
     }
@@ -583,7 +590,7 @@ fn deep_brackets_unterminated_strings_and_one_huge_line_stay_linear() {
         ("r.go", &go_file as &dyn Fn(usize) -> String),
         ("r.php", &php_file),
     ] {
-        let ratio = fastest(name, &make(400_000)) / fastest(name, &make(100_000));
+        let ratio = growth_ratio(name, &make(100_000), &make(400_000));
         eprintln!("{name} growth ratio {ratio}");
         assert!(ratio < 8.0, "{name}: ratio {ratio}");
     }
@@ -608,7 +615,7 @@ fn one_long_line_of_literals_grows_linearly_with_the_gate_open_and_closed() {
         ("r.php", "open", Box::new(|n| php("use PDO;\n", n))),
         ("r.php", "closed", Box::new(|n| php("", n))),
     ] {
-        let ratio = fastest(file, &make(40_000)) / fastest(file, &make(10_000));
+        let ratio = growth_ratio(file, &make(10_000), &make(40_000));
         eprintln!("{file} one line {what} ratio {ratio}");
         assert!(ratio < 8.0, "{file} {what}: ratio {ratio}");
     }

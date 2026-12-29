@@ -91,13 +91,17 @@ fn reading_grows_linearly_with_the_number_of_statements() {
             .collect();
         format!("<mapper namespace=\"a\">\n{body}</mapper>\n")
     };
-    let fastest = |text: &str| -> f64 {
-        test_clock::fastest(3, || {
-            run("M.xml", text);
-        })
-    };
     let (small, large) = (file(3000), file(12_000));
-    let ratio = fastest(&large) / fastest(&small);
+    let (s, l) = test_clock::fastest_pair(
+        3,
+        || {
+            run("M.xml", &small);
+        },
+        || {
+            run("M.xml", &large);
+        },
+    );
+    let ratio = l / s;
     eprintln!("growth ratio {ratio}");
     assert!(ratio < 8.0, "ratio {ratio}");
 }
@@ -160,13 +164,16 @@ fn reading_grows_linearly_with_the_attributes_of_one_element() {
         let attrs: String = (0..n).map(|i| format!(" a{i}=\"x\"")).collect();
         format!("<mapper namespace=\"a\">\n<select{attrs}>SELECT 1</select>\n</mapper>\n")
     };
-    let fastest = |text: &str| -> f64 {
-        test_clock::fastest(3, || {
-            run("M.xml", text);
-        })
-    };
     let (small, large) = (file(20_000), file(80_000));
-    let (s, l) = (fastest(&small), fastest(&large));
+    let (s, l) = test_clock::fastest_pair(
+        3,
+        || {
+            run("M.xml", &small);
+        },
+        || {
+            run("M.xml", &large);
+        },
+    );
     eprintln!("attribute growth ratio {} (small {s} s)", l / s);
     assert!(l / s < 8.0, "ratio {}", l / s);
 }
