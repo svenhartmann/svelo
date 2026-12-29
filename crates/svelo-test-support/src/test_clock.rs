@@ -58,42 +58,37 @@ pub fn fastest_pair(runs: usize, mut small: impl FnMut(), mut large: impl FnMut(
     const MAX_REPS: usize = 4096;
     let mut reps = 1usize;
     loop {
-        let t = fastest(runs, || {
-            for _ in 0..reps {
-                small();
-            }
-        });
-        if t >= MIN_SMALL_SECS || reps >= MAX_REPS {
-            break;
+        // Interleave small and large within each run so instrumentation/CPU drift affects both
+        // equally, and only return once the returned `small` meets the floor (or hits `MAX_REPS`).
+        let (mut s, mut l) = (f64::MAX, f64::MAX);
+        for _ in 0..runs {
+            s = s.min(
+                cpu(|| {
+                    for _ in 0..reps {
+                        small();
+                    }
+                })
+                .as_secs_f64(),
+            );
+            l = l.min(
+                cpu(|| {
+                    for _ in 0..reps {
+                        large();
+                    }
+                })
+                .as_secs_f64(),
+            );
         }
-        let scale = if t > 0.0 {
-            ((MIN_SMALL_SECS * 1.25 / t).ceil() as usize).clamp(2, MAX_REPS)
+        if s >= MIN_SMALL_SECS || reps >= MAX_REPS {
+            return (s, l);
+        }
+        let scale = if s > 0.0 {
+            ((MIN_SMALL_SECS * 1.25 / s).ceil() as usize).clamp(2, MAX_REPS)
         } else {
             2
         };
         reps = reps.saturating_mul(scale).min(MAX_REPS);
     }
-    // Interleave small and large within each run so instrumentation/CPU drift affects both equally.
-    let (mut s, mut l) = (f64::MAX, f64::MAX);
-    for _ in 0..runs {
-        s = s.min(
-            cpu(|| {
-                for _ in 0..reps {
-                    small();
-                }
-            })
-            .as_secs_f64(),
-        );
-        l = l.min(
-            cpu(|| {
-                for _ in 0..reps {
-                    large();
-                }
-            })
-            .as_secs_f64(),
-        );
-    }
-    (s, l)
 }
 
 #[cfg(test)]
@@ -128,6 +123,28 @@ mod tests {
             3,
             || {
                 spin(500_000);
+            },
+            || {
+                spin(1_000_000);
+            },
+        );
+        assert!(small >= MIN_SMALL_SECS, "small {small}s");
+        let ratio = large / small;
+        assert!((1.4..3.0).contains(&ratio), "ratio {ratio}");
+    }
+
+    #[test]
+    fn fastest_pair_keeps_small_above_floor_after_warmup() {
+        let mut calls = 0usize;
+        let (small, large) = fastest_pair(
+            3,
+            || {
+                calls += 1;
+                if calls <= 2 {
+                    spin(20_000_000);
+                } else {
+                    spin(500_000);
+                }
             },
             || {
                 spin(1_000_000);
