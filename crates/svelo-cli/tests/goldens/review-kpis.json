@@ -171,6 +171,19 @@
         ]
       }
     ],
+    "core_periphery": {
+      "control": 4,
+      "control_share": 0.3636363636363637,
+      "core": 3,
+      "core_share": 0.2727272727272727,
+      "isolated": 0,
+      "isolated_share": 0.0,
+      "periphery": 1,
+      "periphery_share": 0.09090909090909093,
+      "shared": 3,
+      "shared_share": 0.2727272727272727,
+      "total": 11
+    },
     "debt": {
       "by_kind": {
         "fixme": 2,
@@ -181,6 +194,13 @@
       "loc": 66,
       "markers": 5,
       "per_kloc": 75.75757575757575
+    },
+    "decoupling_level": {
+      "design_rule_nodes": 5,
+      "dl": 0.8181818181818181,
+      "independent_modules": 5,
+      "layers": 4,
+      "total_nodes": 11
     },
     "dependencies": null,
     "health": {
@@ -289,6 +309,11 @@
         "to": "unstable/flow.ts"
       }
     ],
+    "system_propagation_cost": {
+      "ccd": 35,
+      "nodes": 11,
+      "pc": 0.2892561983471074
+    },
     "tangledness": {
       "quote": 0.18181818181818185,
       "tangled_nodes": 2,

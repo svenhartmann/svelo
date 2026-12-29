@@ -86,132 +86,114 @@ fn serialize<T: serde::Serialize>(value: &T) -> Value {
 /// by the `measured` map instead of a zero-valued record.
 fn flatten(kpis: &ReviewKpis) -> Vec<Record> {
     let mut records = Vec::new();
-    for pc in &kpis.propagation_cost {
-        records.push(record(
-            "propagation_cost",
-            pc.scc_id.clone(),
-            format!("size {} affected {}", pc.size, pc.affected),
-            serialize(pc),
-        ));
-    }
-    for violation in &kpis.sdp_violations {
-        records.push(record(
-            "sdp_violations",
-            format!("{}->{}", violation.from, violation.to),
-            violation.evidence.join(" "),
-            serialize(violation),
-        ));
-    }
-    if let Some(zones) = &kpis.zones {
-        records.push(record(
+    let mut add = |g, id, desc, v| records.push(record(g, id, desc, v));
+    kpis.propagation_cost.iter().for_each(|p| {
+        let d = format!("size {} affected {}", p.size, p.affected);
+        add("propagation_cost", p.scc_id.clone(), d, serialize(p));
+    });
+    kpis.sdp_violations.iter().for_each(|v| {
+        let id = format!("{}->{}", v.from, v.to);
+        add("sdp_violations", id, v.evidence.join(" "), serialize(v));
+    });
+    kpis.zones.iter().for_each(|z| {
+        add(
             "zones",
             "zones".into(),
             "martin a/i zones".into(),
-            serialize(zones),
-        ));
-    }
-    if let Some(tangledness) = &kpis.tangledness {
-        records.push(record(
-            "tangledness",
-            "tangledness".into(),
-            format!(
-                "{} of {} nodes in cycles",
-                tangledness.tangled_nodes, tangledness.total
-            ),
-            serialize(tangledness),
-        ));
-    }
-    if let Some(hub_gini) = &kpis.hub_gini {
-        records.push(record(
-            "hub_gini",
-            "hub_gini".into(),
-            "fan-in gini and top hub share".into(),
-            serialize(hub_gini),
-        ));
-    }
-    if let Some(drift) = &kpis.layer_drift {
-        let described = [
-            drift.declared_only.as_slice(),
-            drift.derived_only.as_slice(),
-            drift.violated.as_slice(),
-        ]
-        .concat()
-        .join(" ");
-        records.push(record(
+            serialize(z),
+        )
+    });
+    kpis.tangledness.iter().for_each(|t| {
+        let d = format!("{} of {} nodes in cycles", t.tangled_nodes, t.total);
+        add("tangledness", "tangledness".into(), d, serialize(t));
+    });
+    kpis.hub_gini.iter().for_each(|h| {
+        let d = "fan-in gini and top hub share".into();
+        add("hub_gini", "hub_gini".into(), d, serialize(h));
+    });
+    kpis.layer_drift.iter().for_each(|d| {
+        let s = [&d.declared_only[..], &d.derived_only[..], &d.violated[..]];
+        add(
             "layer_drift",
             "layer_drift".into(),
-            described,
-            serialize(drift),
-        ));
-    }
-    if let Some(debt) = &kpis.debt {
-        records.push(record(
-            "debt",
-            "debt".into(),
-            debt.by_kind.keys().cloned().collect::<Vec<_>>().join(" "),
-            serialize(debt),
-        ));
-    }
-    for (index, surface) in kpis.api_surface.iter().enumerate() {
-        records.push(record(
-            "api_surface",
-            format!("api-surface-{index}"),
-            surface
-                .top
-                .iter()
-                .map(|(file, _)| file.as_str())
-                .collect::<Vec<_>>()
-                .join(" "),
-            serialize(surface),
-        ));
-    }
-    for leak in &kpis.leaks {
-        records.push(record(
-            "leaks",
-            format!("{}::{}", leak.from_file, leak.symbol),
-            format!("{} {}", leak.in_file, leak.evidence.join(" ")),
-            serialize(leak),
-        ));
-    }
-    for gap in &kpis.risk_gaps {
-        records.push(record(
-            "risk_gaps",
-            gap.path.clone(),
-            "risk-weighted coverage gap".into(),
-            serialize(gap),
-        ));
-    }
-    if let Some(inventory) = &kpis.dependencies {
-        records.push(record(
+            s.concat().join(" "),
+            serialize(d),
+        );
+    });
+    kpis.debt.iter().for_each(|d| {
+        let kinds = d.by_kind.keys().cloned().collect::<Vec<_>>().join(" ");
+        add("debt", "debt".into(), kinds, serialize(d));
+    });
+    kpis.api_surface.iter().enumerate().for_each(|(i, s)| {
+        let top = s
+            .top
+            .iter()
+            .map(|(f, _)| f.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        add("api_surface", format!("api-surface-{i}"), top, serialize(s));
+    });
+    kpis.leaks.iter().for_each(|l| {
+        let id = format!("{}::{}", l.from_file, l.symbol);
+        let d = format!("{} {}", l.in_file, l.evidence.join(" "));
+        add("leaks", id, d, serialize(l));
+    });
+    kpis.risk_gaps.iter().for_each(|g| {
+        let d = "risk-weighted coverage gap".into();
+        add("risk_gaps", g.path.clone(), d, serialize(g));
+    });
+    if let Some(inv) = &kpis.dependencies {
+        let summary = json!({
+            "total": inv.total, "by_ecosystem": inv.by_ecosystem,
+            "stale_count": inv.stale_count,
+            "notes": inv.notes.iter().take(3).collect::<Vec<_>>(),
+            "notes_total": inv.notes.len(), "dependencies_total": inv.dependencies.len(),
+        });
+        add(
             "dependencies",
             "dependencies".into(),
-            inventory.notes.join(" "),
-            json!({
-                "total": inventory.total,
-                "by_ecosystem": inventory.by_ecosystem,
-                "stale_count": inventory.stale_count,
-                "notes": inventory.notes.iter().take(3).collect::<Vec<_>>(),
-                "notes_total": inventory.notes.len(),
-                "dependencies_total": inventory.dependencies.len(),
-            }),
-        ));
-        for dependency in &inventory.dependencies {
-            records.push(record(
+            inv.notes.join(" "),
+            summary,
+        );
+        inv.dependencies.iter().for_each(|d| {
+            let id = format!("{}:{}", d.ecosystem, d.name);
+            add(
                 "dependencies",
-                format!("{}:{}", dependency.ecosystem, dependency.name),
-                dependency.version.clone().unwrap_or_default(),
-                serialize(dependency),
-            ));
-        }
+                id,
+                d.version.clone().unwrap_or_default(),
+                serialize(d),
+            );
+        });
     }
-    if let Some(health) = &kpis.health {
-        records.push(record(
-            "health",
-            "health".into(),
-            health.parts.keys().cloned().collect::<Vec<_>>().join(" "),
-            serialize(health),
-        ));
-    }
+    kpis.health.iter().for_each(|h| {
+        let parts = h.parts.keys().cloned().collect::<Vec<_>>().join(" ");
+        add("health", "health".into(), parts, serialize(h));
+    });
+    kpis.system_propagation_cost.iter().for_each(|s| {
+        let d = format!("ccd {} nodes {} pc {:.4}", s.ccd, s.nodes, s.pc);
+        add("system_propagation_cost", "summary".into(), d, serialize(s));
+    });
+    kpis.decoupling_level.iter().for_each(|d| {
+        let desc = format!(
+            "dl {:.2} independent {} layers {}",
+            d.dl, d.independent_modules, d.layers
+        );
+        add("decoupling_level", "summary".into(), desc, serialize(d));
+    });
+    kpis.core_periphery.iter().for_each(|c| {
+        let d = format!(
+            "core {} shared {} periphery {}",
+            c.core, c.shared, c.periphery
+        );
+        add("core_periphery", "summary".into(), d, serialize(c));
+    });
+    kpis.hub_like_dependencies.iter().for_each(|h| {
+        let d = format!(
+            "fan_in {} fan_out {} degree {}",
+            h.fan_in, h.fan_out, h.total_degree
+        );
+        add("hub_like_dependencies", h.module.clone(), d, serialize(h));
+    });
     records
 }
 
@@ -273,26 +255,20 @@ fn kpi_value_with_search(
     let query = params.query.as_deref().unwrap_or("").trim().to_lowercase();
     let (status, mut measured, mut records) = match kpis {
         None => ("not_measured", Value::Null, Vec::new()),
-        Some(kpis) => {
-            let mut measured = BTreeMap::<&'static str, bool>::new();
-            measured.insert("propagation_cost", true);
-            measured.insert("sdp_violations", true);
-            measured.insert("zones", kpis.zones.is_some());
-            measured.insert("tangledness", kpis.tangledness.is_some());
-            measured.insert("hub_gini", kpis.hub_gini.is_some());
-            measured.insert("layer_drift", kpis.layer_drift.is_some());
-            measured.insert("debt", kpis.debt.is_some());
-            measured.insert("api_surface", true);
-            measured.insert("leaks", true);
-            measured.insert("risk_gaps", true);
-            measured.insert("dependencies", kpis.dependencies.is_some());
-            measured.insert("health", kpis.health.is_some());
-            (
-                "measured",
-                serde_json::to_value(measured).expect("measured map serializes"),
-                flatten(kpis),
-            )
-        }
+        Some(kpis) => (
+            "measured",
+            json!({
+                "api_surface": true, "core_periphery": kpis.core_periphery.is_some(),
+                "debt": kpis.debt.is_some(), "decoupling_level": kpis.decoupling_level.is_some(),
+                "dependencies": kpis.dependencies.is_some(), "health": kpis.health.is_some(),
+                "hub_gini": kpis.hub_gini.is_some(), "hub_like_dependencies": true,
+                "layer_drift": kpis.layer_drift.is_some(), "leaks": true,
+                "propagation_cost": true, "risk_gaps": true, "sdp_violations": true,
+                "system_propagation_cost": kpis.system_propagation_cost.is_some(),
+                "tangledness": kpis.tangledness.is_some(), "zones": kpis.zones.is_some(),
+            }),
+            flatten(kpis),
+        ),
     };
     append_search_kpis(search_kpis, &mut measured, &mut records);
     let counts = counts(&records);
@@ -316,11 +292,8 @@ fn kpi_value_with_search(
     let mut processed = 0;
     let mut returned = 0;
     let mut omitted = false;
-    for record in rows
-        .into_iter()
-        .skip(offset)
-        .take(params.limit.unwrap_or(crate::mcp::server::DEFAULT_LIMIT))
-    {
+    let limit = params.limit.unwrap_or(crate::mcp::server::DEFAULT_LIMIT);
+    for record in rows.into_iter().skip(offset).take(limit) {
         reply["records"]
             .as_array_mut()
             .unwrap()
@@ -328,26 +301,25 @@ fn kpi_value_with_search(
         // Reserve cursor/count space even on the final, largest page.
         if reply.to_string().len() > crate::mcp::tools::MAX_RESPONSE_BYTES - 100 {
             reply["records"].as_array_mut().unwrap().pop();
-            if returned > 0 {
+            if processed > 0 {
                 break;
             }
             reply["records"].as_array_mut().unwrap().push(json!({
                 "omitted": true, "group": record.group, "index": offset + processed,
                 "reason": "Record exceeds response byte budget; use the CLI JSON report for the complete document"
             }));
+            processed += 1;
             omitted = true;
-        } else {
-            returned += 1;
+            break;
         }
+        returned += 1;
         processed += 1;
     }
     reply["returned"] = returned.into();
     reply["processed"] = processed.into();
-    reply["next_offset"] = if offset + processed < total {
-        (offset + processed).into()
-    } else {
-        Value::Null
-    };
+    reply["next_offset"] = (offset + processed < total)
+        .then_some(offset + processed)
+        .into();
     reply["truncated"] = (offset > 0 || offset + processed < total || omitted).into();
     Ok(reply)
 }

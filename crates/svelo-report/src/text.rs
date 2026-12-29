@@ -81,6 +81,8 @@ fn kpi_row(name: &str, value: &str, delta: &str, ampel: &str) -> String {
 /// declaration order. Deterministic: no clocks, no locale numbers.
 fn kpi_table(kpis: &ReviewKpis) -> String {
     let mut out = String::from("Review KPIs:\n");
+    let pct = |v: f64| format!("{v:.2}");
+    let nm = || NOT_MEASURED.to_string();
     let propagation = if kpis.propagation_cost.is_empty() {
         "0 cycles".to_string()
     } else {
@@ -89,105 +91,106 @@ fn kpi_table(kpis: &ReviewKpis) -> String {
             .iter()
             .map(|p| p.pc)
             .fold(0.0_f64, f64::max);
-        format!("{} cycles, max {:.2}", kpis.propagation_cost.len(), max)
+        format!("{} cycles, max {max:.2}", kpis.propagation_cost.len())
     };
-    out.push_str(&kpi_row("propagation_cost", &propagation, "-", "-"));
-    out.push_str(&kpi_row(
-        "sdp_violations",
-        &format!("{}", kpis.sdp_violations.len()),
-        "-",
-        "-",
-    ));
-    let zones = match &kpis.zones {
-        Some(z) => format!(
+    let exported: usize = kpis.api_surface.iter().map(|a| a.exported_symbols).sum();
+    let api_files: usize = kpis.api_surface.iter().map(|a| a.files).sum();
+    let zones = kpis.zones.as_ref().map_or_else(nm, |z| {
+        format!(
             "pain {}, useless {}, main {}, unmeasured {}",
             z.zone_of_pain, z.zone_of_uselessness, z.main_sequence, z.unmeasured
+        )
+    });
+    let debt = kpis.debt.as_ref().map_or_else(nm, |d| {
+        d.per_kloc.map_or_else(
+            || format!("{} markers, {} loc", d.markers, d.loc),
+            |per_kloc| format!("{} markers, {per_kloc:.2}/kloc", d.markers),
+        )
+    });
+    let dependencies = kpis.dependencies.as_ref().map_or_else(nm, |inv| {
+        inv.stale_count.map_or_else(
+            || format!("{} deps, stale {NOT_MEASURED}", inv.total),
+            |stale| format!("{} deps, {stale} stale", inv.total),
+        )
+    });
+    let rows = [
+        ("propagation_cost", propagation),
+        ("sdp_violations", kpis.sdp_violations.len().to_string()),
+        ("zones", zones),
+        (
+            "tangledness",
+            kpis.tangledness.as_ref().map_or_else(nm, |t| pct(t.quote)),
         ),
-        None => NOT_MEASURED.to_string(),
-    };
-    out.push_str(&kpi_row("zones", &zones, "-", "-"));
-    let pct = |v: f64| format!("{:.2}", v);
-    out.push_str(&kpi_row(
-        "tangledness",
-        &kpis
-            .tangledness
-            .as_ref()
-            .map_or_else(|| NOT_MEASURED.to_string(), |t| pct(t.quote)),
-        "-",
-        "-",
-    ));
-    out.push_str(&kpi_row(
-        "hub_gini",
-        &kpis
-            .hub_gini
-            .as_ref()
-            .map_or_else(|| NOT_MEASURED.to_string(), |h| pct(h.gini)),
-        "-",
-        "-",
-    ));
-    out.push_str(&kpi_row(
-        "layer_drift_agreement",
-        &kpis.layer_drift.as_ref().map_or_else(
-            || NOT_MEASURED.to_string(),
-            |d| d.agreement.map_or_else(|| NOT_MEASURED.to_string(), pct),
+        (
+            "hub_gini",
+            kpis.hub_gini.as_ref().map_or_else(nm, |h| pct(h.gini)),
         ),
-        "-",
-        "-",
-    ));
-    let debt = match &kpis.debt {
-        Some(d) => match d.per_kloc {
-            Some(per_kloc) => format!("{} markers, {:.2}/kloc", d.markers, per_kloc),
-            None => format!("{} markers, {} loc", d.markers, d.loc),
-        },
-        None => NOT_MEASURED.to_string(),
-    };
-    out.push_str(&kpi_row("debt_density", &debt, "-", "-"));
-    let exported: usize = kpis.api_surface.iter().map(|a| a.exported_symbols).sum();
-    out.push_str(&kpi_row(
-        "api_surface",
-        &format!(
-            "{exported} symbols in {} files",
-            kpis.api_surface.iter().map(|a| a.files).sum::<usize>()
+        (
+            "layer_drift_agreement",
+            kpis.layer_drift
+                .as_ref()
+                .and_then(|d| d.agreement)
+                .map_or_else(nm, pct),
         ),
-        "-",
-        "-",
-    ));
-    out.push_str(&kpi_row(
-        "leaks",
-        &format!("{}", kpis.leaks.len()),
-        "-",
-        "-",
-    ));
-    out.push_str(&kpi_row(
-        "risk_coverage_gaps",
-        &count_or_not_measured(kpis.risk_gap_count()),
-        "-",
-        "-",
-    ));
-    let dependencies = match &kpis.dependencies {
-        Some(inv) => match inv.stale_count {
-            Some(stale) => format!("{} deps, {} stale", inv.total, stale),
-            None => format!("{} deps, stale {}", inv.total, NOT_MEASURED),
-        },
-        None => NOT_MEASURED.to_string(),
-    };
-    out.push_str(&kpi_row("dependencies", &dependencies, "-", "-"));
-    let (score, delta, ampel) = match &kpis.health {
-        Some(h) => (
-            h.score
-                .map_or_else(|| NOT_MEASURED.to_string(), |s| format!("{s:.1}")),
-            h.trend.map_or("-".to_string(), |t| format!("{t:+.1}")),
-            match h.level {
+        ("debt_density", debt),
+        (
+            "api_surface",
+            format!("{exported} symbols in {api_files} files"),
+        ),
+        ("leaks", kpis.leaks.len().to_string()),
+        (
+            "risk_coverage_gaps",
+            count_or_not_measured(kpis.risk_gap_count()),
+        ),
+        ("dependencies", dependencies),
+    ];
+    for (name, value) in rows {
+        out.push_str(&kpi_row(name, &value, "-", "-"));
+    }
+    let (score, delta, ampel) = kpis.health.as_ref().map_or_else(
+        || (nm(), "-".to_string(), "-".to_string()),
+        |h| {
+            let level = match h.level {
                 Some(HealthLevel::Green) => "green",
                 Some(HealthLevel::Yellow) => "yellow",
                 Some(HealthLevel::Red) => "red",
                 None => "-",
-            }
-            .to_string(),
-        ),
-        None => (NOT_MEASURED.to_string(), "-".to_string(), "-".to_string()),
-    };
+            };
+            (
+                h.score.map_or_else(nm, |s| format!("{s:.1}")),
+                h.trend
+                    .map_or_else(|| "-".to_string(), |t| format!("{t:+.1}")),
+                level.to_string(),
+            )
+        },
+    );
     out.push_str(&kpi_row("health", &score, &delta, &ampel));
+    let system_pc = kpis.system_propagation_cost.as_ref().map_or_else(nm, |s| {
+        format!("{:.1}% (ccd {}/{})", s.pc * 100.0, s.ccd, s.nodes)
+    });
+    let decoupling = kpis.decoupling_level.as_ref().map_or_else(nm, |d| {
+        format!("{:.2} ({} ind, {}L)", d.dl, d.independent_modules, d.layers)
+    });
+    let core_periphery = kpis.core_periphery.as_ref().map_or_else(nm, |c| {
+        let rest = c.periphery_share + c.control_share + c.isolated_share;
+        format!(
+            "c{:.0}% s{:.0}% p{:.0}%",
+            c.core_share * 100.0,
+            c.shared_share * 100.0,
+            rest * 100.0
+        )
+    });
+    for (name, value) in [
+        ("system_pc", system_pc),
+        ("decoupling_level", decoupling),
+        ("core_periphery", core_periphery),
+        (
+            "hub_like_deps",
+            kpis.hub_like_dependencies.len().to_string(),
+        ),
+    ] {
+        out.push_str(&kpi_row(name, &value, "-", "-"));
+    }
     out
 }
 

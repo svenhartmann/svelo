@@ -72,6 +72,8 @@ mod profile_tests;
 mod quality_tools;
 mod review_decision_tools;
 mod review_kpi_tools;
+#[cfg(test)]
+mod review_kpi_tools_tests;
 mod review_tools;
 mod run_cache;
 mod runtime_tools;
