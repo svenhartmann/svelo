@@ -107,11 +107,11 @@ pub use clustering::{
     ClusterOwnershipAlignment, ClusterProposal, ClusterSimulationPreview, ClusteringConfig,
     ClusteringInput, ClusteringReport, CoChangePairWeight, CoChangeSignalInput, ConwayAlignment,
     ConwaySummary, CrossClusterSharedTable, DEFAULT_EPISTEMIC_NOTE, DEFAULT_MAX_LEVELS,
-    DEFAULT_MAX_LOCAL_SWEEPS, MAX_RESOLUTION, MIN_MODULARITY_GAIN, MIN_RESOLUTION, NodeOwnership,
-    NodeTableUse, OwnerClusterSplit, OwnerShare, OwnershipSignalInput, RehomeSimulationPreview,
-    SharedTableSeverity, SharedTablesSignalInput, SignalAvailability, SignalBreakdown, SignalKind,
-    SignalStatus, SimulationContext, SkippedRehomeMove, TableRef, TableTouchKind,
-    cluster_bounded_contexts,
+    DEFAULT_MAX_LOCAL_SWEEPS, MAX_RESOLUTION, MIN_MODULARITY_GAIN, MIN_RESOLUTION,
+    ModularityAlignment, NodeOwnership, NodeTableUse, OwnerClusterSplit, OwnerShare,
+    OwnershipSignalInput, RehomeSimulationPreview, SharedTableSeverity, SharedTablesSignalInput,
+    SignalAvailability, SignalBreakdown, SignalKind, SignalStatus, SimulationContext,
+    SkippedRehomeMove, TableRef, TableTouchKind, cluster_bounded_contexts,
 };
 pub use cuts::suggest_cuts;
 pub use cycles::{CycleSample, DEFAULT_EDGE_BUDGET, sample_cycles, sample_cycles_bounded};
