@@ -60,3 +60,21 @@ msgstr "{} Tab."
 
 msgid "{} members · coh {} · {} cuts · {}"
 msgstr "{} Mitglieder · Koh. {} · {} Schnitte · {}"
+
+msgid "Modularity alignment"
+msgstr "Modularitäts-Ausrichtung"
+
+msgid "MoJoFM {}"
+msgstr "MoJoFM {}"
+
+msgid "Declared Q {} · Optimal Q {} · ΔQ {}"
+msgstr "Deklariert Q {} · Optimal Q {} · ΔQ {}"
+
+msgid "Clusters (decl → opt, nodes): {}"
+msgstr "Cluster (dekl. → opt., Knoten): {}"
+
+msgid "Partition source: {}"
+msgstr "Partitionsquelle: {}"
+
+msgid "No module alignment measured for this graph."
+msgstr "Keine Modul-Ausrichtung für diesen Graphen gemessen."

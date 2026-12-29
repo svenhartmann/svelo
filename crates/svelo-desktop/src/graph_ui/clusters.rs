@@ -281,6 +281,7 @@ pub fn build_data(state: &ClustersState, old: &ClustersData) -> ClustersData {
     .into();
     out.signals = sync_rows(&old.signals, signal_pills(report));
     out.clusters = sync_rows(&old.clusters, cluster_rows(report));
+    super::clusters_alignment::apply(&mut out, report.alignment.as_ref());
 
     if let Some(c) = state.selected.and_then(|i| report.clusters.get(i)) {
         fill_selected_details(&mut out, report, c, old);
