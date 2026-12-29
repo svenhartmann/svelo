@@ -89,6 +89,8 @@ mod scc;
 mod sdp;
 mod simulate;
 mod simulate_add;
+#[cfg(test)]
+mod structural_smells_tests;
 mod tangles;
 mod testability;
 #[cfg(test)]
