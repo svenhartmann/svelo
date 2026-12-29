@@ -226,3 +226,71 @@ fn oversized_hub_like_entry_omits_within_four_kib_budget() {
     assert_eq!(omitted["records"][0]["omitted"], true);
     assert_eq!(omitted["records"][0]["group"], "hub_like_dependencies");
 }
+
+#[test]
+fn repeated_oversized_hub_like_entries_stay_within_four_kib_budget() {
+    // SPEC: R5
+    let kpis = ReviewKpis {
+        hub_like_dependencies: (0..MAX_HUB_LIKE)
+            .map(|i| HubLikeDependency {
+                module: format!("crates/hub-{i:03}/{}", "m".repeat(1_500)),
+                fan_in: 5,
+                fan_out: 5,
+                total_degree: 10,
+                balance_ratio: 1.0,
+            })
+            .collect(),
+        ..ReviewKpis::default()
+    };
+
+    for limit in [Some(200), None] {
+        let page =
+            kpi_value(Some(&kpis), &query_params(None, Some(0), limit)).expect("oversized page");
+        let bytes = page.to_string().len();
+        assert!(
+            bytes <= MAX_RESPONSE_BYTES,
+            "limit {limit:?} exceeded 4 KiB budget: {bytes} bytes"
+        );
+        let records = page["records"].as_array().expect("records array");
+        assert_eq!(
+            records.len(),
+            1,
+            "limit {limit:?} must emit exactly one omitted stub"
+        );
+        assert_eq!(records[0]["omitted"], true);
+        assert_eq!(records[0]["group"], "hub_like_dependencies");
+        assert_eq!(records[0]["index"], 0);
+        assert_eq!(page["returned"], 0);
+        assert_eq!(page["processed"], 1);
+        assert_eq!(page["truncated"], true);
+        assert_eq!(page["next_offset"], 1);
+    }
+
+    let mixed = ReviewKpis {
+        hub_like_dependencies: vec![
+            HubLikeDependency {
+                module: format!("crates/hub-huge/{}", "m".repeat(1_500)),
+                fan_in: 5,
+                fan_out: 5,
+                total_degree: 10,
+                balance_ratio: 1.0,
+            },
+            HubLikeDependency {
+                module: "crates/hub-small".to_string(),
+                fan_in: 4,
+                fan_out: 4,
+                total_degree: 8,
+                balance_ratio: 1.0,
+            },
+        ],
+        ..ReviewKpis::default()
+    };
+    let page = kpi_value(Some(&mixed), &query_params(None, Some(0), Some(200)))
+        .expect("mixed oversized page");
+    assert!(page.to_string().len() <= MAX_RESPONSE_BYTES);
+    assert_eq!(page["records"].as_array().expect("records").len(), 1);
+    assert_eq!(page["returned"], 0);
+    assert_eq!(page["processed"], 1);
+    assert_eq!(page["truncated"], true);
+    assert_eq!(page["next_offset"], 1);
+}
