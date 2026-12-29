@@ -477,3 +477,142 @@ fn many_clusters_scale_linearly_and_remain_deterministic_without_nan() {
         "alignment scaling must stay near-linear (2x nodes/clusters): ratio={ratio:.2} (small={small_secs:.4}s, large={large_secs:.4}s)"
     );
 }
+
+fn build_comb_chain_alignment_fixture(k: usize) -> (Graph, SignalMatrix, Vec<Vec<usize>>, f64) {
+    // Adversarial comb-chain majority graph:
+    // - A_j = [j, j+1] for 0 <= j < k-1 (2 nodes each)
+    // - A_{k-1} = [k-1] (2 nodes so max_mno = 2k, mojofm = 50.0 / k > 0)
+    // - A_{k+t} = [0] for 0 <= t < k (1 node each)
+    let n = 3 * k;
+    let mut nodes = Vec::with_capacity(n);
+    let mut edges = Vec::with_capacity(n.saturating_sub(1));
+    let mut optimal: Vec<Vec<usize>> = vec![Vec::new(); k];
+
+    let mut push_node = |name: String, opt_cluster: usize| {
+        let idx = nodes.len();
+        nodes.push(Node {
+            id: NodeId(idx as u32),
+            name,
+            kind: NodeKind::Module,
+            parent: None,
+            lang: None,
+        });
+        optimal[opt_cluster].push(idx);
+    };
+
+    for j in 0..(k - 1) {
+        push_node(format!("a{j:05}/0"), j);
+        push_node(format!("a{j:05}/1"), j + 1);
+    }
+    push_node(format!("a{:05}/0", k - 1), k - 1);
+    push_node(format!("a{:05}/1", k - 1), k - 1);
+    for t in 0..k {
+        push_node(format!("a{:05}/0", k + t), 0);
+    }
+    for i in 0..n.saturating_sub(1) {
+        edges.push(Edge {
+            from: NodeId(i as u32),
+            to: NodeId((i + 1) as u32),
+            refs: Vec::new(),
+            count: Some(1),
+        });
+    }
+
+    let g = Graph {
+        schema_version: 1,
+        root: "/test".into(),
+        semantic: None,
+        review_kpis: None,
+        nodes,
+        edges,
+    };
+    let input = ClusteringInput::from_view(&g);
+    let matrix = build_signal_matrix(&input, &ClusteringConfig::default()).unwrap();
+    (g, matrix, optimal, 0.5)
+}
+
+fn assert_multi_hop_backtracking_augmentation() {
+    // Backtracking + unmatchable extra left cluster: A_0=[0,1], A_1=[1,2], A_2=[2,2],
+    // A_3=[3,4], A_4=[4,5], A_5=[0,3], A_6=[0] -> g = 6 (A_6 cannot match), mojofm = 100/7.
+    let g1 = make_graph(
+        &[
+            "a0/0", "a0/1", "a1/0", "a1/1", "a2/0", "a2/1", "a3/0", "a3/1", "a4/0", "a4/1", "a5/0",
+            "a5/1", "a6/0",
+        ],
+        &[("a0/0", "a0/1", 1), ("a3/0", "a3/1", 1)],
+    );
+    let in1 = ClusteringInput::from_view(&g1);
+    let m1 = build_signal_matrix(&in1, &ClusteringConfig::default()).unwrap();
+    let opt1 = [
+        vec![0, 10, 12],
+        vec![1, 2],
+        vec![3, 4, 5],
+        vec![6, 11],
+        vec![7, 8],
+        vec![9],
+    ];
+    let a1 = compute_modularity_alignment(&in1, &m1, &opt1, 0.5, 1.0)
+        .expect("multi-hop augmenting alignment");
+    assert_eq!(a1.declared_clusters, 7);
+    assert_eq!(a1.optimal_clusters, 6);
+    assert_close(a1.mojofm, 100.0 / 7.0);
+
+    // Dual-branch augmentation guard: A_0=[0,1], A_1=[2,3], A_2=[0,2] (2 nodes/tag -> g = 3,
+    // mojofm = 25.0). Only the free left vertex A_2 may start DFS, preventing g > |A|.
+    let g2 = make_graph(
+        &[
+            "a0/0", "a0/1", "a0/2", "a0/3", "a1/0", "a1/1", "a1/2", "a1/3", "a2/0", "a2/1", "a2/2",
+            "a2/3",
+        ],
+        &[("a0/0", "a0/1", 1), ("a1/0", "a1/1", 1)],
+    );
+    let in2 = ClusteringInput::from_view(&g2);
+    let m2 = build_signal_matrix(&in2, &ClusteringConfig::default()).unwrap();
+    let opt2 = [vec![0, 1, 8, 9], vec![2, 3], vec![4, 5, 10, 11], vec![6, 7]];
+    let a2 = compute_modularity_alignment(&in2, &m2, &opt2, 0.5, 1.0)
+        .expect("dual-branch augmenting alignment");
+    assert_eq!(a2.declared_clusters, 3);
+    assert_eq!(a2.optimal_clusters, 4);
+    assert_close(a2.mojofm, 25.0);
+}
+
+#[test]
+fn comb_chain_bipartite_matching_scales_subquadratically() {
+    // SPEC: R4
+    assert_multi_hop_backtracking_augmentation();
+    let (k_small, k_large) = (800, 1600);
+    let (g_small, m_small, opt_small, q_small) = build_comb_chain_alignment_fixture(k_small);
+    let (g_large, m_large, opt_large, q_large) = build_comb_chain_alignment_fixture(k_large);
+    let in_small = ClusteringInput::from_view(&g_small);
+    let in_large = ClusteringInput::from_view(&g_large);
+
+    let first = compute_modularity_alignment(&in_small, &m_small, &opt_small, q_small, 1.0)
+        .expect("comb-chain alignment");
+    let second = compute_modularity_alignment(&in_small, &m_small, &opt_small, q_small, 1.0)
+        .expect("deterministic repeat");
+    assert_eq!(first, second);
+    assert_eq!(first.assigned_nodes, 3 * k_small);
+    assert_eq!(first.declared_clusters, 2 * k_small);
+    assert_eq!(first.optimal_clusters, k_small);
+    assert_close(first.mojofm, 50.0 / k_small as f64);
+
+    let (small_secs, large_secs) = fastest_pair(
+        3,
+        || {
+            black_box(compute_modularity_alignment(
+                &in_small, &m_small, &opt_small, q_small, 1.0,
+            ));
+        },
+        || {
+            black_box(compute_modularity_alignment(
+                &in_large, &m_large, &opt_large, q_large, 1.0,
+            ));
+        },
+    );
+    assert!(small_secs >= MIN_SMALL_SECS, "small_secs={small_secs}");
+    let ratio = large_secs / small_secs;
+    assert!(
+        ratio < 3.0,
+        "comb-chain bipartite matching must scale sub-quadratically (2x comb size): ratio={ratio:.2} (small={small_secs:.4}s, large={large_secs:.4}s)"
+    );
+}
