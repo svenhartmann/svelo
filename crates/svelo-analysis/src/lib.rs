@@ -28,6 +28,8 @@ mod clustering_louvain_tests;
 mod clustering_sim_bridge_tests;
 mod cuts;
 mod cycles;
+#[cfg(test)]
+mod decoupling_level_tests;
 mod derive;
 mod dsm;
 mod fitness_deps;
