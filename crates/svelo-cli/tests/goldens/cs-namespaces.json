@@ -141,11 +141,31 @@
         ]
       }
     ],
+    "core_periphery": {
+      "control": 1,
+      "control_share": 0.16666666666666666,
+      "core": 2,
+      "core_share": 0.3333333333333333,
+      "isolated": 3,
+      "isolated_share": 0.5,
+      "periphery": 0,
+      "periphery_share": 0.0,
+      "shared": 0,
+      "shared_share": 0.0,
+      "total": 6
+    },
     "debt": {
       "by_kind": {},
       "loc": 53,
       "markers": 0,
       "per_kloc": 0.0
+    },
+    "decoupling_level": {
+      "design_rule_nodes": 2,
+      "dl": 0.9444444444444444,
+      "independent_modules": 4,
+      "layers": 2,
+      "total_nodes": 6
     },
     "dependencies": null,
     "health": {
@@ -221,6 +241,11 @@
         "to": "Magenta/Magenta.cs"
       }
     ],
+    "system_propagation_cost": {
+      "ccd": 10,
+      "nodes": 6,
+      "pc": 0.2777777777777778
+    },
     "tangledness": {
       "quote": 0.3333333333333333,
       "tangled_nodes": 2,

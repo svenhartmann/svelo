@@ -106,11 +106,31 @@
         ]
       }
     ],
+    "core_periphery": {
+      "control": 4,
+      "control_share": 0.5,
+      "core": 0,
+      "core_share": 0.0,
+      "isolated": 0,
+      "isolated_share": 0.0,
+      "periphery": 1,
+      "periphery_share": 0.125,
+      "shared": 3,
+      "shared_share": 0.375,
+      "total": 8
+    },
     "debt": {
       "by_kind": {},
       "loc": 47,
       "markers": 0,
       "per_kloc": 0.0
+    },
+    "decoupling_level": {
+      "design_rule_nodes": 5,
+      "dl": 0.71875,
+      "independent_modules": 3,
+      "layers": 5,
+      "total_nodes": 8
     },
     "dependencies": null,
     "health": {
@@ -180,6 +200,11 @@
       }
     ],
     "sdp_violations": [],
+    "system_propagation_cost": {
+      "ccd": 26,
+      "nodes": 8,
+      "pc": 0.40625
+    },
     "tangledness": {
       "quote": 0.0,
       "tangled_nodes": 0,

@@ -28,6 +28,9 @@ mod clustering_louvain_tests;
 mod clustering_sim_bridge_tests;
 mod cuts;
 mod cycles;
+mod decoupling_level;
+#[cfg(test)]
+mod decoupling_level_tests;
 mod derive;
 mod dsm;
 mod fitness_deps;
@@ -86,6 +89,9 @@ mod scc;
 mod sdp;
 mod simulate;
 mod simulate_add;
+mod structural_smells;
+#[cfg(test)]
+mod structural_smells_tests;
 mod tangles;
 mod testability;
 #[cfg(test)]
@@ -101,14 +107,15 @@ pub use clustering::{
     ClusterOwnershipAlignment, ClusterProposal, ClusterSimulationPreview, ClusteringConfig,
     ClusteringInput, ClusteringReport, CoChangePairWeight, CoChangeSignalInput, ConwayAlignment,
     ConwaySummary, CrossClusterSharedTable, DEFAULT_EPISTEMIC_NOTE, DEFAULT_MAX_LEVELS,
-    DEFAULT_MAX_LOCAL_SWEEPS, MAX_RESOLUTION, MIN_MODULARITY_GAIN, MIN_RESOLUTION, NodeOwnership,
-    NodeTableUse, OwnerClusterSplit, OwnerShare, OwnershipSignalInput, RehomeSimulationPreview,
-    SharedTableSeverity, SharedTablesSignalInput, SignalAvailability, SignalBreakdown, SignalKind,
-    SignalStatus, SimulationContext, SkippedRehomeMove, TableRef, TableTouchKind,
-    cluster_bounded_contexts,
+    DEFAULT_MAX_LOCAL_SWEEPS, MAX_RESOLUTION, MIN_MODULARITY_GAIN, MIN_RESOLUTION,
+    ModularityAlignment, NodeOwnership, NodeTableUse, OwnerClusterSplit, OwnerShare,
+    OwnershipSignalInput, RehomeSimulationPreview, SharedTableSeverity, SharedTablesSignalInput,
+    SignalAvailability, SignalBreakdown, SignalKind, SignalStatus, SimulationContext,
+    SkippedRehomeMove, TableRef, TableTouchKind, cluster_bounded_contexts,
 };
 pub use cuts::suggest_cuts;
 pub use cycles::{CycleSample, DEFAULT_EDGE_BUDGET, sample_cycles, sample_cycles_bounded};
+pub use decoupling_level::{decoupling_level, decoupling_level_with_sccs};
 pub use derive::{DerivedLayers, infer_layers, suggest_depth};
 pub use dsm::dsm_layout;
 pub use fitness_deps::{
@@ -128,7 +135,10 @@ pub use package_cycle::{
     CycleDirection, CycleWitness, PackageCycleExplanation, ScopeCounts, SourceScope, WitnessEdge,
     explain_package_cycle, source_scope,
 };
-pub use pc::{propagation_cost, propagation_cost_with_sccs};
+pub use pc::{
+    propagation_cost, propagation_cost_with_sccs, system_propagation_cost,
+    system_propagation_cost_with_sccs,
+};
 pub use plan_validation::{
     PlanFinding, PlanFindingKind, PlanRules, PlanStatus, PlanValidation, ReviewGateComparison,
     validate_plan,
@@ -153,6 +163,9 @@ pub use rules::{check_dependency_rules, check_orphans, validate_dependency_rules
 pub use scc::{Scc, find_sccs, index_sccs};
 pub use sdp::sdp_violations;
 pub use simulate::{SimDelta, SimNodeKind, SimOp, apply_ops, simulate, simulate_applied};
+pub use structural_smells::{
+    MAX_HUB_LIKE, core_periphery, core_periphery_with_sccs, hub_like_dependencies,
+};
 pub use tangles::{hub_gini, tangledness, tangledness_with_sccs};
 pub use testability::{
     HIGH_CONCRETE_FAN_OUT_THRESHOLD, HIGH_FAN_IN_THRESHOLD, RULE_HIGH_CONCRETE_FAN_OUT,

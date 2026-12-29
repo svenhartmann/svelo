@@ -24,8 +24,10 @@ pub use svelo_core::ReviewKpis;
 
 use crate::dep_inventory::dependency_inventory_with_excludes as dep_inventory;
 use svelo_analysis::{
-    Scc, find_sccs, health_index, hub_gini, infer_layers, layer_drift, leaky_encapsulation,
-    propagation_cost_with_sccs, sdp_violations, tangledness_with_sccs,
+    Scc, core_periphery_with_sccs, decoupling_level_with_sccs, find_sccs, health_index, hub_gini,
+    hub_like_dependencies, infer_layers, layer_drift, leaky_encapsulation,
+    propagation_cost_with_sccs, sdp_violations, system_propagation_cost_with_sccs,
+    tangledness_with_sccs,
 };
 use svelo_core::{
     ApiSurface, Config, Cut, DebtDensity, DebtMarker, Graph, HealthIndex, HealthWeights,
@@ -185,6 +187,10 @@ pub(crate) fn compute_review_kpis_with_view(
         risk_gaps,
         dependencies,
         health: Some(health),
+        system_propagation_cost: Some(system_propagation_cost_with_sccs(view, sccs)),
+        decoupling_level: Some(decoupling_level_with_sccs(view, sccs)),
+        core_periphery: Some(core_periphery_with_sccs(view, sccs)),
+        hub_like_dependencies: hub_like_dependencies(view),
     })
 }
 
@@ -238,6 +244,10 @@ pub(crate) fn compute_review_kpis_historical(
         risk_gaps: Vec::new(),
         dependencies: None,
         health: Some(health),
+        system_propagation_cost: Some(system_propagation_cost_with_sccs(view, sccs)),
+        decoupling_level: Some(decoupling_level_with_sccs(view, sccs)),
+        core_periphery: Some(core_periphery_with_sccs(view, sccs)),
+        hub_like_dependencies: hub_like_dependencies(view),
     }
 }
 

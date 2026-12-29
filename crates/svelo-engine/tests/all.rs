@@ -23,6 +23,7 @@ mod kotlin_calls;
 mod lang_parity;
 mod measurement_runs;
 mod metric_gates;
+mod metric_validation;
 mod mutation_report;
 mod non_utf8_sources;
 mod ownership_rules;

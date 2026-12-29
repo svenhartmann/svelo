@@ -190,9 +190,10 @@ pub use review::{
     SourceEvidence,
 };
 pub use review_kpi::{
-    ApiSurface, DebtDensity, DebtMarker, DependencyInventory, ExternalDependency, HealthIndex,
-    HealthLevel, HealthWeights, HubGini, LayerDrift, Leak, MarkerKind, PropagationCost, ReviewKpis,
-    RiskCoverageGap, SdpViolation, Tangledness, Visibility, ZoneStats,
+    ApiSurface, CorePeriphery, DebtDensity, DebtMarker, DecouplingLevel, DependencyInventory,
+    ExternalDependency, HealthIndex, HealthLevel, HealthWeights, HubGini, HubLikeDependency,
+    LayerDrift, Leak, MarkerKind, PropagationCost, ReviewKpis, RiskCoverageGap, SdpViolation,
+    SystemPropagationCost, Tangledness, Visibility, ZoneStats,
 };
 pub use review_session::{DecisionKind, FindingRef, ReviewDecision, ReviewRegister};
 pub use rules::{

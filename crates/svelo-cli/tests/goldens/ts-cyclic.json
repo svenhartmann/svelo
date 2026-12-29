@@ -211,11 +211,31 @@
         ]
       }
     ],
+    "core_periphery": {
+      "control": 1,
+      "control_share": 0.125,
+      "core": 5,
+      "core_share": 0.625,
+      "isolated": 0,
+      "isolated_share": 0.0,
+      "periphery": 2,
+      "periphery_share": 0.25,
+      "shared": 0,
+      "shared_share": 0.0,
+      "total": 8
+    },
     "debt": {
       "by_kind": {},
       "loc": 46,
       "markers": 0,
       "per_kloc": 0.0
+    },
+    "decoupling_level": {
+      "design_rule_nodes": 7,
+      "dl": 0.875,
+      "independent_modules": 1,
+      "layers": 3,
+      "total_nodes": 8
     },
     "dependencies": null,
     "health": {
@@ -319,6 +339,11 @@
         "to": "d/delta.ts"
       }
     ],
+    "system_propagation_cost": {
+      "ccd": 24,
+      "nodes": 8,
+      "pc": 0.375
+    },
     "tangledness": {
       "quote": 0.625,
       "tangled_nodes": 5,

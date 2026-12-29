@@ -5,7 +5,7 @@ These tools support development and release verification. Normal CLI and desktop
 | Directory | Purpose |
 | --- | --- |
 | `integration/` | CLI, MCP, language analysis and example integration tests. |
-| `benchmarks/` | Context-token measurements, baseline capture, cases and their tests. |
+| `benchmarks/` | Context-token measurements, baseline capture, cross-tool metric validation (`validate_metrics.py`), cases and their tests. |
 | `checks/` | Repository architecture checks and their tests. |
 | `hooks/` | Git pre-commit hook that runs `svelo check` and a compactness ratchet for methods and classes on the staged files, with its test. |
 | `release/` | Release packaging, verification, smoke tests, malware scans and report generation, with their tests. |
@@ -16,6 +16,7 @@ These tools support development and release verification. Normal CLI and desktop
 python3 scripts/checks/check_architecture.py
 node scripts/integration/test_service_shop.js target/debug/svelo
 python3 scripts/integration/smoke_cli.py target/debug/svelo --db
+python3 scripts/benchmarks/validate_metrics.py --svelo target/debug/svelo --format text
 ```
 
 Run Python unit tests separately by directory so each suite can import its adjacent helpers:

@@ -458,6 +458,7 @@ mod tests {
             risk_gaps: vec![],
             dependencies: None,
             health: None,
+            ..Default::default()
         }
     }
 

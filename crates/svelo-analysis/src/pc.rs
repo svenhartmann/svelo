@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use svelo_core::{Graph, NodeId, PropagationCost};
+use svelo_core::{Graph, NodeId, PropagationCost, SystemPropagationCost};
 
 use crate::scc::{Scc, find_sccs};
 
@@ -65,6 +65,28 @@ pub fn propagation_cost_with_sccs(graph: &Graph, sccs: &[Scc]) -> Vec<Propagatio
             }
         })
         .collect()
+}
+
+/// Global MacCormack System Propagation Cost over all nodes of `graph` (R1).
+///
+/// Computes `ccd` via [`crate::lakos::lakos_metrics_with_sccs`] and divides by
+/// `nodes * nodes` (`0.0` for an empty graph). Unlike [`propagation_cost`],
+/// this measures global reachability even for acyclic graphs.
+pub fn system_propagation_cost(graph: &Graph) -> SystemPropagationCost {
+    system_propagation_cost_with_sccs(graph, &find_sccs(graph))
+}
+
+/// Global MacCormack System Propagation Cost, reusing precomputed `sccs`.
+pub fn system_propagation_cost_with_sccs(graph: &Graph, sccs: &[Scc]) -> SystemPropagationCost {
+    let nodes = graph.nodes.len();
+    let (ccd, _, _) = crate::lakos::lakos_metrics_with_sccs(graph, sccs);
+    let pc = if nodes == 0 {
+        0.0
+    } else {
+        let nf = nodes as f64;
+        ccd as f64 / (nf * nf)
+    };
+    SystemPropagationCost { ccd, nodes, pc }
 }
 
 fn count_affected(
@@ -161,5 +183,102 @@ mod tests {
     fn signature_is_stable() {
         let f: fn(&Graph) -> Vec<PropagationCost> = propagation_cost;
         let _ = f;
+    }
+
+    #[test]
+    fn system_pc_empty_and_isolated_nodes() {
+        // SPEC: R1
+        let empty = system_propagation_cost(&graph(&[], &[]));
+        assert_eq!(empty.ccd, 0);
+        assert_eq!(empty.nodes, 0);
+        assert_eq!(empty.pc, 0.0);
+
+        let single = system_propagation_cost(&graph(&["a"], &[]));
+        assert_eq!(single.ccd, 1);
+        assert_eq!(single.nodes, 1);
+        assert!((single.pc - 1.0).abs() < 1e-12, "pc {}", single.pc);
+
+        let isolated = graph(&["a", "b", "c", "d", "e"], &[]);
+        let spc = system_propagation_cost(&isolated);
+        assert_eq!(spc.ccd, 5);
+        assert_eq!(spc.nodes, 5);
+        assert!((spc.pc - 1.0 / 5.0).abs() < 1e-12, "pc {}", spc.pc);
+        assert!(propagation_cost(&isolated).is_empty());
+    }
+
+    #[test]
+    fn system_pc_chain_of_four() {
+        // SPEC: R1
+        // a -> b -> c -> d: CCD = 4 + 3 + 2 + 1 = 10, N = 4 => PC = 10 / 16 = 0.625.
+        let g = graph(&["a", "b", "c", "d"], &[("a", "b"), ("b", "c"), ("c", "d")]);
+        let spc = system_propagation_cost(&g);
+        assert_eq!(spc.ccd, 10);
+        assert_eq!(spc.nodes, 4);
+        assert!((spc.pc - 0.625).abs() < 1e-12, "pc {}", spc.pc);
+        assert!(propagation_cost(&g).is_empty());
+    }
+
+    #[test]
+    fn system_pc_full_cycle_of_four() {
+        // SPEC: R1
+        // a -> b -> c -> d -> a: every node reaches all 4 => CCD = 16, PC = 1.0.
+        let g = graph(
+            &["a", "b", "c", "d"],
+            &[("a", "b"), ("b", "c"), ("c", "d"), ("d", "a")],
+        );
+        let spc = system_propagation_cost(&g);
+        assert_eq!(spc.ccd, 16);
+        assert_eq!(spc.nodes, 4);
+        assert!((spc.pc - 1.0).abs() < 1e-12, "pc {}", spc.pc);
+
+        let sccs = find_sccs(&g);
+        assert_eq!(system_propagation_cost_with_sccs(&g, &sccs), spc);
+        let cyclic = propagation_cost(&g);
+        assert_eq!(cyclic.len(), 1);
+        assert_eq!((cyclic[0].affected, cyclic[0].total), (4, 4));
+    }
+
+    #[test]
+    fn system_pc_twenty_five_nodes_ccd_129() {
+        // SPEC: R1
+        // 25-node acyclic DAG with CCD = 129:
+        // chain n04->n03->n02->n01->n00 (15), 18 leaves n05..=n22 -> n04 (108),
+        // n23 -> n03 (5), isolated n24 (1) => CCD = 129, PC = 129 / 625 = 0.2064.
+        let names: Vec<String> = (0..25).map(|i| format!("n{i:02}")).collect();
+        let node_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut edges: Vec<(&str, &str)> = vec![
+            ("n01", "n00"),
+            ("n02", "n01"),
+            ("n03", "n02"),
+            ("n04", "n03"),
+            ("n23", "n03"),
+        ];
+        for name in &node_refs[5..23] {
+            edges.push((*name, "n04"));
+        }
+        let g = graph(&node_refs, &edges);
+        let spc = system_propagation_cost(&g);
+        assert_eq!(spc.ccd, 129);
+        assert_eq!(spc.nodes, 25);
+        assert!((spc.pc - 129.0 / 625.0).abs() < 1e-12, "pc {}", spc.pc);
+        assert!((spc.pc - 0.2064).abs() < 1e-12, "pc {}", spc.pc);
+        assert!(propagation_cost(&g).is_empty());
+    }
+
+    #[test]
+    fn system_pc_signatures_and_with_sccs_parity() {
+        // SPEC: R1
+        let f1: fn(&Graph) -> svelo_core::SystemPropagationCost = system_propagation_cost;
+        let f2: fn(&Graph, &[Scc]) -> svelo_core::SystemPropagationCost =
+            system_propagation_cost_with_sccs;
+        let g = graph(&["a", "b", "c"], &[("a", "b"), ("b", "a"), ("b", "c")]);
+        let sccs = find_sccs(&g);
+        let direct = f1(&g);
+        let cached = f2(&g, &sccs);
+        assert_eq!(direct, cached);
+        // {a,b} reach {a,b,c} (3 each), c reaches {c} (1) => CCD = 7, N = 3.
+        assert_eq!(direct.ccd, 7);
+        assert_eq!(direct.nodes, 3);
+        assert!((direct.pc - 7.0 / 9.0).abs() < 1e-12, "pc {}", direct.pc);
     }
 }
