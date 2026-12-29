@@ -53,6 +53,8 @@ mod structurizr;
 #[cfg(test)]
 mod test_graphs;
 mod text;
+#[cfg(test)]
+mod text_tests;
 
 pub use arc42::{
     Arc42Blocks, Arc42Chapter, Arc42Context, Arc42Document, Arc42Inputs, render_arc42,

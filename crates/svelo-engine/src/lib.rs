@@ -132,6 +132,8 @@ pub use incremental_check::{
 mod evidence_import;
 pub mod impact;
 mod kpi_payload;
+#[cfg(test)]
+mod kpi_payload_tests;
 mod mutation_report;
 mod ownership;
 mod patterns;
