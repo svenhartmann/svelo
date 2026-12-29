@@ -704,5 +704,246 @@ class SecurityHygieneTests(unittest.TestCase):
         self.assertTrue(has_cap, "validate_metrics.py must define MAX_OUTPUT_BYTES")
 
 
+class SecurityHardeningTests(unittest.TestCase):
+    @staticmethod
+    def _write_custom_stub(directory, body):
+        return _write_executable(Path(directory) / "custom_svelo.py", body)
+
+    @staticmethod
+    def _wait_pid_gone(pid, timeout=1.5):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            except PermissionError:
+                return False
+            time.sleep(0.05)
+        return False
+
+    @staticmethod
+    def _kill_pid_quiet(pid):
+        import signal as _signal
+
+        try:
+            os.kill(pid, _signal.SIGKILL)
+        except OSError:
+            pass
+
+    # SPEC: R7
+    def test_rejects_trailing_newline_and_control_chars_in_live_url_and_ref(self):
+        bad_entries = (
+            {"id": "url-nl", "url": "https://github.com/google/gson\n", "ref": "v1.0", "module_depth": 1},
+            {"id": "url-git-nl", "url": "https://github.com/google/gson.git\n", "ref": "v1.0", "module_depth": 1},
+            {"id": "ref-nl", "url": "https://github.com/google/gson.git", "ref": "v1.0\n", "module_depth": 1},
+            {"id": "ref-del", "url": "https://github.com/google/gson.git", "ref": "v1.0\x7f", "module_depth": 1},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = _write_stub(tmp)
+            git_marker = Path(tmp) / "git_invoked.flag"
+            fake_bin = Path(tmp) / "bin"
+            fake_bin.mkdir()
+            _write_executable(fake_bin / "git", f"#!/bin/sh\necho invoked > '{git_marker}'\nexit 99\n")
+            env = {"PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
+            for entry in bad_entries:
+                with self.subTest(case=entry["id"]):
+                    git_marker.unlink(missing_ok=True)
+                    cases = _write_cases(tmp, live=[entry])
+                    proc = _run_runner(["--svelo", str(stub), "--cases", str(cases), "--live"], extra_env=env)
+                    self.assertNotEqual(proc.returncode, 0, f"accepted {entry}")
+                    self.assertNotIn("Traceback", proc.stderr)
+                    self.assertFalse(git_marker.exists(), f"git ran on {entry}")
+
+    # SPEC: R7
+    def test_handles_json_overflow_deep_nesting_and_huge_int_without_traceback(self):
+        stub_body = (
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "mode = os.environ['ADV_MODE']\n"
+            "cmd = sys.argv[1]\n"
+            "if mode == 'deep_json':\n"
+            "    sys.stdout.write('[' * 5000 + ']' * 5000)\n"
+            "elif mode == 'huge_int':\n"
+            "    sys.stdout.write('{\"summary\": {\"ccd\": ' + '9' * 5000 + '}}')\n"
+            "elif cmd == 'dsm':\n"
+            "    sys.stdout.write(json.dumps({'order': ['a.ts'], 'cells': []}))\n"
+            "else:\n"
+            "    sys.stdout.write('{\"summary\": {\"ccd\": 1, \"acd\": ' + '1' + '0' * 400 + ', \"nccd\": 1.0}, '\n"
+            "        '\"review_kpis\": {\"system_propagation_cost\": {\"ccd\": 1, \"nodes\": 1, \"pc\": 1.0}, '\n"
+            "        '\"decoupling_level\": {\"dl\": 1.0, \"independent_modules\": 1, \"design_rule_nodes\": 0, \"layers\": 1, \"total_nodes\": 1}, '\n"
+            "        '\"core_periphery\": {\"core\": 0, \"shared\": 0, \"control\": 0, \"periphery\": 0, \"isolated\": 1, \"total\": 1, '\n"
+            "        '\"core_share\": 0.0, \"shared_share\": 0.0, \"control_share\": 0.0, \"periphery_share\": 0.0, \"isolated_share\": 1.0}, '\n"
+            "        '\"hub_like_dependencies\": [], \"tangledness\": {\"tangled_nodes\": 0, \"total\": 1, \"quote\": 0.0}, '\n"
+            "        '\"hub_gini\": {\"gini\": 0.0, \"top_share\": 0.0}, \"sdp_violations\": []}}')\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = self._write_custom_stub(tmp, stub_body)
+            cases = _write_cases(
+                tmp,
+                offline=[{"id": "lakos-chain", "path": "fixtures/metric-validation/lakos-chain", "module_depth": 1}],
+            )
+            for mode in ("overflow_float", "deep_json", "huge_int"):
+                with self.subTest(mode=mode):
+                    proc = _run_runner(
+                        ["--svelo", str(stub), "--cases", str(cases)],
+                        extra_env={"ADV_MODE": mode},
+                    )
+                    self.assertNotEqual(proc.returncode, 0, f"{mode} must fail cleanly")
+                    self.assertNotIn("Traceback", proc.stderr, proc.stderr)
+                    self.assertNotIn("Traceback", proc.stdout, proc.stdout)
+                    self.assertIn("error:", proc.stderr.lower(), proc.stderr)
+
+    # SPEC: R7
+    def test_rejects_oversize_and_deeply_nested_cases_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = _write_stub(tmp)
+            marker = Path(tmp) / "stub_invoked.flag"
+            oversize = Path(tmp) / "oversize_cases.json"
+            payload = {
+                "offline": [{"id": "lakos-chain", "path": "fixtures/metric-validation/lakos-chain", "module_depth": 1}],
+                "live": [],
+                "pad": "x" * (1024 * 1024 + 4096),
+            }
+            oversize.write_text(json.dumps(payload), encoding="utf-8")
+            proc = _run_runner(
+                ["--svelo", str(stub), "--cases", str(oversize)],
+                extra_env={"SVELO_STUB_MARKER": str(marker)},
+            )
+            self.assertNotEqual(proc.returncode, 0, "oversize --cases must be rejected")
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertFalse(marker.exists(), "stub ran on oversize --cases file")
+            self.assertIn("error:", proc.stderr.lower())
+
+            nested = Path(tmp) / "nested_cases.json"
+            nested.write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
+            proc2 = _run_runner(["--svelo", str(stub), "--cases", str(nested)])
+            self.assertNotEqual(proc2.returncode, 0, "deeply nested --cases must be rejected")
+            self.assertNotIn("Traceback", proc2.stderr)
+            self.assertIn("error:", proc2.stderr.lower())
+
+    # SPEC: R7
+    def test_rejects_oversize_graph_nodes_and_edges_and_uses_set_bit_iteration(self):
+        stub_body = (
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "mode = os.environ['GRAPH_MODE']\n"
+            "if sys.argv[1] == 'dsm':\n"
+            "    if mode == 'nodes':\n"
+            "        doc = {'order': [f'n{i}' for i in range(10001)], 'cells': []}\n"
+            "    else:\n"
+            "        doc = {'order': ['a', 'b', 'c'], 'cells': [[0, 1, 1, False]] * 200001}\n"
+            "    sys.stdout.write(json.dumps(doc))\n"
+            "else:\n"
+            "    sys.stdout.write(json.dumps({'summary': {'ccd': 0, 'acd': 0.0, 'nccd': 0.0}, 'review_kpis': {}}))\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = self._write_custom_stub(tmp, stub_body)
+            cases = _write_cases(
+                tmp,
+                offline=[{"id": "lakos-chain", "path": "fixtures/metric-validation/lakos-chain", "module_depth": 1}],
+            )
+            for mode in ("nodes", "edges"):
+                with self.subTest(cap=mode):
+                    proc = _run_runner(
+                        ["--svelo", str(stub), "--cases", str(cases)],
+                        extra_env={"GRAPH_MODE": mode},
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertNotIn("Traceback", proc.stderr)
+                    err = proc.stderr.lower()
+                    self.assertIn("error:", err, proc.stderr)
+                    self.assertTrue(
+                        any(w in err for w in ("max_graph", "exceed", "limit", "cap")),
+                        f"expected graph cap error, got: {proc.stderr}",
+                    )
+        tree = ast.parse(RUNNER_PATH.read_text(encoding="utf-8"), filename=str(RUNNER_PATH))
+        mask_fn = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_mask_node_count"
+        )
+        calls = [
+            n.func.attr for n in ast.walk(mask_fn)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+        ]
+        self.assertIn("bit_length", calls, "_mask_node_count must iterate set bits via bit_length()")
+
+    # SPEC: R7
+    def test_live_git_clone_passes_hardening_config_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = _write_stub(tmp)
+            argv_log = Path(tmp) / "git_argv.json"
+            fake_bin = Path(tmp) / "bin"
+            fake_bin.mkdir()
+            _write_executable(
+                fake_bin / "git",
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "from pathlib import Path\n"
+                "Path(os.environ['GIT_ARGV_LOG']).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+                "sys.exit(1)\n",
+            )
+            cases = _write_cases(
+                tmp,
+                live=[{"id": "gson", "url": "https://github.com/google/gson.git", "ref": "gson-parent-2.11.0", "module_depth": 1}],
+            )
+            env = {
+                "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
+                "GIT_ARGV_LOG": str(argv_log),
+            }
+            _run_runner(["--svelo", str(stub), "--cases", str(cases), "--live"], extra_env=env)
+            self.assertTrue(argv_log.is_file(), "fake git was not invoked")
+            argv = json.loads(argv_log.read_text(encoding="utf-8"))
+            self.assertIn("clone", argv)
+            prefix = argv[: argv.index("clone")]
+            pairs = list(zip(prefix, prefix[1:]))
+            for cfg in (
+                "http.followRedirects=false",
+                "protocol.allow=never",
+                "protocol.https.allow=always",
+                "core.symlinks=false",
+                "submodule.recurse=false",
+            ):
+                self.assertIn(("-c", cfg), pairs, f"missing git hardening `-c {cfg}` in {argv}")
+
+    # SPEC: R7
+    def test_terminates_entire_process_group_on_timeout_and_output_cap(self):
+        stub_body = (
+            "#!/usr/bin/env python3\n"
+            "import os, subprocess, sys, time\n"
+            "from pathlib import Path\n"
+            "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            "Path(os.environ['CHILD_PID_FILE']).write_text(str(child.pid), encoding='utf-8')\n"
+            "if os.environ['PG_MODE'] == 'timeout':\n"
+            "    time.sleep(30)\n"
+            "else:\n"
+            "    chunk = b' ' * 65536\n"
+            "    for _ in range(260):\n"
+            "        sys.stdout.buffer.write(chunk)\n"
+            "        sys.stdout.buffer.flush()\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = self._write_custom_stub(tmp, stub_body)
+            cases = _write_cases(
+                tmp,
+                offline=[{"id": "lakos-chain", "path": "fixtures/metric-validation/lakos-chain", "module_depth": 1}],
+            )
+            for mode, extra_args in (("timeout", ["--timeout", "1"]), ("oversize", [])):
+                with self.subTest(mode=mode):
+                    pid_file = Path(tmp) / f"child_{mode}.pid"
+                    proc = _run_runner(
+                        ["--svelo", str(stub), "--cases", str(cases), *extra_args],
+                        extra_env={"PG_MODE": mode, "CHILD_PID_FILE": str(pid_file)},
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertTrue(pid_file.is_file(), f"child pid file missing in {mode}")
+                    child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+                    try:
+                        dead = self._wait_pid_gone(child_pid)
+                        self.assertTrue(dead, f"orphan child {child_pid} survived {mode}")
+                    finally:
+                        self._kill_pid_quiet(child_pid)
+
+
 if __name__ == "__main__":
     unittest.main()
