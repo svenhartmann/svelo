@@ -1,5 +1,6 @@
 //! Deterministic multi-signal bounded-context clustering (ADR 0034).
 
+pub(crate) mod alignment;
 #[cfg(test)]
 mod alignment_tests;
 pub(crate) mod explain;
@@ -12,6 +13,7 @@ pub(crate) mod sim_bridge;
 use serde::{Deserialize, Serialize};
 use svelo_core::SveloError;
 
+pub use alignment::ModularityAlignment;
 pub use explain::{
     ClusterCutEdge, ClusterOwnershipAlignment, ConwayAlignment, ConwaySummary,
     CrossClusterSharedTable, OwnerClusterSplit, OwnerShare, SharedTableSeverity, SignalBreakdown,
@@ -68,6 +70,8 @@ pub struct ClusteringReport {
     pub shared_tables: Vec<CrossClusterSharedTable>,
     pub conway_summary: ConwaySummary,
     pub decomposition_sim: ClusterSimulationPreview,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<ModularityAlignment>,
 }
 
 /// Run deterministic multi-signal Leiden-refined Louvain clustering on the
@@ -97,6 +101,13 @@ pub fn cluster_bounded_contexts(
     let cut_refs: Vec<&[ClusterCutEdge]> =
         explains.iter().map(|e| e.cut_edges.as_slice()).collect();
     let sims = sim_bridge::build_simulation_previews(input, &matrix, &out.clusters, &cut_refs)?;
+    let alignment = alignment::compute_modularity_alignment(
+        input,
+        &matrix,
+        &out.clusters,
+        out.modularity_q,
+        config.resolution,
+    );
 
     let clusters = assemble_clusters(
         &matrix.node_names,
@@ -123,6 +134,7 @@ pub fn cluster_bounded_contexts(
         shared_tables,
         conway_summary,
         decomposition_sim: sims.decomposition,
+        alignment,
     })
 }
 
