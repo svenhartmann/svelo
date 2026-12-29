@@ -1,0 +1,384 @@
+//! Static testability section (`Section::Testability`, R5) for the Quality tab.
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    use serde_json::Value;
+    use svelo_engine::analysis::{
+        RULE_HIGH_CONCRETE_FAN_OUT, RULE_UNTESTED_MODULE, TESTABILITY_LIMITATION,
+        TestabilityFinding, TestabilityReport,
+    };
+    use svelo_engine::core::{QualitySubAttribute, Severity};
+
+    use super::{finding_card, records, rows as testability_rows, status, summary_card};
+    use crate::export::{QualityFilters, QualityInput, quality_snapshot};
+    use crate::quality_ui::card::{Card, Kind};
+    use crate::quality_ui::empty;
+    use crate::quality_ui::inputs::{Inputs, source as graph_source};
+    use crate::quality_ui::notes::Section;
+    use crate::quality_ui::rows::{self, NodeInfo, Scope, Source};
+    use crate::tab_support::{Texts, texts_check};
+
+    fn sample_finding(rule: &str, node: &str, message: &str) -> TestabilityFinding {
+        TestabilityFinding {
+            id: format!("{rule}:{node}"),
+            rule: rule.into(),
+            node: node.into(),
+            severity: Severity::Warning,
+            sub_attribute: QualitySubAttribute::Testability,
+            message: message.into(),
+            fingerprint: format!("fp-{node}"),
+        }
+    }
+
+    fn sample_source() -> Source {
+        let node = |name: &str, parent: Option<usize>, module: bool| NodeInfo {
+            name: name.into(),
+            parent,
+            module,
+        };
+        Source {
+            nodes: vec![
+                node("a/", None, true),
+                node("a/untested.rs", Some(0), false),
+                node("b/", None, true),
+                node("b/coupled.rs", Some(2), false),
+            ],
+            edges: Vec::new(),
+            files: vec![
+                (1, "crates/demo/src/a/untested.rs".into()),
+                (3, "crates/demo/src/b/coupled.rs".into()),
+            ],
+        }
+    }
+
+    fn card_text(card: &Card) -> String {
+        let mut parts = vec![card.title.clone()];
+        parts.extend(card.metrics.iter().cloned());
+        let plain = card.plain_text();
+        if !plain.is_empty() {
+            parts.push(plain);
+        }
+        parts.join("\n")
+    }
+
+    fn test_inputs(testability: TestabilityReport) -> Inputs {
+        let root = Path::new("/nonexistent-svelo-root");
+        let graph = svelo_engine::core::GraphBuilder::new().build(root.display().to_string());
+        let config = svelo_engine::core::Config::default();
+        let sources = svelo_engine::core::ReviewSources::default();
+        let calls = svelo_engine::analyze_calls(root, &config);
+        Inputs {
+            source: graph_source(&graph, &sources),
+            code: svelo_engine::code_metrics(&calls),
+            knowledge: None,
+            measurements: svelo_engine::read_measurement_runs(root),
+            cohesion: svelo_engine::analyze_cohesion(&graph, None),
+            history: svelo_engine::read_quality_history(root),
+            tests: svelo_engine::read_test_evidence(root, &config, &graph),
+            mutations: svelo_engine::read_mutations(root, &config, &graph),
+            duplicates: svelo_engine::read_duplicates(root, &config, &graph),
+            findings: svelo_engine::read_quality_findings(root, &config, &graph),
+            testability,
+        }
+    }
+
+    fn extract_view_combobox_labels(slint: &str) -> Vec<String> {
+        let start = slint
+            .find("@tr(\"Class heatmap\")")
+            .expect("View ComboBox model start");
+        let tail = &slint[start..];
+        let end = tail.find("];").expect("View ComboBox model end");
+        let block = &tail[..end];
+        let mut labels = Vec::new();
+        let mut rest = block;
+        while let Some(pos) = rest.find("@tr(\"") {
+            let after = &rest[pos + 5..];
+            let close = after.find('"').expect("closing quote in @tr");
+            labels.push(after[..close].to_string());
+            rest = &after[close + 1..];
+        }
+        labels
+    }
+
+    // SPEC: R5
+    #[test]
+    fn section_testability_is_twelfth_without_shifting_findings() {
+        assert_eq!(Section::ALL.len(), 12);
+        assert_eq!(Section::ALL[10], Section::Findings);
+        assert_eq!(Section::Findings.index(), 10);
+        assert_eq!(Section::ALL[11], Section::Testability);
+        assert_eq!(Section::Testability.index(), 11);
+        assert_eq!(Section::Testability.key(), "testability");
+        assert!(Section::Testability.command().is_none());
+
+        // Snapshot route parsing for SVELO_DESKTOP_QUALITY=testability[&query=...]
+        let route = "testability&query=coupled";
+        let key = route.split('&').next().unwrap_or("");
+        assert_eq!(
+            Section::ALL.iter().find(|s| s.key() == key).copied(),
+            Some(Section::Testability)
+        );
+
+        let en = Section::Testability.description(&Texts::default());
+        let de = Section::Testability.description(&Texts::german());
+        assert!(!en.is_empty());
+        assert_ne!(
+            de, en,
+            "Section::Testability description must be translated"
+        );
+    }
+
+    // SPEC: R5
+    #[test]
+    fn zero_production_modules_shows_empty_state_without_cli_command() {
+        let report = TestabilityReport {
+            production_modules: 0,
+            modules_with_tests: 0,
+            untested_high_fan_in: 0,
+            high_concrete_fan_out: 0,
+            limitation: TESTABILITY_LIMITATION.into(),
+            findings: Vec::new(),
+        };
+        assert_eq!(status(&report), "unavailable");
+        assert_eq!(
+            records(
+                &Texts::default(),
+                &BTreeSet::new(),
+                &report,
+                &Scope::default(),
+                "",
+                20,
+            ),
+            (0, Vec::new())
+        );
+
+        let inputs = test_inputs(report);
+        let en = empty::of(&Texts::default(), &inputs, Section::Testability);
+        let de = empty::of(&Texts::german(), &inputs, Section::Testability);
+        assert!(!en.title.is_empty() && !en.reason.is_empty());
+        assert!(en.command.is_empty(), "built-in section has no CLI command");
+        assert_ne!(de.title, en.title, "German empty title");
+        assert_ne!(de.reason, en.reason, "German empty reason");
+        assert!(de.command.is_empty());
+    }
+
+    // SPEC: R5
+    #[test]
+    fn zero_findings_with_production_modules_renders_kpis_and_limitation_without_score() {
+        let make = |untested, high_fo| TestabilityReport {
+            production_modules: 17,
+            modules_with_tests: 11,
+            untested_high_fan_in: untested,
+            high_concrete_fan_out: high_fo,
+            limitation: TESTABILITY_LIMITATION.into(),
+            findings: Vec::new(),
+        };
+        let (clean, nodes) = (make(0, 0), BTreeSet::new());
+        assert_eq!(status(&clean), "ready");
+        let (total, cards) = records(&Texts::default(), &nodes, &clean, &Scope::default(), "", 20);
+        assert!(
+            total >= 1 && !cards.is_empty(),
+            "must not show empty error page"
+        );
+        let en_card = summary_card(&Texts::default(), &nodes, &clean);
+        assert_eq!(cards[0], en_card);
+        let text = card_text(&en_card);
+        for expected in ["17", "11", "0", TESTABILITY_LIMITATION] {
+            assert!(text.contains(expected), "missing {expected:?} in:\n{text}");
+        }
+        assert!(
+            !text.contains('%') && !text.to_lowercase().contains("score"),
+            "no score:\n{text}"
+        );
+
+        let distinct_text = card_text(&summary_card(&Texts::default(), &nodes, &make(3, 2)));
+        for expected in ["17", "11", "3", "2", TESTABILITY_LIMITATION] {
+            assert!(
+                distinct_text.contains(expected),
+                "missing {expected:?} in:\n{distinct_text}"
+            );
+        }
+        let de_card = summary_card(&Texts::german(), &nodes, &clean);
+        assert_ne!(
+            card_text(&de_card),
+            text,
+            "summary card must translate labels"
+        );
+
+        let empty_on_data = empty::of(&Texts::default(), &test_inputs(clean), Section::Testability);
+        assert_eq!(
+            empty_on_data.title,
+            "No matching measurements. Missing data is not evidence of good quality."
+        );
+        assert!(empty_on_data.command.is_empty());
+    }
+
+    // SPEC: R5
+    #[test]
+    fn both_rules_render_finding_cards_with_severity_and_locate() {
+        let f1 = sample_finding(
+            RULE_UNTESTED_MODULE,
+            "a/untested.rs",
+            "Production module 'a/untested.rs' has fan-in 4 (>= 4) with no associated test file.",
+        );
+        let f2 = sample_finding(
+            RULE_HIGH_CONCRETE_FAN_OUT,
+            "b/coupled.rs",
+            "Production module 'b/coupled.rs' has 12 concrete outgoing dependencies (>= 12), making isolated testing harder.",
+        );
+        let nodes = BTreeSet::from(["a/untested.rs".to_string(), "b/coupled.rs".to_string()]);
+        for f in [&f1, &f2] {
+            let c_en = finding_card(&Texts::default(), &nodes, f);
+            let txt = card_text(&c_en);
+            assert!(txt.contains(&f.rule), "missing rule in:\n{txt}");
+            assert!(txt.contains(&f.node), "missing node in:\n{txt}");
+            assert!(txt.contains(&f.message), "missing message in:\n{txt}");
+            assert!(
+                txt.to_lowercase().contains("warning"),
+                "missing severity in:\n{txt}"
+            );
+            assert!(
+                c_en.items
+                    .iter()
+                    .any(|i| i.kind == Kind::Path && i.text.contains(&f.node))
+            );
+            assert!(
+                c_en.items
+                    .iter()
+                    .any(|i| i.kind == Kind::Locate && i.node == f.node)
+            );
+            let c_de = finding_card(&Texts::german(), &BTreeSet::new(), f);
+            assert!(card_text(&c_de).contains("Warnung"), "German severity");
+            assert!(c_de.items.iter().all(|i| i.kind != Kind::Locate));
+        }
+    }
+
+    // SPEC: R5
+    #[test]
+    fn findings_filter_by_scope_and_search_query() {
+        let f1 = sample_finding(RULE_UNTESTED_MODULE, "a/untested.rs", "fan-in 4 untested");
+        let f2 = sample_finding(
+            RULE_HIGH_CONCRETE_FAN_OUT,
+            "b/coupled.rs",
+            "12 concrete deps",
+        );
+        let report = TestabilityReport {
+            production_modules: 6,
+            modules_with_tests: 4,
+            untested_high_fan_in: 1,
+            high_concrete_fan_out: 1,
+            limitation: TESTABILITY_LIMITATION.into(),
+            findings: vec![f1.clone(), f2.clone()],
+        };
+        let nodes = BTreeSet::from(["a/untested.rs".to_string(), "b/coupled.rs".to_string()]);
+        let all = Scope::default();
+        assert_eq!(testability_rows(&report, &all, "").len(), 2);
+        let (total, cards) = records(&Texts::default(), &nodes, &report, &all, "", 20);
+        assert_eq!((total, cards.len()), (3, 3));
+
+        let scope_a = rows::scope(&sample_source(), "a/");
+        assert_eq!(testability_rows(&report, &scope_a, ""), vec![&f1]);
+        let (_, scoped) = records(&Texts::default(), &nodes, &report, &scope_a, "", 20);
+        let scoped_txt: String = scoped.iter().map(card_text).collect::<Vec<_>>().join("\n");
+        assert!(scoped_txt.contains("a/untested.rs") && !scoped_txt.contains("b/coupled.rs"));
+
+        assert_eq!(testability_rows(&report, &all, "CONCRETE"), vec![&f2]);
+        assert!(testability_rows(&report, &all, "no-such-finding").is_empty());
+        let (_, queried) = records(&Texts::default(), &nodes, &report, &all, "CONCRETE", 20);
+        let query_txt: String = queried.iter().map(card_text).collect::<Vec<_>>().join("\n");
+        assert!(query_txt.contains("b/coupled.rs") && !query_txt.contains("a/untested.rs"));
+    }
+
+    // SPEC: R5
+    #[test]
+    fn quality_export_includes_testability_in_json_and_markdown() {
+        let report = TestabilityReport {
+            production_modules: 9,
+            modules_with_tests: 6,
+            untested_high_fan_in: 1,
+            high_concrete_fan_out: 1,
+            limitation: TESTABILITY_LIMITATION.into(),
+            findings: vec![
+                sample_finding(RULE_UNTESTED_MODULE, "a/untested.rs", "untested msg"),
+                sample_finding(RULE_HIGH_CONCRETE_FAN_OUT, "b/coupled.rs", "coupled msg"),
+            ],
+        };
+        let inputs = test_inputs(report);
+        let input = QualityInput {
+            code: &inputs.code,
+            knowledge: None,
+            measurements: &inputs.measurements,
+            cohesion: &inputs.cohesion,
+            history: &inputs.history,
+            tests: &inputs.tests,
+            mutations: &inputs.mutations,
+            duplicates: &inputs.duplicates,
+            testability: &inputs.testability,
+        };
+        let filters = QualityFilters {
+            section: Section::Testability.key().into(),
+            target: None,
+            query: String::new(),
+        };
+        let snap = quality_snapshot("demo", &input, &filters);
+        let v: Value = serde_json::from_str(&snap.json()).expect("valid JSON");
+        assert_eq!(v["filters"]["section"], "testability");
+        assert_eq!(v["testability"]["production_modules"], 9);
+        assert_eq!(v["testability"]["modules_with_tests"], 6);
+        assert_eq!(v["testability"]["untested_high_fan_in"], 1);
+        assert_eq!(v["testability"]["high_concrete_fan_out"], 1);
+        assert_eq!(v["testability"]["limitation"], TESTABILITY_LIMITATION);
+        assert_eq!(v["testability"]["findings"].as_array().unwrap().len(), 2);
+
+        let md = snap.markdown();
+        for expected in [
+            "## Testability",
+            TESTABILITY_LIMITATION,
+            RULE_UNTESTED_MODULE,
+            "a/untested.rs",
+            RULE_HIGH_CONCRETE_FAN_OUT,
+            "b/coupled.rs",
+        ] {
+            assert!(
+                md.contains(expected),
+                "missing {expected:?} in markdown:\n{md}"
+            );
+        }
+    }
+
+    // SPEC: R5
+    #[test]
+    fn quality_view_lists_testability_twelfth_with_german_translation() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let slint = std::fs::read_to_string(base.join("../svelo-desktop-ui/ui/quality_view.slint"))
+            .expect("quality_view.slint");
+        let labels = extract_view_combobox_labels(&slint);
+        assert_eq!(labels.len(), 12, "View ComboBox entries: {labels:?}");
+        assert_eq!(labels[10], "Imported quality findings");
+        assert_eq!(labels[11], "Testability");
+        assert!(
+            slint.contains("root.m.section == 10"),
+            "section == 10 must stay intact"
+        );
+        assert!(
+            slint.contains("root.m.section == 5"),
+            "section == 5 must stay intact"
+        );
+
+        let po = texts_check::po_de();
+        let de = po
+            .get("Testability")
+            .expect("Testability missing in lang/de/*.po");
+        assert!(
+            !de.is_empty() && de != "Testability",
+            "unexpected DE translation: {de:?}"
+        );
+        let quality_po =
+            std::fs::read_to_string(base.join("../svelo-desktop-ui/lang/de/quality.po"))
+                .expect("quality.po");
+        assert!(quality_po.contains("msgid \"Testability\""));
+    }
+}

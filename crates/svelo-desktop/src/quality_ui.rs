@@ -18,6 +18,7 @@ mod lang;
 mod notes;
 mod rows;
 mod state;
+mod testability;
 
 use slint::{ComponentHandle, Model, SharedString};
 

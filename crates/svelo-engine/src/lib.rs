@@ -466,6 +466,17 @@ mod tests {
         ) -> svelo_core::AdrDriftReport = super::analyze_adr_drift;
     }
 
+    // SPEC: R5
+    #[test]
+    fn crate_root_reexports_analyze_testability_project() {
+        let _: fn(
+            &std::path::Path,
+            &svelo_core::Config,
+            &svelo_core::Graph,
+            &svelo_core::Report,
+        ) -> svelo_analysis::TestabilityReport = super::analyze_testability_project;
+    }
+
     #[test]
     fn crate_root_reexports_goal_gate_api() {
         let _: fn(

@@ -1076,3 +1076,265 @@ fn walk_tests_dir(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::fs;
+    use std::path::Path;
+
+    use svelo_analysis::{
+        HIGH_CONCRETE_FAN_OUT_THRESHOLD, RULE_HIGH_CONCRETE_FAN_OUT, RULE_UNTESTED_MODULE,
+        TESTABILITY_LIMITATION, TestabilityReport,
+    };
+    use svelo_core::{Config, Graph, GraphBuilder, NodeId, Ref, Report, Severity, Status, Summary};
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
+
+    use super::analyze_testability_project;
+
+    fn empty_report() -> Report {
+        Report {
+            schema_version: 1,
+            summary: Summary {
+                nodes: 0,
+                edges: 0,
+                sccs: 0,
+                largest_scc: 0,
+                layer_violations: 0,
+                status: Status::Pass,
+                ccd: 0,
+                acd: 0.0,
+                nccd: 0.0,
+            },
+            config: BTreeMap::new(),
+            findings: Vec::new(),
+            metrics: BTreeMap::new(),
+            semantic: None,
+            review_kpis: None,
+        }
+    }
+
+    fn write_file(root: &Path, rel: &str, contents: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("create parent dirs");
+        }
+        fs::write(path, contents).expect("write fixture file");
+    }
+
+    fn seed_fan_in_graph(
+        root: &Path,
+        extra_nodes: &[&str],
+        targets: &[&str],
+        heavy_fan_out: Option<&str>,
+    ) -> Graph {
+        let mut b = GraphBuilder::new();
+        let link = |b: &mut GraphBuilder, from: NodeId, to: NodeId| {
+            let r = Ref {
+                file: String::new(),
+                line: 1,
+                raw: "use".into(),
+            };
+            b.edge(from, to, r).expect("add graph edge");
+        };
+        for &node in extra_nodes {
+            b.ensure_path(node, Some("rust"));
+        }
+        let callers: Vec<NodeId> = (0..4)
+            .map(|i| b.ensure_path(&format!("demo/src/caller_{i}.rs"), Some("rust")))
+            .collect();
+        for &target in targets {
+            let tid = b.ensure_path(target, Some("rust"));
+            for &caller in &callers {
+                link(&mut b, caller, tid);
+            }
+        }
+        if let Some(heavy) = heavy_fan_out {
+            let hid = b.ensure_path(heavy, Some("rust"));
+            for i in 0..HIGH_CONCRETE_FAN_OUT_THRESHOLD {
+                let dep = b.ensure_path(&format!("demo/src/dep_{i:02}.rs"), Some("rust"));
+                link(&mut b, hid, dep);
+            }
+        }
+        b.build(root.to_string_lossy().into_owned())
+    }
+
+    fn seed_scaling_project(root: &Path, count: usize, pad_lines: usize) -> (Config, Graph) {
+        let mut b = GraphBuilder::new();
+        let pad = "// padding comment line for linear testability scaling\n".repeat(pad_lines);
+        for i in 0..count {
+            let src =
+                format!("{pad}pub fn f() {{}}\n#[cfg(test)]\nmod t {{ #[test] fn ok() {{}} }}\n");
+            write_file(root, &format!("crates/demo/src/mod_{i:03}.rs"), &src);
+            let prod = b.ensure_path(&format!("demo/src/mod_{i:03}.rs"), Some("rust"));
+            for c in 0..4 {
+                let caller = b.ensure_path(&format!("demo/src/c_{i:03}_{c}.rs"), Some("rust"));
+                let r = Ref {
+                    file: String::new(),
+                    line: 1,
+                    raw: "use".into(),
+                };
+                b.edge(caller, prod, r).expect("add graph edge");
+            }
+        }
+        let mut cfg = Config::default();
+        cfg.project.source_roots = vec!["crates".into()];
+        cfg.project.exclude = vec!["**/tests/**".into()];
+        (cfg, b.build(root.to_string_lossy().into_owned()))
+    }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_enriches_rust_hints_and_flags_both_rules() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for (rel, body) in [
+            (
+                "crates/demo/src/inline_ok.rs",
+                "pub fn work() -> usize { 1 }\n#[cfg(test)]\nmod t { #[test] fn ok() {} }\n",
+            ),
+            ("crates/demo/src/disk_ok.rs", "pub fn run() {}\n"),
+            ("crates/demo/tests/disk_ok.rs", "#[test]\nfn covers() {}\n"),
+            ("crates/demo/src/untested_hub.rs", "pub fn hub() {}\n"),
+            (
+                "crates/demo/src/coupled.rs",
+                "pub fn glue() {}\n#[cfg(test)]\nmod t { #[test] fn ok() {} }\n",
+            ),
+        ] {
+            write_file(dir.path(), rel, body);
+        }
+        let targets = [
+            "demo/src/inline_ok.rs",
+            "demo/src/disk_ok.rs",
+            "demo/src/untested_hub.rs",
+            "demo/src/coupled.rs",
+        ];
+        let mut cfg = Config::default();
+        cfg.project.source_roots = vec!["crates".into()];
+        cfg.project.exclude = vec!["**/tests/**".into()];
+        let graph = seed_fan_in_graph(dir.path(), &[], &targets, Some("demo/src/coupled.rs"));
+        let out: TestabilityReport =
+            analyze_testability_project(dir.path(), &cfg, &graph, &empty_report());
+
+        assert_eq!(out.limitation, TESTABILITY_LIMITATION);
+        assert_eq!(out.production_modules, 8 + HIGH_CONCRETE_FAN_OUT_THRESHOLD);
+        assert_eq!(
+            (
+                out.modules_with_tests,
+                out.untested_high_fan_in,
+                out.high_concrete_fan_out
+            ),
+            (3, 1, 1)
+        );
+        let ids: BTreeSet<&str> = out.findings.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            BTreeSet::from([
+                "testability-high-concrete-fan-out:demo/src/coupled.rs",
+                "testability-untested-module:demo/src/untested_hub.rs",
+            ])
+        );
+        let rules: BTreeSet<&str> = out.findings.iter().map(|f| f.rule.as_str()).collect();
+        assert_eq!(
+            rules,
+            BTreeSet::from([RULE_UNTESTED_MODULE, RULE_HIGH_CONCRETE_FAN_OUT])
+        );
+        assert!(out.findings.iter().all(|f| f.severity == Severity::Warning));
+    }
+
+    #[cfg(unix)]
+    fn seed_escape_symlinks(root: &Path, outside: &Path) {
+        use std::os::unix::fs::symlink;
+        let td = root.join("crates/demo/tests");
+        let dangling = Path::new("/nonexistent/svelo/dangling_r5.rs");
+        symlink(outside.join("escaped.rs"), td.join("escaped.rs")).unwrap();
+        symlink(outside.join("escaped_dir"), td.join("escaped_dir")).unwrap();
+        symlink(dangling, td.join("dangling.rs")).unwrap();
+        symlink(&td, td.join("cycle_dir")).unwrap();
+        symlink(
+            outside.join("escaped_lib.rs"),
+            root.join("crates/demo/src/lib.rs"),
+        )
+        .unwrap();
+    }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_ignores_escaping_dangling_and_cyclic_symlinks() {
+        let (dir, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (r, o) = (dir.path(), outside.path());
+        write_file(o, "escaped.rs", "#[test]\nfn nope() {}\n");
+        write_file(
+            o,
+            "escaped_dir/escaped_nested.rs",
+            "#[test]\nfn nope() {}\n",
+        );
+        write_file(o, "escaped_lib.rs", "#[cfg(test)]\nmod should_stay_prod;\n");
+        write_file(r, "crates/demo/tests/legit.rs", "#[test]\nfn ok() {}\n");
+        let targets = [
+            "demo/src/legit.rs",
+            "demo/src/escaped.rs",
+            "demo/src/escaped_nested.rs",
+            "demo/src/dangling.rs",
+            "demo/src/should_stay_prod.rs",
+        ];
+        for rel in targets {
+            write_file(r, &format!("crates/{rel}"), "pub fn f() {}\n");
+        }
+        #[cfg(unix)]
+        seed_escape_symlinks(r, o);
+
+        let mut cfg = Config::default();
+        cfg.project.source_roots = vec!["crates".into()];
+        cfg.project.exclude = vec!["**/tests/**".into()];
+        let graph = seed_fan_in_graph(r, &["demo/src/lib.rs"], &targets, None);
+        let out = analyze_testability_project(r, &cfg, &graph, &empty_report());
+
+        assert_eq!((out.modules_with_tests, out.untested_high_fan_in), (1, 4));
+        let ids: BTreeSet<&str> = out.findings.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            BTreeSet::from([
+                "testability-untested-module:demo/src/dangling.rs",
+                "testability-untested-module:demo/src/escaped.rs",
+                "testability-untested-module:demo/src/escaped_nested.rs",
+                "testability-untested-module:demo/src/should_stay_prod.rs",
+            ])
+        );
+    }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_scales_linearly_on_files_and_line_length() {
+        let rep = empty_report();
+        let run = |d: &Path, c: &Config, g: &Graph, reps: usize| {
+            for _ in 0..reps {
+                std::hint::black_box(analyze_testability_project(d, c, g, &rep).modules_with_tests);
+            }
+        };
+        let (ds, dl) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (cs, gs) = seed_scaling_project(ds.path(), 20, 2);
+        let (cl, gl) = seed_scaling_project(dl.path(), 60, 2);
+        assert_eq!(
+            analyze_testability_project(ds.path(), &cs, &gs, &rep).untested_high_fan_in,
+            0
+        );
+        let (ts, tl) = fastest_pair(
+            3,
+            || run(ds.path(), &cs, &gs, 25),
+            || run(dl.path(), &cl, &gl, 25),
+        );
+        assert!(ts >= MIN_SMALL_SECS, "file-count small={ts}s");
+        assert!(tl / ts < 6.5, "file-count ratio={:.2}", tl / ts);
+
+        let (ls, ll) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (lcs, lgs) = seed_scaling_project(ls.path(), 2, 3_000);
+        let (lcl, lgl) = seed_scaling_project(ll.path(), 2, 6_000);
+        let (ts, tl) = fastest_pair(
+            3,
+            || run(ls.path(), &lcs, &lgs, 40),
+            || run(ll.path(), &lcl, &lgl, 40),
+        );
+        assert!(ts >= MIN_SMALL_SECS, "line-length small={ts}s");
+        assert!(tl / ts < 3.5, "line-length ratio={:.2}", tl / ts);
+    }
+}
