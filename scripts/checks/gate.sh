@@ -143,8 +143,7 @@ elif [ -n "$pkgs" ]; then
     run test cargo test $args --locked --no-fail-fast
     run test-build cargo test --workspace --features svelo-desktop/ui-live --locked --no-run
 else
-    echo "crates: none touched, clippy and test skipped"
-    run test-build cargo test --workspace --features svelo-desktop/ui-live --locked --no-run
+    echo "crates: none touched, clippy, test and test-build skipped"
 fi
 run checks python3 -m unittest discover -s scripts/checks -p 'test_*.py'
 run architecture python3 scripts/checks/check_architecture.py
@@ -156,6 +155,12 @@ if [ "$mode" = full ]; then
     run dogfood run_dogfood
     run mcp-smoke run_mcp_smoke --db
 elif [ "$mode" = crate ]; then
+    if printf '%s\n' "$files" | grep -qE '^scripts/release/'; then
+        run checks-release python3 -m unittest discover -s scripts/release -p 'test_*.py'
+    fi
+    if printf '%s\n' "$files" | grep -qE '^scripts/benchmarks/'; then
+        run checks-benchmarks python3 -m unittest discover -s scripts/benchmarks -p 'test_*.py'
+    fi
     need_mcp_smoke=0
     if printf '%s\n' "$pkgs" | grep -qx 'svelo-cli'; then
         need_mcp_smoke=1

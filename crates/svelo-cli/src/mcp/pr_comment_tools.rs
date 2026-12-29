@@ -118,17 +118,18 @@ pub fn comment_value(
         // Reserve cursor/count space even on the final, largest page.
         if reply.to_string().len() > crate::mcp::tools::MAX_RESPONSE_BYTES - 100 {
             reply["blocks"].as_array_mut().unwrap().pop();
-            if returned > 0 {
+            if processed > 0 {
                 break;
             }
             reply["blocks"].as_array_mut().unwrap().push(json!({
                 "omitted": true, "index": offset + processed,
                 "reason": "Block exceeds response byte budget; run the source command (--out writes .svelo/reports/pr-comment.md) for the complete Markdown"
             }));
+            processed += 1;
             omitted = true;
-        } else {
-            returned += 1;
+            break;
         }
+        returned += 1;
         processed += 1;
     }
     reply["returned"] = returned.into();
@@ -490,19 +491,27 @@ mod tests {
                 .unwrap()
                 .contains("byte budget")
         );
-        // Oversized first, small sibling after: the marker occupies the page
-        // and the cursor still moves past it toward the rest. The big line
-        // sits inside the first 20-line block, `klein` forms block two.
+        // Oversized first, small sibling after: the omitted stub occupies its
+        // own page and advances the cursor to the small sibling on the next
+        // page. The big line sits inside the first 20-line block, `klein`
+        // forms block two.
         let mut first_block = vec![big.clone()];
         first_block.extend((1..BLOCK_LINES).map(|i| format!("z{i}")));
         let doc = format!("{}\nklein", first_block.join("\n"));
         let page = comment_value(&doc, "HEAD", &params(None, Some(2))).unwrap();
         assert!(page.to_string().len() <= crate::mcp::tools::MAX_RESPONSE_BYTES);
         assert_eq!(page["total_blocks"], 2);
+        assert_eq!(page["blocks"].as_array().unwrap().len(), 1);
         assert_eq!(page["blocks"][0]["omitted"], true);
-        assert_eq!(page["blocks"][1], "klein");
-        assert_eq!(page["returned"], 1);
-        assert_eq!(page["processed"], 2);
+        assert_eq!(page["returned"], 0);
+        assert_eq!(page["processed"], 1);
+        assert_eq!(page["next_offset"], 1);
+        assert_eq!(page["truncated"], true);
+        let next = comment_value(&doc, "HEAD", &params(Some(1), Some(2))).unwrap();
+        assert_eq!(next["blocks"][0], "klein");
+        assert_eq!(next["returned"], 1);
+        assert_eq!(next["processed"], 1);
+        assert_eq!(next["next_offset"], Value::Null);
         // Small first, oversized second: the page ends after what fits and
         // points at the oversized block instead of losing it.
         let small_block = (0..BLOCK_LINES)
@@ -524,5 +533,31 @@ mod tests {
         assert_eq!(page["offset"], 1);
         assert_eq!(page["returned"], 0);
         assert_eq!(page["next_offset"], Value::Null);
+    }
+
+    #[test]
+    fn consecutive_oversized_blocks_stay_within_budget() {
+        let block = (0..BLOCK_LINES)
+            .map(|i| {
+                if i == 0 {
+                    "x".repeat(10_000)
+                } else {
+                    format!("z{i}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let doc = (0..30)
+            .map(|_| block.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let page = comment_value(&doc, "HEAD", &params(Some(0), Some(50))).unwrap();
+        assert!(page.to_string().len() <= crate::mcp::tools::MAX_RESPONSE_BYTES);
+        assert_eq!(page["blocks"].as_array().unwrap().len(), 1);
+        assert_eq!(page["blocks"][0]["omitted"], true);
+        assert_eq!(page["returned"], 0);
+        assert_eq!(page["processed"], 1);
+        assert_eq!(page["next_offset"], 1);
+        assert_eq!(page["truncated"], true);
     }
 }

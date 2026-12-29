@@ -131,6 +131,7 @@ class GateTest(unittest.TestCase):
         result = self.gate("crate", "integ/x", diff="docs/y.md\nREADME.md\nscripts/checks/x.py\n.github/workflows/ci.yml\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("clippy=", result.stdout)
+        self.assertNotIn("test-build=", result.stdout)
         # Anything else may feed a crate's tests: no silent skip.
         for diff in ("fixtures/es/a.json\n", "Cargo.lock\n", "Cargo.toml\n", "examples/shop/a.js\n", "fixtures/x/arc42.md\n", "docs/y.md\n.cargo/config.toml\n"):
             result = self.gate("crate", "integ/x", diff=diff)
@@ -139,6 +140,16 @@ class GateTest(unittest.TestCase):
         result = self.gate("crate", "integ/x", "svelo-search", diff="fixtures/es/a.json\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r"(?m)^clippy=0 ")
+
+    def test_crate_gate_runs_benchmark_and_release_unittests_when_touched(self):
+        bench = self.gate("crate", "integ/x", diff="scripts/benchmarks/validate_metrics.py\n")
+        self.assertEqual(bench.returncode, 0, bench.stdout + bench.stderr)
+        self.assertRegex(bench.stdout, r"(?m)^checks-benchmarks=0 ")
+        self.assertNotIn("test-build=", bench.stdout)
+        rel = self.gate("crate", "integ/x", diff="scripts/release/release_report.py\n")
+        self.assertEqual(rel.returncode, 0, rel.stdout + rel.stderr)
+        self.assertRegex(rel.stdout, r"(?m)^checks-release=0 ")
+        self.assertNotIn("test-build=", rel.stdout)
 
     def test_second_gate_takes_the_second_slot(self):
         (self.dir / "lock.1.lock").mkdir()

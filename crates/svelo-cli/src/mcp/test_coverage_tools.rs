@@ -85,14 +85,15 @@ pub fn coverage_value(
         // Reserve cursor/count space even on the final, largest numeric page.
         if reply.to_string().len() > crate::mcp::tools::MAX_RESPONSE_BYTES - 100 {
             reply["files"].as_array_mut().unwrap().pop();
-            if returned > 0 {
+            if processed > 0 {
                 break;
             }
             reply["files"].as_array_mut().unwrap().push(json!({"omitted":true,"reason":"File record exceeds response byte budget","index":offset+processed}));
+            processed += 1;
             omitted = true;
-        } else {
-            returned += 1;
+            break;
         }
+        returned += 1;
         processed += 1;
     }
     reply["returned"] = returned.into();
@@ -240,5 +241,36 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn consecutive_oversized_files_stay_within_budget() {
+        let (mut report, mut review) = reports();
+        for (f, r) in report
+            .files
+            .iter_mut()
+            .zip(review.files.iter_mut())
+            .take(30)
+        {
+            f.node = "x".repeat(10_000);
+            r.node = f.node.clone();
+        }
+        let value = coverage_value(
+            &report,
+            &review,
+            &TestCoverageParams {
+                offset: Some(0),
+                limit: Some(50),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(value.to_string().len() <= crate::mcp::tools::MAX_RESPONSE_BYTES);
+        assert_eq!(value["files"].as_array().unwrap().len(), 1);
+        assert_eq!(value["files"][0]["omitted"], true);
+        assert_eq!(value["returned"], 0);
+        assert_eq!(value["processed"], 1);
+        assert_eq!(value["next_offset"], 1);
+        assert_eq!(value["truncated"], true);
     }
 }

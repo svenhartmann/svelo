@@ -139,7 +139,7 @@ pub fn list_value(
         // Reserve cursor/count space even on the final, largest page.
         if reply.to_string().len() > crate::mcp::tools::MAX_RESPONSE_BYTES - 100 {
             reply["records"].as_array_mut().unwrap().pop();
-            if returned > 0 {
+            if processed > 0 {
                 break;
             }
             reply["records"].as_array_mut().unwrap().push(json!({
@@ -147,10 +147,11 @@ pub fn list_value(
                 "index": offset + processed,
                 "reason": "Record exceeds response byte budget; use `svelo review-decision list --format json` for the complete document"
             }));
+            processed += 1;
             omitted = true;
-        } else {
-            returned += 1;
+            break;
         }
+        returned += 1;
         processed += 1;
     }
     reply["returned"] = returned.into();
@@ -600,5 +601,28 @@ mod tests {
         ] {
             assert!(validate(&bad).is_err(), "must reject: {bad:?}");
         }
+    }
+
+    #[test]
+    fn consecutive_oversized_records_stay_within_budget() {
+        let decisions: Vec<_> = (0..30)
+            .map(|i| {
+                let mut d = decision(
+                    &format!("d-{i:02}"),
+                    &format!("scc-{i:02}"),
+                    DecisionKind::Defer,
+                );
+                d.note = "n".repeat(10_000);
+                d
+            })
+            .collect();
+        let page = list_value(&register_of(decisions), &list_params(Some(0), Some(50))).unwrap();
+        assert!(page.to_string().len() <= crate::mcp::tools::MAX_RESPONSE_BYTES);
+        assert_eq!(page["records"].as_array().unwrap().len(), 1);
+        assert_eq!(page["records"][0]["omitted"], true);
+        assert_eq!(page["returned"], 0);
+        assert_eq!(page["processed"], 1);
+        assert_eq!(page["next_offset"], 1);
+        assert_eq!(page["truncated"], true);
     }
 }

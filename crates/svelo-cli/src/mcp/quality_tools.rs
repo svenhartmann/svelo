@@ -43,6 +43,20 @@ pub fn validate(params: &QualityFindingsParams) -> Result<(), ErrorData> {
     }
     Ok(())
 }
+fn level_counts(report: &QualityReport) -> (BTreeMap<&str, usize>, BTreeMap<&str, usize>, usize) {
+    let mut levels = BTreeMap::<&str, usize>::new();
+    let mut active_levels = BTreeMap::<&str, usize>::new();
+    let mut active_findings = 0;
+    for finding in &report.findings {
+        *levels.entry(&finding.level).or_default() += 1;
+        if !finding.suppressed && finding.baseline_state.as_deref() != Some("absent") {
+            active_findings += 1;
+            *active_levels.entry(&finding.level).or_default() += 1;
+        }
+    }
+    (levels, active_levels, active_findings)
+}
+
 pub fn quality_value(
     report: &QualityReport,
     params: &QualityFindingsParams,
@@ -69,16 +83,7 @@ pub fn quality_value(
                     .any(|text| text.to_lowercase().contains(&query)))
         })
         .collect();
-    let mut levels = BTreeMap::<&str, usize>::new();
-    let mut active_levels = BTreeMap::<&str, usize>::new();
-    let mut active_findings = 0;
-    for finding in &report.findings {
-        *levels.entry(&finding.level).or_default() += 1;
-        if !finding.suppressed && finding.baseline_state.as_deref() != Some("absent") {
-            active_findings += 1;
-            *active_levels.entry(&finding.level).or_default() += 1;
-        }
-    }
+    let (levels, active_levels, active_findings) = level_counts(report);
     let total = rows.len();
     let offset = params.offset.unwrap_or(0).min(total);
     let mut value = json!({
@@ -117,14 +122,15 @@ pub fn quality_value(
             .push(serde_json::to_value(finding).expect("quality finding serializes"));
         if value.to_string().len() > crate::mcp::tools::MAX_RESPONSE_BYTES - 100 {
             value["findings"].as_array_mut().unwrap().pop();
-            if returned > 0 {
+            if processed > 0 {
                 break;
             }
             value["findings"].as_array_mut().unwrap().push(json!({"omitted":true,"index":offset+processed,"reason":"Finding exceeds response byte budget; use CLI JSON for the complete record"}));
+            processed += 1;
             omitted = true;
-        } else {
-            returned += 1;
+            break;
         }
+        returned += 1;
         processed += 1;
     }
     value["returned"] = returned.into();
@@ -246,5 +252,29 @@ mod tests {
         ] {
             assert!(validate(&params).is_err());
         }
+    }
+
+    #[test]
+    fn consecutive_oversized_findings_stay_within_budget() {
+        let mut report = report();
+        for f in report.findings.iter_mut().take(30) {
+            f.message = "x".repeat(10_000);
+        }
+        let value = quality_value(
+            &report,
+            &QualityFindingsParams {
+                offset: Some(0),
+                limit: Some(50),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(value.to_string().len() <= crate::mcp::tools::MAX_RESPONSE_BYTES);
+        assert_eq!(value["findings"].as_array().unwrap().len(), 1);
+        assert_eq!(value["findings"][0]["omitted"], true);
+        assert_eq!(value["returned"], 0);
+        assert_eq!(value["processed"], 1);
+        assert_eq!(value["next_offset"], 1);
+        assert_eq!(value["truncated"], true);
     }
 }
