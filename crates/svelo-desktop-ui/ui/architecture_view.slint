@@ -11,11 +11,13 @@ import { ArcFigure, ArcFrame, FigureView, FigureSwitch } from "architecture_figu
 import { RichEditor, RichToolbar, RichData, RichItem, RichRun, RichRect, RichTools, RichCell } from "architecture_rich.slint";
 import { TargetPanel, ArcTarget, ArcTargetRelation, ArcTargetRef, ArcTargetComponent } from "architecture_target.slint";
 import { FitnessPanel, ArcFitness, ArcFitnessPack, ArcFitnessFinding } from "architecture_fitness.slint";
+import { GoalsPanel, ArcGoals, ArcGoal, ArcGoalBreach, ArcGoalFinding } from "architecture_goals.slint";
 
 export { ArcBlock, ArcMap, ArcLevelItem, ArcCard, ArcLine, ArcRelation, ArcFigure, ArcFrame }
 export { RichData, RichItem, RichRun, RichRect, RichTools, RichCell }
 export { ArcTarget, ArcTargetRelation, ArcTargetRef, ArcTargetComponent }
 export { ArcFitness, ArcFitnessPack, ArcFitnessFinding }
+export { ArcGoals, ArcGoal, ArcGoalBreach, ArcGoalFinding }
 
 export struct ArcChapter {
     number: int,
@@ -42,6 +44,9 @@ export struct ArchitectureModel {
     // The fitness rules page is open instead of a chapter.
     fitness-view: bool,
     fitness: ArcFitness,
+    // The quality goals page is open instead of a chapter.
+    goals-view: bool,
+    goals: ArcGoals,
     saved: string,
     map: ArcMap,
     // The project's arc42 file or folder, relative to the project; empty
@@ -105,6 +110,8 @@ export global ArchitectureData {
     callback open-fitness();
     callback fitness-open-settings();
     callback fitness-open-source(string, int);
+    // The quality goals page (architecture_goals.slint).
+    callback open-goals();
     // Below a chapter's title: 0 its text, 1 its diagrams not in the text.
     // Kept across chapters for the window's session.
     in-out property <int> chapter-tab;
@@ -470,7 +477,7 @@ export component ArchitectureView inherits Rectangle {
                         for c in ArchitectureData.model.chapters: ChapterButton {
                             compact: root.narrow;
                             chapter: c;
-                            current: c.number == ArchitectureData.model.chapter && !ArchitectureData.model.catalogue && !ArchitectureData.model.target-view && !ArchitectureData.model.fitness-view;
+                            current: c.number == ArchitectureData.model.chapter && !ArchitectureData.model.catalogue && !ArchitectureData.model.target-view && !ArchitectureData.model.fitness-view && !ArchitectureData.model.goals-view;
                             clicked => { ArchitectureData.select-chapter(c.number); }
                         }
                         Rectangle { height: 1px; background: Theme.border; }
@@ -491,6 +498,12 @@ export component ArchitectureView inherits Rectangle {
                             chapter: { number: 0, label: "F", title: @tr("Fitness rules") };
                             current: ArchitectureData.model.fitness-view;
                             clicked => { ArchitectureData.open-fitness(); }
+                        }
+                        ChapterButton {
+                            compact: root.narrow;
+                            chapter: { number: 0, label: "G", title: @tr("Quality goals") };
+                            current: ArchitectureData.model.goals-view;
+                            clicked => { ArchitectureData.open-goals(); }
                         }
                     }
                 }
@@ -536,7 +549,13 @@ export component ArchitectureView inherits Rectangle {
                         open-settings => { ArchitectureData.fitness-open-settings(); }
                         open-source(file, line) => { ArchitectureData.fitness-open-source(file, line); }
                     }
-                    if !ArchitectureData.model.target-view && !ArchitectureData.model.fitness-view: Rectangle {
+                    if ArchitectureData.model.goals-view: GoalsPanel {
+                        goals: ArchitectureData.model.goals;
+                        narrow: root.narrow;
+                        open-settings => { ArchitectureData.fitness-open-settings(); }
+                        open-source(file, line) => { ArchitectureData.fitness-open-source(file, line); }
+                    }
+                    if !ArchitectureData.model.target-view && !ArchitectureData.model.fitness-view && !ArchitectureData.model.goals-view: Rectangle {
                         background: Theme.panel;
                         border-radius: 12px;
                         border-width: 1px;

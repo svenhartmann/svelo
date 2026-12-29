@@ -1,5 +1,224 @@
 //! Architecture tab, "Quality goals" page (R3, ADR 0003).
 
+use std::collections::HashMap;
+use std::path::Path;
+
+use slint::SharedString;
+use svelo_engine::core::{
+    ArchitectureGoal, Config, Finding, GoalAssessment, GoalStatus, GoalThresholdBreach, Graph,
+    QualitySubAttribute, Report, Severity,
+};
+
+use crate::tab_support::model;
+use crate::ui::{ArcGoal, ArcGoalBreach, ArcGoalFinding, ArcGoals};
+
+/// Run ISO/IEC 25010 quality goal assessment on the worker thread (pure `Send`).
+pub(super) fn evaluate(
+    root: &Path,
+    config: &Config,
+    graph: &Graph,
+    report: &Report,
+) -> Vec<GoalAssessment> {
+    if config.architecture.goals.is_empty() {
+        return Vec::new();
+    }
+    let kpis = graph.review_kpis.as_ref().or(report.review_kpis.as_ref());
+    svelo_engine::quality_goal_assessment(root, config, graph, &report.findings, kpis)
+}
+
+/// Convert goal assessments, config metadata, and report findings into the Slint model.
+pub(super) fn build_model(
+    config: &Config,
+    assessments: &[GoalAssessment],
+    report: &Report,
+) -> ArcGoals {
+    let findings_by_id: HashMap<&str, &Finding> =
+        report.findings.iter().map(|f| (f.id.as_str(), f)).collect();
+    let (mut no_findings_count, mut findings_count, mut unassessed_count) = (0i32, 0i32, 0i32);
+    let rows: Vec<ArcGoal> = assessments
+        .iter()
+        .enumerate()
+        .map(|(idx, assessment)| {
+            match assessment.status {
+                GoalStatus::NoFindings => no_findings_count += 1,
+                GoalStatus::Findings => findings_count += 1,
+                GoalStatus::NoEvidence | GoalStatus::NotAssessable | GoalStatus::Unclassified => {
+                    unassessed_count += 1;
+                }
+            }
+            let cfg_goal = config_goal(config, idx, assessment);
+            goal_row(assessment, cfg_goal, &findings_by_id)
+        })
+        .collect();
+    ArcGoals {
+        configured: !config.architecture.goals.is_empty() || !assessments.is_empty(),
+        goals_count: rows.len() as i32,
+        no_findings_count,
+        findings_count,
+        unassessed_count,
+        goals: model(rows),
+    }
+}
+
+fn config_goal<'a>(
+    config: &'a Config,
+    idx: usize,
+    assessment: &GoalAssessment,
+) -> Option<&'a ArchitectureGoal> {
+    config
+        .architecture
+        .goals
+        .get(idx)
+        .filter(|g| g.name == assessment.goal)
+        .or_else(|| {
+            config
+                .architecture
+                .goals
+                .iter()
+                .find(|g| g.name == assessment.goal)
+        })
+}
+
+fn goal_row(
+    assessment: &GoalAssessment,
+    cfg_goal: Option<&ArchitectureGoal>,
+    findings_by_id: &HashMap<&str, &Finding>,
+) -> ArcGoal {
+    let priority = if !assessment.priority.is_empty() {
+        assessment.priority.as_str()
+    } else {
+        cfg_goal.map_or("", |g| g.priority.as_str())
+    };
+    let sub_attr = assessment
+        .sub_attribute
+        .or_else(|| cfg_goal.and_then(|g| g.sub_attribute));
+    let attr = assessment
+        .attribute
+        .or_else(|| cfg_goal.and_then(|g| g.attribute))
+        .or_else(|| sub_attr.map(QualitySubAttribute::parent));
+    let scope = if !assessment.scope.is_empty() {
+        assessment.scope.join(", ")
+    } else {
+        cfg_goal.map_or_else(String::new, |g| g.scope.join(", "))
+    };
+    let breaches: Vec<ArcGoalBreach> = assessment
+        .threshold_breaches
+        .iter()
+        .map(breach_row)
+        .collect();
+    let kpis: Vec<SharedString> = assessment
+        .kpis
+        .iter()
+        .map(|k| format!("{}: {}", k.name, format_number(k.value)).into())
+        .collect();
+    let sources: Vec<SharedString> = assessment
+        .evidence_sources
+        .iter()
+        .map(|e| {
+            let mark = if e.present { "✓" } else { "–" };
+            format!("{mark} {}", humanize_snake(e.source.as_str())).into()
+        })
+        .collect();
+    let gaps: Vec<SharedString> = assessment.gaps.iter().map(|g| g.as_str().into()).collect();
+    let findings: Vec<ArcGoalFinding> = assessment
+        .findings
+        .iter()
+        .map(|id| finding_row(id, findings_by_id))
+        .collect();
+    ArcGoal {
+        name: assessment.goal.as_str().into(),
+        priority: priority.into(),
+        attribute: attr
+            .map(|a| humanize_snake(a.as_str()))
+            .unwrap_or_default()
+            .into(),
+        sub_attribute: sub_attr
+            .map(|s| humanize_snake(s.as_str()))
+            .unwrap_or_default()
+            .into(),
+        scope: scope.into(),
+        scenario: cfg_goal.map_or("", |g| g.scenario.as_str()).into(),
+        enforce: cfg_goal.is_some_and(|g| g.enforce),
+        status: assessment.status.as_str().into(),
+        threshold_breaches: model(breaches),
+        kpis: model(kpis),
+        evidence_sources: model(sources),
+        gaps: model(gaps),
+        findings: model(findings),
+    }
+}
+
+fn breach_row(b: &GoalThresholdBreach) -> ArcGoalBreach {
+    ArcGoalBreach {
+        metric: b.metric.as_str().into(),
+        actual: format_number(b.actual).into(),
+        limit: format_number(b.limit).into(),
+        message: b.message.as_str().into(),
+    }
+}
+
+fn finding_row(id: &str, findings_by_id: &HashMap<&str, &Finding>) -> ArcGoalFinding {
+    let Some(f) = findings_by_id.get(id) else {
+        return ArcGoalFinding {
+            id: id.into(),
+            severity: SharedString::new(),
+            message: id.into(),
+            file: SharedString::new(),
+            line: 1,
+            location: SharedString::new(),
+        };
+    };
+    let severity = match f.severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Info => "info",
+    };
+    let message = f.message.as_deref().filter(|m| !m.is_empty()).unwrap_or(id);
+    let (file, line, location) = match f.evidence.first() {
+        Some(r) if !r.file.is_empty() => {
+            let line = r.line.max(1);
+            (r.file.clone(), line as i32, format!("{}:{line}", r.file))
+        }
+        _ => (String::new(), 1, String::new()),
+    };
+    ArcGoalFinding {
+        id: f.id.as_str().into(),
+        severity: severity.into(),
+        message: message.into(),
+        file: file.into(),
+        line,
+        location: location.into(),
+    }
+}
+
+fn humanize_snake(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for (i, ch) in s.chars().enumerate() {
+        if ch == '_' {
+            out.push(' ');
+        } else if i == 0 {
+            out.push(ch.to_ascii_uppercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn format_number(v: f64) -> String {
+    if !v.is_finite() {
+        return "—".into();
+    }
+    if v == 0.0 {
+        return "0".into();
+    }
+    if (v - v.round()).abs() < 1e-9 {
+        return format!("{v:.0}");
+    }
+    let s = format!("{v:.3}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

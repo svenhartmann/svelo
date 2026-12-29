@@ -53,6 +53,7 @@ pub fn wire(ui: &AppWindow) {
         s.catalogue = true;
         s.target_open = false;
         s.fitness_open = false;
+        s.goals_open = false;
     }));
     let toggle =
         a.on(|s, ui, (id, show): (SharedString, bool)| follow_tick(s, Some(ui), &id, show));
@@ -129,11 +130,19 @@ fn wire_target(ui: &AppWindow) {
         s.target_open = true;
         s.catalogue = false;
         s.fitness_open = false;
+        s.goals_open = false;
     }));
     d.on_open_fitness(a.on0(|s, _| {
         s.fitness_open = true;
         s.catalogue = false;
         s.target_open = false;
+        s.goals_open = false;
+    }));
+    d.on_open_goals(a.on0(|s, _| {
+        s.goals_open = true;
+        s.catalogue = false;
+        s.target_open = false;
+        s.fitness_open = false;
     }));
     let open_settings = tab_support::with_ui(ui, |ui, ()| {
         crate::panes_ui::change(ui, |l| l.navigate("settings"));
@@ -258,6 +267,7 @@ fn select_chapter(s: &mut ArchitectureState, ui: &AppWindow, n: i32) {
     s.catalogue = false;
     s.target_open = false;
     s.fitness_open = false;
+    s.goals_open = false;
 }
 
 /// Tick diagram `id` on or off; the open chapter's file follows at once
