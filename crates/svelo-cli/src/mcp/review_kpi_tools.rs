@@ -301,17 +301,18 @@ fn kpi_value_with_search(
         // Reserve cursor/count space even on the final, largest page.
         if reply.to_string().len() > crate::mcp::tools::MAX_RESPONSE_BYTES - 100 {
             reply["records"].as_array_mut().unwrap().pop();
-            if returned > 0 {
+            if processed > 0 {
                 break;
             }
             reply["records"].as_array_mut().unwrap().push(json!({
                 "omitted": true, "group": record.group, "index": offset + processed,
                 "reason": "Record exceeds response byte budget; use the CLI JSON report for the complete document"
             }));
+            processed += 1;
             omitted = true;
-        } else {
-            returned += 1;
+            break;
         }
+        returned += 1;
         processed += 1;
     }
     reply["returned"] = returned.into();
