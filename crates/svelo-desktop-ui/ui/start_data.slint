@@ -183,6 +183,17 @@ export struct StartGlance {
     useless: int,
     main: int,
     unmeasured: int,
+    core-periphery-known: bool,
+    cp-core: int,
+    cp-shared: int,
+    cp-control: int,
+    cp-periphery: int,
+    cp-isolated: int,
+    cp-core-share: float,
+    cp-shared-share: float,
+    cp-control-share: float,
+    cp-periphery-share: float,
+    cp-isolated-share: float,
     // Compiler-backed A/I points ([] none measured) and their count per
     // zone for the legend.
     points: [StartAiPoint],

@@ -23,6 +23,7 @@ mod hover;
 mod keys;
 mod kpis;
 mod kpis_profile;
+mod kpis_structural;
 #[cfg(test)]
 mod kpis_structural_tests;
 mod kpis_zones;
