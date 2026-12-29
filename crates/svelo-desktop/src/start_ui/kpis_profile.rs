@@ -5,6 +5,7 @@
 
 use svelo_engine::core::{HealthLevel, ReviewKpis};
 
+use super::kpis_structural;
 use crate::format::Locale;
 use crate::model_sync::sync_rows;
 use crate::ui::{StartGlance, StartKpiPart};
@@ -60,6 +61,7 @@ pub fn fill(gl: &mut StartGlance, old: &StartGlance, k: &ReviewKpis, history: &[
         gl.spark_from = from.into();
         gl.spark_to = to.into();
     }
+    kpis_structural::fill_core_periphery(gl, k);
 }
 
 /// The score arc in a 100 × 100 box, clockwise from the top (the web's

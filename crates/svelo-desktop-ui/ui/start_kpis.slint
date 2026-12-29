@@ -13,7 +13,8 @@ export global StartKpiTexts {
         return k == 0 ? @tr("Architecture score · /100") : k == 1 ? @tr("Propagation cost (top cycle)")
             : k == 2 ? @tr("SDP violations") : k == 3 ? @tr("Tangledness") : k == 4 ? @tr("Fan-in Gini")
             : k == 5 ? @tr("Debt markers") : k == 6 ? @tr("Leaks") : k == 7 ? @tr("Risk coverage gaps")
-            : @tr("Lines of code");
+            : k == 8 ? @tr("Lines of code") : k == 9 ? @tr("System propagation cost")
+            : k == 10 ? @tr("Decoupling level") : @tr("Hub-like dependencies");
     }
 
     // What the KPI measures, one short line on the card.
@@ -22,7 +23,10 @@ export global StartKpiTexts {
             : k == 2 ? @tr("Stable modules depending on less stable ones") : k == 3 ? @tr("Share of nodes inside cycles")
             : k == 4 ? @tr("Fan-in inequality (Gini): ~0.45–0.75 typical, >0.75 hub risk")
             : k == 5 ? @tr("TODO/FIXME/HACK/XXX in the sources") : k == 6 ? @tr("Access to internals a module does not export")
-            : k == 7 ? @tr("Hotspots without test coverage") : @tr("Physical lines of the scanned sources");
+            : k == 7 ? @tr("Hotspots without test coverage") : k == 8 ? @tr("Physical lines of the scanned sources")
+            : k == 9 ? @tr("Global change reach across the whole graph")
+            : k == 10 ? @tr("Independent modules across DRH layers")
+            : @tr("Modules with both high fan-in and fan-out");
     }
 
     public pure function value(c: StartKpiCard) -> string {
@@ -37,7 +41,12 @@ export global StartKpiTexts {
             : c.kind == 4 ? @tr("top share {}", c.a)
             : c.kind == 5 ? (c.c == "" ? @tr("per kloc not measured") : @tr("{} per kloc", c.c))
             : c.kind == 6 ? (c.a == "" ? "" : c.a + " → " + c.b)
-            : c.kind == 7 ? c.c : "";
+            : c.kind == 7 ? c.c
+            : c.kind == 8 ? ""
+            : c.kind == 9 ? @tr("CCD {} / {}", c.a, c.b)
+            : c.kind == 10 ? @tr("{} independent · {} layers", c.a, c.b)
+            : c.kind == 11 ? (c.empty ? "" : @tr("{} · {} in / {} out", c.a, c.b, c.c))
+            : "";
     }
 
     public pure function tip(c: StartKpiCard) -> string {
@@ -53,7 +62,11 @@ export global StartKpiTexts {
                 : @tr("{} reaches {}, which {} does not export.", c.a, c.b, c.c))
             : c.kind == 7 ? (c.a == "" ? @tr("No risk-weighted coverage gaps recorded.")
                 : @tr("Hotspot {} with {} uncovered — the gap stays null when coverage is unknown.", c.a, c.b == "" ? @tr("not measured") : c.b))
-            : @tr("Every physical line (blanks and comments included) of the source files this analysis scanned — the same base as the debt density.");
+            : c.kind == 8 ? @tr("Every physical line (blanks and comments included) of the source files this analysis scanned — the same base as the debt density.")
+            : c.kind == 9 ? @tr("Global MacCormack propagation cost across the whole graph: cumulative component dependency {} over N² ({}) across {} nodes.", c.a, c.b, c.c)
+            : c.kind == 10 ? @tr("Decoupling Level (Mo, Cai, Kazman, ICSE 2016): {} independent modules across {} DRH layers ({} design-rule nodes of {} total).", c.a, c.b, c.c, c.d)
+            : (c.empty ? @tr("No hub-like dependency smells recorded.")
+                : @tr("Top hub {}: {} incoming and {} outgoing dependencies ({} total). Click to open in the Graph.", c.a, c.b, c.c, c.d));
     }
 
     // The health Ampel (StartKpiCard.level) as a rating; its colour
@@ -403,6 +416,81 @@ component Zones inherits VerticalLayout {
     }
 }
 
+// Core-Periphery structural distribution (MacCormack / Baldwin-Clark).
+component CorePeripheryProfile inherits VerticalLayout {
+    in property <StartGlance> g;
+    in property <bool> narrow;
+    property <float> share-sum: max(0.0, g.cp-core-share) + max(0.0, g.cp-shared-share)
+        + max(0.0, g.cp-control-share) + max(0.0, g.cp-periphery-share) + max(0.0, g.cp-isolated-share);
+    property <float> norm: max(0.0001, root.share-sum);
+    property <float> w0: max(0.0, g.cp-core-share) / root.norm;
+    property <float> w1: max(0.0, g.cp-shared-share) / root.norm;
+    property <float> w2: max(0.0, g.cp-control-share) / root.norm;
+    property <float> w3: max(0.0, g.cp-periphery-share) / root.norm;
+    property <float> w4: max(0.0, g.cp-isolated-share) / root.norm;
+    spacing: 8px;
+    alignment: start;
+    Text { text: @tr("Core-Periphery structure"); color: Theme.text; font-size: Theme.font-body; font-weight: Theme.weight-strong; }
+    if !g.core-periphery-known: Text {
+        text: @tr("Core-Periphery structure not measured — the KPI block carries no core-periphery classification.");
+        color: Theme.muted;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+    if g.core-periphery-known: VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: @tr("{} core · {} shared · {} control · {} periphery · {} isolated",
+                g.cp-core, g.cp-shared, g.cp-control, g.cp-periphery, g.cp-isolated);
+            color: Theme.text;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+        if root.share-sum > 0: Rectangle {
+            height: 12px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.panel-2;
+            clip: true;
+            Rectangle { x: 0px; y: 0px; width: parent.width * root.w0; height: parent.height; background: Theme.cycle; }
+            Rectangle { x: parent.width * root.w0; y: 0px; width: parent.width * root.w1; height: parent.height; background: Theme.accent; }
+            Rectangle { x: parent.width * (root.w0 + root.w1); y: 0px; width: parent.width * root.w2; height: parent.height; background: Theme.outgoing; }
+            Rectangle { x: parent.width * (root.w0 + root.w1 + root.w2); y: 0px; width: parent.width * root.w3; height: parent.height; background: Theme.success; }
+            Rectangle { x: parent.width * (root.w0 + root.w1 + root.w2 + root.w3); y: 0px; width: parent.width * root.w4; height: parent.height; background: Theme.muted; }
+            TipArea {
+                tip: @tr("MacCormack / Baldwin-Clark core-periphery roles across the module graph: Core (cyclic or high in/out reach), Shared (high fan-in), Control (high fan-out), Periphery, and Isolated.");
+                pin-on-click: false;
+            }
+        }
+        if !root.narrow: HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            ZoneKey { tone: Theme.cycle; text: @tr("Core") + " (" + g.cp-core + ")"; }
+            ZoneKey { tone: Theme.accent; text: @tr("Shared") + " (" + g.cp-shared + ")"; }
+            ZoneKey { tone: Theme.outgoing; text: @tr("Control") + " (" + g.cp-control + ")"; }
+            ZoneKey { tone: Theme.success; text: @tr("Periphery") + " (" + g.cp-periphery + ")"; }
+            ZoneKey { tone: Theme.muted; text: @tr("Isolated") + " (" + g.cp-isolated + ")"; }
+        }
+        if root.narrow: VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                ZoneKey { tone: Theme.cycle; text: @tr("Core") + " (" + g.cp-core + ")"; }
+                ZoneKey { tone: Theme.accent; text: @tr("Shared") + " (" + g.cp-shared + ")"; }
+                ZoneKey { tone: Theme.outgoing; text: @tr("Control") + " (" + g.cp-control + ")"; }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                ZoneKey { tone: Theme.success; text: @tr("Periphery") + " (" + g.cp-periphery + ")"; }
+                ZoneKey { tone: Theme.muted; text: @tr("Isolated") + " (" + g.cp-isolated + ")"; }
+            }
+        }
+    }
+}
+
 export component StartKpis inherits VerticalLayout {
     callback world-view();
     property <StartGlance> g: StartData.model.glance;
@@ -482,11 +570,16 @@ export component StartKpis inherits VerticalLayout {
                 text: @tr("Architecture profile and history");
                 open: root.g.profile;
             }
-            if profile.open: HorizontalLayout {
-                spacing: 24px;
+            if profile.open: VerticalLayout {
+                spacing: 14px;
                 padding-bottom: 8px;
-                Zones { g: root.g; horizontal-stretch: 1; }
-                ScoreHistory { g: root.g; horizontal-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 24px;
+                    Zones { g: root.g; horizontal-stretch: 1; }
+                    ScoreHistory { g: root.g; horizontal-stretch: 1; }
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+                CorePeripheryProfile { g: root.g; narrow: root.width < 640px; }
             }
         }
     }
