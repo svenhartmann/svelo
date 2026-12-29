@@ -29,6 +29,78 @@ pub struct PropagationCost {
     pub pc: f64,
 }
 
+/// Global MacCormack System Propagation Cost across all nodes of a graph (R1).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SystemPropagationCost {
+    /// Cumulative Component Dependency (sum of reachable node counts incl. self).
+    pub ccd: u64,
+    /// Total number of nodes in the graph.
+    pub nodes: usize,
+    /// `ccd / (nodes * nodes)` (`0.0` when `nodes == 0`).
+    pub pc: f64,
+}
+
+/// Decoupling Level (Mo, Cai, Kazman, ICSE 2016) over the DRH decomposition (R2).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DecouplingLevel {
+    /// Overall decoupling level in `0.0..=1.0` (`0.0` for an empty graph).
+    pub dl: f64,
+    /// Number of DRH modules with no transitive dependents outside the module.
+    pub independent_modules: usize,
+    /// Total nodes inside DRH modules that have transitive dependents outside.
+    pub design_rule_nodes: usize,
+    /// Number of non-empty DRH layers (`0` for an empty graph).
+    pub layers: usize,
+    /// Total number of nodes in the graph.
+    pub total_nodes: usize,
+}
+
+/// Core-Periphery structural classification of graph nodes (MacCormack / Baldwin-Clark, R3).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CorePeriphery {
+    /// Nodes in cyclic SCCs or with above-median transitive in- and out-reach.
+    pub core: usize,
+    /// Non-core nodes with high transitive fan-in (shared infrastructure).
+    pub shared: usize,
+    /// Non-core, non-shared nodes with high transitive fan-out (control/orchestrators).
+    pub control: usize,
+    /// Remaining non-isolated nodes.
+    pub periphery: usize,
+    /// Nodes with direct `fan_in == 0 && fan_out == 0`.
+    pub isolated: usize,
+    /// Total number of classified nodes.
+    pub total: usize,
+    /// `core / total` (`0.0` when `total == 0`).
+    pub core_share: f64,
+    /// `shared / total` (`0.0` when `total == 0`).
+    pub shared_share: f64,
+    /// `control / total` (`0.0` when `total == 0`).
+    pub control_share: f64,
+    /// `periphery / total` (`0.0` when `total == 0`).
+    pub periphery_share: f64,
+    /// `isolated / total` (`0.0` when `total == 0`).
+    pub isolated_share: f64,
+}
+
+/// One Hub-Like Dependency smell: a module with high, balanced direct fan-in and fan-out (R3).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HubLikeDependency {
+    /// Module name.
+    pub module: String,
+    /// Direct incoming dependencies.
+    pub fan_in: u32,
+    /// Direct outgoing dependencies.
+    pub fan_out: u32,
+    /// `fan_in + fan_out`.
+    pub total_degree: u32,
+    /// `min(fan_in, fan_out) / max(fan_in, fan_out)`.
+    pub balance_ratio: f64,
+}
+
 /// Share of nodes that live inside a cyclic SCC of size > 1.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -320,6 +392,18 @@ pub struct ReviewKpis {
     pub dependencies: Option<DependencyInventory>,
     /// Composite health index (R09); `None` when no part was measurable.
     pub health: Option<HealthIndex>,
+    /// Global MacCormack System Propagation Cost (R1); `None` when not measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_propagation_cost: Option<SystemPropagationCost>,
+    /// Decoupling Level across DRH layers (R2); `None` when not measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decoupling_level: Option<DecouplingLevel>,
+    /// Core-Periphery node distribution (R3); `None` when not measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core_periphery: Option<CorePeriphery>,
+    /// Hub-Like Dependency smells (R3); empty when none found or not measured.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hub_like_dependencies: Vec<HubLikeDependency>,
 }
 
 impl ReviewKpis {

@@ -128,7 +128,10 @@ pub use package_cycle::{
     CycleDirection, CycleWitness, PackageCycleExplanation, ScopeCounts, SourceScope, WitnessEdge,
     explain_package_cycle, source_scope,
 };
-pub use pc::{propagation_cost, propagation_cost_with_sccs};
+pub use pc::{
+    propagation_cost, propagation_cost_with_sccs, system_propagation_cost,
+    system_propagation_cost_with_sccs,
+};
 pub use plan_validation::{
     PlanFinding, PlanFindingKind, PlanRules, PlanStatus, PlanValidation, ReviewGateComparison,
     validate_plan,

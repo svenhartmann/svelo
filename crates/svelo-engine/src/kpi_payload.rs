@@ -185,6 +185,10 @@ pub(crate) fn compute_review_kpis_with_view(
         risk_gaps,
         dependencies,
         health: Some(health),
+        system_propagation_cost: None,
+        decoupling_level: None,
+        core_periphery: None,
+        hub_like_dependencies: Vec::new(),
     })
 }
 
@@ -238,6 +242,10 @@ pub(crate) fn compute_review_kpis_historical(
         risk_gaps: Vec::new(),
         dependencies: None,
         health: Some(health),
+        system_propagation_cost: None,
+        decoupling_level: None,
+        core_periphery: None,
+        hub_like_dependencies: Vec::new(),
     }
 }
 

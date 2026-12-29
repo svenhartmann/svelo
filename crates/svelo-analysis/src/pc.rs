@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use svelo_core::{Graph, NodeId, PropagationCost};
+use svelo_core::{Graph, NodeId, PropagationCost, SystemPropagationCost};
 
 use crate::scc::{Scc, find_sccs};
 
@@ -65,6 +65,28 @@ pub fn propagation_cost_with_sccs(graph: &Graph, sccs: &[Scc]) -> Vec<Propagatio
             }
         })
         .collect()
+}
+
+/// Global MacCormack System Propagation Cost over all nodes of `graph` (R1).
+///
+/// Computes `ccd` via [`crate::lakos::lakos_metrics_with_sccs`] and divides by
+/// `nodes * nodes` (`0.0` for an empty graph). Unlike [`propagation_cost`],
+/// this measures global reachability even for acyclic graphs.
+pub fn system_propagation_cost(graph: &Graph) -> SystemPropagationCost {
+    system_propagation_cost_with_sccs(graph, &find_sccs(graph))
+}
+
+/// Global MacCormack System Propagation Cost, reusing precomputed `sccs`.
+pub fn system_propagation_cost_with_sccs(graph: &Graph, sccs: &[Scc]) -> SystemPropagationCost {
+    let nodes = graph.nodes.len();
+    let (ccd, _, _) = crate::lakos::lakos_metrics_with_sccs(graph, sccs);
+    let pc = if nodes == 0 {
+        0.0
+    } else {
+        let nf = nodes as f64;
+        ccd as f64 / (nf * nf)
+    };
+    SystemPropagationCost { ccd, nodes, pc }
 }
 
 fn count_affected(
