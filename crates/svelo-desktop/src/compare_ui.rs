@@ -78,6 +78,8 @@ pub fn wire(ui: &AppWindow) {
     d.on_run(move || f(()));
     let f = with_ui(ui, |ui, ()| close(ui));
     d.on_close(move || f(()));
+    let f = with_ui(ui, |ui, ()| export_pr_comment(ui));
+    d.on_export_pr_comment(move || f(()));
     d.on_select(with_ui(ui, |ui, i: i32| {
         documents::with_active_state(|s: &mut CompareState| {
             s.selected = index(i).and_then(|i| s.shown.get(i).copied());
@@ -243,6 +245,7 @@ fn push(ui: &AppWindow) {
         d.set_from(c.from.as_str().into());
         d.set_to(c.to.as_str().into());
         d.set_empty(c.empty);
+        d.set_pr_comment(c.pr_comment.as_str().into());
         d.set_counts(counts(c));
         d.set_filter(s.query.as_str().into());
         d.set_groups(!filter::groups(&c.rows).is_empty());
@@ -266,7 +269,38 @@ fn push(ui: &AppWindow) {
         let listed = selected.map(|i| c.relations_of(i)).unwrap_or_default();
         d.set_relations(model(listed.into_iter().map(relation)));
     });
+    if shown.is_none() {
+        d.set_pr_comment(SharedString::new());
+    }
     d.set_has_result(shown.is_some());
+}
+
+fn export_pr_comment(ui: &AppWindow) {
+    let Some(markdown) = documents::with_active_state(|s: &mut CompareState| {
+        (!s.result.pr_comment.is_empty()).then(|| s.result.pr_comment.clone())
+    })
+    .flatten() else {
+        return;
+    };
+    let path = if crate::context::headless_run() {
+        std::env::var_os("SVELO_DESKTOP_COMPARE_EXPORT").map(PathBuf::from)
+    } else {
+        let mut dialog = rfd::FileDialog::new()
+            .set_title(ui.get_export_title().as_str())
+            .set_file_name("svelo-pr-comment.md")
+            .add_filter("Markdown", &["md"]);
+        if let Some(dir) = crate::export_ui::start_dir(std::env::home_dir().as_deref()) {
+            dialog = dialog.set_directory(dir);
+        }
+        dialog.save_file()
+    };
+    let Some(path) = path else {
+        return;
+    };
+    match crate::compare::pr_comment::write_markdown(&path, &markdown) {
+        Ok(name) => crate::tab_support::saved_notice(ui, &name),
+        Err(e) => crate::export_ui::failed(ui, &e),
+    }
 }
 
 fn counts(c: &Comparison) -> CompareCounts {

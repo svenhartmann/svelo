@@ -7,5 +7,6 @@ pub mod diff;
 pub mod filter;
 pub mod git;
 mod packages;
+pub mod pr_comment;
 #[cfg(test)]
 mod tests;

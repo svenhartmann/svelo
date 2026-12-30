@@ -66,3 +66,12 @@ msgstr "Dateien ausblenden"
 
 msgid "Filter packages and files"
 msgstr "Pakete und Dateien filtern"
+
+msgid "Copy PR comment"
+msgstr "PR-Kommentar kopieren"
+
+msgid "Export PR comment…"
+msgstr "PR-Kommentar exportieren …"
+
+msgid "PR comment copied."
+msgstr "PR-Kommentar kopiert."

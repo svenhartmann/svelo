@@ -58,11 +58,13 @@ export global CompareData {
     in-out property <string> from;
     in-out property <string> to;
     in-out property <bool> empty;
+    in-out property <string> pr-comment;
     in-out property <CompareCounts> counts;
     in-out property <[CompareRow]> rows;
     in-out property <int> selected: -1;
     in-out property <[CompareRelation]> relations;
     callback select(int);
+    callback export-pr-comment();
     // The search text, a package's files shown or hidden (row), all of them.
     in-out property <string> filter;
     callback query(string);
@@ -206,9 +208,45 @@ component Details inherits VerticalLayout {
     }
 }
 
+component CompareActions inherits HorizontalLayout {
+    callback copy-pr-comment();
+    callback export-pr-comment();
+    callback show-compare();
+    spacing: 8px;
+    if CompareData.pr-comment != "": Button {
+        text: @tr("Copy PR comment");
+        compact: true;
+        y: (parent.height - self.height) / 2;
+        clicked => { root.copy-pr-comment(); }
+    }
+    if CompareData.pr-comment != "": Button {
+        text: @tr("Export PR comment…");
+        compact: true;
+        y: (parent.height - self.height) / 2;
+        clicked => { root.export-pr-comment(); }
+    }
+    Button {
+        text: @tr("Compare architecture…");
+        y: (parent.height - self.height) / 2;
+        clicked => { root.show-compare(); }
+    }
+}
+
 export component CompareView inherits Rectangle {
     background: Theme.bg;
     property <CompareCounts> c: CompareData.counts;
+    property <bool> narrow: root.width < 820px;
+    property <string> copied-comment;
+    property <string> pr-comment-text: CompareData.pr-comment;
+    changed pr-comment-text => { self.copied-comment = ""; }
+    pr-clipboard := TextInput { width: 0; height: 0; opacity: 0; read-only: true; single-line: false; }
+    function copy-pr-comment() {
+        pr-clipboard.text = CompareData.pr-comment;
+        pr-clipboard.select-all();
+        pr-clipboard.copy();
+        pr-clipboard.clear-selection();
+        root.copied-comment = @tr("PR comment copied.");
+    }
     if !CompareData.has-result: EmptyState {
         title: @tr("No comparison yet");
         reason: @tr("File → Compare architecture… compares two branches, or a branch with the Git index.");
@@ -221,18 +259,50 @@ export component CompareView inherits Rectangle {
     if CompareData.has-result: VerticalLayout {
         padding: 16px;
         spacing: 10px;
-        HorizontalLayout {
+        if !root.narrow: HorizontalLayout {
             spacing: 10px;
             PageTitle {
                 text: @tr("Architecture compare");
                 sub: CompareData.from + " → " + CompareData.to-label();
                 horizontal-stretch: 1;
             }
-            Button {
-                text: @tr("Compare architecture…");
-                y: (parent.height - self.height) / 2;
-                clicked => { CompareData.show(); }
+            CompareActions {
+                copy-pr-comment => { root.copy-pr-comment(); }
+                export-pr-comment => {
+                    root.copied-comment = "";
+                    CompareData.export-pr-comment();
+                }
+                show-compare => {
+                    root.copied-comment = "";
+                    CompareData.show();
+                }
             }
+        }
+        if root.narrow: VerticalLayout {
+            spacing: 8px;
+            PageTitle {
+                text: @tr("Architecture compare");
+                sub: CompareData.from + " → " + CompareData.to-label();
+            }
+            HorizontalLayout {
+                CompareActions {
+                    copy-pr-comment => { root.copy-pr-comment(); }
+                    export-pr-comment => {
+                        root.copied-comment = "";
+                        CompareData.export-pr-comment();
+                    }
+                    show-compare => {
+                        root.copied-comment = "";
+                        CompareData.show();
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+        if root.copied-comment != "": Text {
+            text: root.copied-comment;
+            color: Theme.muted;
+            font-size: Theme.font-small;
         }
         if CompareData.empty: Text {
             text: @tr("No architecture change between {} and {}", CompareData.from, CompareData.to-label());
