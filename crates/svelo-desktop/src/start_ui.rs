@@ -8,6 +8,8 @@
 
 mod actions;
 mod arrows;
+#[cfg(test)]
+mod bento_tests;
 mod camera_wire;
 mod class_detail;
 mod connections;

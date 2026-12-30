@@ -109,6 +109,83 @@ fn cut_off(buf: &[PremultipliedRgbaColor]) -> Vec<usize> {
         .collect()
 }
 
+fn bento_cells() -> ModelRc<StartBentoCell> {
+    let cells: Vec<StartBentoCell> = (0..64)
+        .map(|i| {
+            let (row, col) = (i / 8, i % 8);
+            let cyclic = (row == 0 && col == 1) || (row == 1 && col == 0);
+            let count = i32::from(row != col && (row > col || cyclic)) * 3;
+            StartBentoCell {
+                row,
+                col,
+                count,
+                intensity: if count > 0 { 0.65 } else { 0.0 },
+                diagonal: row == col,
+                cyclic,
+            }
+        })
+        .collect();
+    ModelRc::new(VecModel::from(cells))
+}
+
+const BENTO_LABELS: [&str; 8] = [
+    "crates/svelo-desktop",
+    "crates/svelo-engine",
+    "crates/svelo-analysis",
+    "crates/svelo-extract",
+    "crates/svelo-core",
+    "crates/svelo-report",
+    "crates/svelo-store",
+    "crates/svelo-services",
+];
+
+/// Realistic Start Bento telemetry payload for 500 px narrow-pane clipping checks (`SPEC: R3`).
+fn bento_data(with_trend: bool) -> StartBentoData {
+    let (area, line, delta, from, to) = if with_trend {
+        (
+            "M 0.0 36.0 L 125.0 14.0 L 250.0 20.0 L 250.0 48.0 L 0.0 48.0 Z",
+            "M 0.0 36.0 L 125.0 14.0 L 250.0 20.0",
+            "+6.2",
+            "2026-01-01",
+            "2026-12-30",
+        )
+    } else {
+        ("", "", "", "", "")
+    };
+    StartBentoData {
+        shown: true,
+        score_measured: true,
+        score_value: "74.5".into(),
+        score_ring: "M 50 7 A 43 43 0 1 1 7.00 50.00".into(),
+        score_level: 1,
+        decoupling_measured: true,
+        decoupling_value: "81.2%".into(),
+        decoupling_ring: "M 50 18 A 32 32 0 1 1 19.60 40.10".into(),
+        propagation_measured: true,
+        propagation_value: "28.4%".into(),
+        propagation_ring: "M 50 29 A 21 21 0 0 1 70.50 54.60".into(),
+        dsm_size: 8,
+        dsm_total_packages: 14,
+        dsm_back_edges: 3,
+        dsm_cycle_groups: 2,
+        dsm_truncated: true,
+        dsm_labels: texts(&BENTO_LABELS),
+        dsm_cells: bento_cells(),
+        trend_has_data: with_trend,
+        trend_show_cta: !with_trend,
+        trend_area: area.into(),
+        trend_line: line.into(),
+        trend_end_x: if with_trend { 250.0 } else { 0.0 },
+        trend_end_y: if with_trend { 20.0 } else { 0.0 },
+        trend_delta: delta.into(),
+        trend_rising: with_trend,
+        trend_from: from.into(),
+        trend_to: to.into(),
+        trend_snapshots: if with_trend { 12 } else { 1 },
+        ..Default::default()
+    }
+}
+
 #[test]
 fn the_start_card_fits_a_narrow_pane() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -116,11 +193,18 @@ fn the_start_card_fits_a_narrow_pane() {
     slint::platform::set_platform(Box::new(Pixels(window.clone()))).expect("platform");
     let page = Page::new().expect("component");
     page.show().expect("shown");
+    let with_bento = |lens: i32, services: bool, with_trend: bool| StartModel {
+        bento: bento_data(with_trend),
+        ..model(lens, 0, services)
+    };
     let cases = [
         ("problems", model(0, 0, false)),
         ("explore NOC", model(1, 4, false)),
         ("test gaps", model(2, 0, false)),
         ("services", model(0, 0, true)),
+        ("bento arch trend", with_bento(0, false, true)),
+        ("bento git cta", with_bento(0, false, false)),
+        ("bento services", with_bento(0, true, true)),
     ];
     for (name, m) in cases {
         page.global::<StartData>().set_model(m);
