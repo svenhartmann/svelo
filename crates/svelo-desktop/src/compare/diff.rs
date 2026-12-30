@@ -86,6 +86,8 @@ pub struct Comparison {
     pub file_relations: Vec<Relation>,
     /// No node or file relation changed at all.
     pub empty: bool,
+    /// Rendered Markdown PR comment for this `from → to` comparison.
+    pub pr_comment: String,
 }
 
 impl Comparison {
@@ -131,6 +133,7 @@ impl Comparison {
             relations,
             file_relations,
             empty,
+            pr_comment: String::new(),
         }
     }
 

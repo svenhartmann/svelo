@@ -3,7 +3,7 @@
 //! `--staged`).
 
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use svelo_engine::core::{ArchitectureDiffDetails, StagedArchitectureDiff};
 
@@ -61,14 +61,20 @@ pub fn run(
     to: &Target,
     cancel: &AtomicBool,
 ) -> Result<Comparison, String> {
-    match to {
+    let (details, to_label) = match to {
         Target::Ref(to) => svelo_engine::compare_branches_cancellable(root, from, to, None, cancel)
-            .map(|d| Comparison::build(&d.details, from, to)),
+            .map(|d| (d.details, to.as_str())),
         // The view names the index itself (translated), so its label is empty.
         Target::Staged => svelo_engine::compare_staged_cancellable(root, from, None, cancel)
-            .map(|d| Comparison::build(&staged_details(d), from, "")),
+            .map(|d| (staged_details(d), "")),
     }
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(svelo_engine::CANCELLED.into());
+    }
+    let mut comparison = Comparison::build(&details, from, to_label);
+    comparison.pr_comment = super::pr_comment::render(&details, root);
+    Ok(comparison)
 }
 
 fn staged_details(d: StagedArchitectureDiff) -> ArchitectureDiffDetails {

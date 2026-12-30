@@ -1,3 +1,106 @@
+//! PR-comment Markdown rendering for a Compare run (`from → to`, branch or
+//! staged index) from its already-computed [`ArchitectureDiffDetails`].
+//! Runs on the compare worker thread without a second Git checkout.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use svelo_engine::analysis::{analyze_review, find_sccs};
+use svelo_engine::core::{
+    ArchitectureDiffDetails, Cut, Finding, FindingKind, Graph, ReviewSources, aggregate,
+};
+use svelo_engine::report::{EdgeDelta, append_delta_diagram, render_pr_comment};
+
+/// Render the Markdown PR comment for `details` using the optional decision
+/// register under `root` (missing or corrupt registers degrade cleanly to an
+/// empty register) plus a 1-hop Mermaid delta diagram when module edges changed.
+pub fn render(details: &ArchitectureDiffDetails, root: &Path) -> String {
+    let depth = details.module_depth as usize;
+    let base_view = aggregate(
+        &details.base_graph,
+        &Cut::at_depth(&details.base_graph, depth),
+    );
+    let target_view = aggregate(
+        &details.target_graph,
+        &Cut::at_depth(&details.target_graph, depth),
+    );
+    let sources = ReviewSources::default();
+    let (Ok(base), Ok(target)) = (
+        analyze_review(&details.base_graph, &base_view, &sources, &[]),
+        analyze_review(&details.target_graph, &target_view, &sources, &[]),
+    ) else {
+        return String::new();
+    };
+    let register = svelo_engine::load_register(root).unwrap_or_default();
+    let mut markdown = render_pr_comment(&base, &target, &register);
+    let delta = edge_delta(&base_view, &target_view, &details.new_findings);
+    append_delta_diagram(&mut markdown, &delta);
+    markdown
+}
+
+/// Write the PR-comment Markdown to `path`, returning the saved file name.
+pub fn write_markdown(path: &Path, markdown: &str) -> Result<String, String> {
+    crate::export::write(path, markdown.as_bytes()).map_err(|e| e.to_string())?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "svelo-pr-comment.md".into());
+    Ok(name)
+}
+
+fn edge_delta(base_view: &Graph, target_view: &Graph, new_findings: &[Finding]) -> EdgeDelta {
+    let base_edges = named_edges(base_view);
+    let target_edges = named_edges(target_view);
+    let violating_set = violating_edges(target_view, new_findings);
+    let mut added = Vec::new();
+    let mut violating = Vec::new();
+    for edge in target_edges.difference(&base_edges) {
+        if violating_set.contains(edge) {
+            violating.push(edge.clone());
+        } else {
+            added.push(edge.clone());
+        }
+    }
+    let removed = base_edges.difference(&target_edges).cloned().collect();
+    EdgeDelta {
+        added,
+        removed,
+        violating,
+    }
+}
+
+fn named_edges(view: &Graph) -> BTreeSet<(String, String)> {
+    view.edges
+        .iter()
+        .filter_map(|edge| {
+            let from = view.node_name(edge.from)?;
+            let to = view.node_name(edge.to)?;
+            (from != to).then(|| (from.to_string(), to.to_string()))
+        })
+        .collect()
+}
+
+fn violating_edges(view: &Graph, new_findings: &[Finding]) -> BTreeSet<(String, String)> {
+    let mut violating = BTreeSet::new();
+    for scc in find_sccs(view) {
+        for (from, to) in scc.edges {
+            if let (Some(f), Some(t)) = (view.node_name(from), view.node_name(to)) {
+                violating.insert((f.to_string(), t.to_string()));
+            }
+        }
+    }
+    for finding in new_findings {
+        if finding.kind != FindingKind::LayerViolation {
+            continue;
+        }
+        for pair in finding.nodes.as_chunks::<2>().0 {
+            violating.insert((pair[0].clone(), pair[1].clone()));
+        }
+    }
+    violating
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

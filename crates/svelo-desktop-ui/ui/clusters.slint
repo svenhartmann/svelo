@@ -5,6 +5,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Button, Badge, EmptyState } from "widgets.slint";
 import { Fmt } from "format.slint";
+import { Fit } from "architecture_blocks.slint";
 
 export struct SignalPill {
     label: string,
@@ -171,14 +172,19 @@ export component ClustersPanel inherits VerticalLayout {
             clicked => { root.action("clusters-res", "2"); }
         }
     }
+    // Put ownership weighting and recompute on separate rows so German labels
+    // ("Nach CODEOWNERS gewichten" / "Neu berechnen") never clip in the 250 px sidebar.
     HorizontalLayout {
-        spacing: 4px;
+        alignment: start;
         Button {
             text: @tr("Weight by CODEOWNERS");
             compact: true;
             pressed-state: root.data.weight-ownership;
             clicked => { root.action("clusters-owner-weight", ""); }
         }
+    }
+    HorizontalLayout {
+        alignment: start;
         Button {
             text: @tr("Recompute");
             compact: true;
@@ -278,11 +284,13 @@ export component ClustersPanel inherits VerticalLayout {
                 border-width: 1px;
                 border-color: Theme.border;
                 background: Theme.panel-2;
-                height: align-box.preferred-height + 12px;
+                height: align-box.preferred-height;
                 align-box := VerticalLayout {
-                    x: 8px;
-                    y: 6px;
-                    width: parent.width - 16px;
+                    width: parent.width;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
                     spacing: 3px;
                     Text {
                         text: @tr("Modularity alignment");
@@ -291,7 +299,7 @@ export component ClustersPanel inherits VerticalLayout {
                         font-weight: Theme.weight-strong;
                         wrap: word-wrap;
                     }
-                    if root.data.alignment-available: VerticalLayout {
+                    if root.data.alignment-available: Fit {
                         spacing: 2px;
                         HorizontalLayout {
                             alignment: start;
@@ -322,11 +330,13 @@ export component ClustersPanel inherits VerticalLayout {
                             wrap: word-wrap;
                         }
                     }
-                    if !root.data.alignment-available: Text {
-                        text: @tr("No module alignment measured for this graph.");
-                        color: Theme.muted;
-                        font-size: Theme.font-caption;
-                        wrap: word-wrap;
+                    if !root.data.alignment-available: Fit {
+                        Text {
+                            text: @tr("No module alignment measured for this graph.");
+                            color: Theme.muted;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
                     }
                 }
             }
