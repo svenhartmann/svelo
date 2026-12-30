@@ -351,13 +351,15 @@ mod tests {
         assert!(dark.contains("style=\"fill:#002B36\""), "{dark}");
     }
 
-    const VARIANTS: [(&str, i32, bool); 6] = [
+    const VARIANTS: [(&str, i32, bool); 8] = [
         ("standard-light", 0, false),
         ("standard-dark", 0, true),
         ("solarized-light", 1, false),
         ("solarized-dark", 1, true),
         ("graphite-light", 2, false),
         ("graphite-dark", 2, true),
+        ("cockpit-light", 3, false),
+        ("cockpit-dark", 3, true),
     ];
 
     fn ui_file(rel: &str) -> String {
@@ -833,7 +835,7 @@ mod tests {
 
     // SPEC: R1
     #[test]
-    fn all_six_theme_variants_meet_wcag_aa_and_match_theme_slint() {
+    fn all_eight_theme_variants_meet_wcag_aa_and_match_theme_slint() {
         assert!((contrast_ratio("#FFFFFF", "#000000") - 21.0).abs() < 1e-6);
         assert!((contrast_ratio("#777777", "#777777") - 1.0).abs() < 1e-6);
 
