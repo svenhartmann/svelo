@@ -2,6 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use slint::Model;
+use svelo_engine::analysis::ModularityAlignment;
 
 use crate::context::Analysis;
 use crate::graph_ui::clusters::{ClustersState, build_data};
@@ -195,4 +196,214 @@ fn narrow_explorer_supports_four_tabs_without_adding_top_level_tab() {
     assert!(clusters.contains("Simulate boundary"));
     assert!(clusters.contains("Simulate full split"));
     assert!(clusters.contains("Simulate re-homing"));
+}
+
+fn assert_alignment_empty(ui: &ClustersData) {
+    assert!(!ui.alignment_available);
+    for (name, value) in [
+        ("alignment_mojofm", ui.alignment_mojofm.as_str()),
+        ("alignment_declared_q", ui.alignment_declared_q.as_str()),
+        ("alignment_optimal_q", ui.alignment_optimal_q.as_str()),
+        ("alignment_gap", ui.alignment_gap.as_str()),
+        ("alignment_source", ui.alignment_source.as_str()),
+        ("alignment_counts", ui.alignment_counts.as_str()),
+    ] {
+        assert!(
+            value.is_empty(),
+            "{name} must be empty when alignment is None, got `{value}`"
+        );
+        assert_ne!(value, "0.0%", "{name} must not invent 0.0%");
+        assert_ne!(value, "0.000", "{name} must not invent 0.000");
+    }
+}
+
+fn extract_tr_strings(slint: &str) -> Vec<String> {
+    slint
+        .split("@tr(\"")
+        .skip(1)
+        .map(|rest| {
+            let mut out = String::new();
+            let mut chars = rest.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '"' => break,
+                    '\\' => out.extend(chars.next()),
+                    c => out.push(c),
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+// SPEC: R2
+#[test]
+fn modularity_alignment_some_populates_formatted_fields() {
+    let dir = two_context_project(false);
+    let analysis = analyze_dir(dir.path());
+    let mut state = ClustersState::default();
+    state.compute_sync(&analysis.loaded());
+
+    assert!(state.report.as_ref().unwrap().alignment.is_some());
+    let initial = build_data(&state, &ClustersData::default());
+    assert!(initial.alignment_available);
+    assert!(initial.alignment_mojofm.ends_with('%'));
+    assert_eq!(initial.alignment_source, "module_prefix");
+
+    state.report.as_mut().unwrap().alignment = Some(ModularityAlignment {
+        partition_source: "declared_layers".into(),
+        declared_clusters: 3,
+        optimal_clusters: 5,
+        assigned_nodes: 14,
+        declared_modularity_q: 0.3124,
+        optimal_modularity_q: 0.4876,
+        modularity_gap: 0.1752,
+        mojofm: 78.54,
+    });
+    let ui = build_data(&state, &initial);
+    assert!(ui.alignment_available);
+    assert_eq!(ui.alignment_mojofm, "78.5%");
+    assert_eq!(ui.alignment_declared_q, "0.312");
+    assert_eq!(ui.alignment_optimal_q, "0.488");
+    assert_eq!(ui.alignment_gap, "+0.175");
+    assert_eq!(ui.alignment_source, "declared_layers");
+
+    let counts = ui.alignment_counts.as_str();
+    let dec_pos = counts.find('3').expect("declared_clusters in counts");
+    let opt_pos = counts.find('5').expect("optimal_clusters in counts");
+    assert!(
+        dec_pos < opt_pos,
+        "expected declared before optimal clusters: {counts}"
+    );
+    assert!(
+        counts.contains("14"),
+        "expected assigned_nodes in counts: {counts}"
+    );
+}
+
+// SPEC: R2
+#[test]
+fn modularity_alignment_some_formats_negative_gap_and_module_prefix() {
+    let dir = two_context_project(false);
+    let analysis = analyze_dir(dir.path());
+    let mut state = ClustersState::default();
+    state.compute_sync(&analysis.loaded());
+
+    state.report.as_mut().unwrap().alignment = Some(ModularityAlignment {
+        partition_source: "module_prefix".into(),
+        declared_clusters: 4,
+        optimal_clusters: 2,
+        assigned_nodes: 9,
+        declared_modularity_q: -0.125,
+        optimal_modularity_q: -0.167,
+        modularity_gap: -0.042,
+        mojofm: 50.0,
+    });
+    let ui = build_data(&state, &ClustersData::default());
+    assert!(ui.alignment_available);
+    assert_eq!(ui.alignment_mojofm, "50.0%");
+    assert_eq!(ui.alignment_declared_q, "-0.125");
+    assert_eq!(ui.alignment_optimal_q, "-0.167");
+    assert_eq!(ui.alignment_gap, "-0.042");
+    assert_eq!(ui.alignment_source, "module_prefix");
+
+    let counts = ui.alignment_counts.as_str();
+    let dec_pos = counts.find('4').expect("declared_clusters in counts");
+    let opt_pos = counts.find('2').expect("optimal_clusters in counts");
+    assert!(
+        dec_pos < opt_pos,
+        "expected declared before optimal clusters: {counts}"
+    );
+    assert!(
+        counts.contains('9'),
+        "expected assigned_nodes in counts: {counts}"
+    );
+}
+
+// SPEC: R2
+#[test]
+fn modularity_alignment_none_leaves_unavailable_and_empty_strings() {
+    let mut state = ClustersState::default();
+    let empty = build_data(&state, &ClustersData::default());
+    assert_alignment_empty(&empty);
+
+    let dir = two_context_project(false);
+    let analysis = analyze_dir(dir.path());
+    state.compute_sync(&analysis.loaded());
+    let populated = build_data(&state, &empty);
+    assert!(populated.alignment_available);
+
+    state.report.as_mut().unwrap().alignment = None;
+    let cleared = build_data(&state, &populated);
+    assert!(cleared.ready);
+    assert_alignment_empty(&cleared);
+
+    let iso_dir = tempfile::tempdir().unwrap();
+    write(iso_dir.path(), "svelo.toml", "[modules]\ndepth = 1\n");
+    write(iso_dir.path(), "src/a/one.ts", "export const one = 1;\n");
+    write(iso_dir.path(), "src/b/two.ts", "export const two = 2;\n");
+    let iso_analysis = analyze_dir(iso_dir.path());
+    let mut iso_state = ClustersState::default();
+    iso_state.compute_sync(&iso_analysis.loaded());
+    assert!(iso_state.report.as_ref().unwrap().alignment.is_none());
+    let iso_ui = build_data(&iso_state, &populated);
+    assert!(iso_ui.ready);
+    assert_alignment_empty(&iso_ui);
+}
+
+// SPEC: R2
+#[test]
+fn clusters_modularity_alignment_slint_and_german_translations() {
+    let ui_crate = Path::new(env!("CARGO_MANIFEST_DIR")).join("../svelo-desktop-ui");
+    let clusters = fs::read_to_string(ui_crate.join("ui/clusters.slint")).unwrap();
+    let clusters_po = fs::read_to_string(ui_crate.join("lang/de/clusters.po")).unwrap();
+
+    for binding in [
+        "data.alignment-available",
+        "data.alignment-mojofm",
+        "data.alignment-declared-q",
+        "data.alignment-optimal-q",
+        "data.alignment-gap",
+        "data.alignment-source",
+        "data.alignment-counts",
+    ] {
+        assert!(
+            clusters.contains(binding),
+            "clusters.slint must bind `{binding}` in ClustersPanel"
+        );
+    }
+    assert!(
+        clusters.contains("@tr(\"Modularity alignment\")"),
+        "clusters.slint must render @tr(\"Modularity alignment\")"
+    );
+    assert!(
+        !clusters.contains("\"0.0%\""),
+        "clusters.slint must not hardcode a 0.0% alignment fallback"
+    );
+
+    let tr_strings = extract_tr_strings(&clusters);
+    assert!(
+        tr_strings.iter().any(|s| s == "Modularity alignment"),
+        "expected Modularity alignment in @tr strings"
+    );
+    assert!(
+        tr_strings.len() >= 22,
+        "expected new alignment @tr strings in clusters.slint, found {}",
+        tr_strings.len()
+    );
+
+    let po = crate::tab_support::texts_check::po_de();
+    let missing: Vec<&str> = tr_strings
+        .iter()
+        .map(String::as_str)
+        .filter(|key| po.get(*key).is_none_or(|de| de.trim().is_empty()))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "missing or empty German translations for clusters.slint: {missing:?}"
+    );
+    assert!(
+        clusters_po.contains("msgid \"Modularity alignment\""),
+        "expected `Modularity alignment` entry in lang/de/clusters.po"
+    );
 }

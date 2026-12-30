@@ -13,10 +13,9 @@ use crate::kpi;
 use crate::tab_support::Texts;
 use crate::ui::{ArcFigure, ArchitectureModel};
 
-/// The window model of the state.
-pub(super) fn model(s: &ArchitectureState, texts: &Texts) -> ArchitectureModel {
-    let _span = svelo_engine::self_trace::tracing::info_span!("model").entered();
-    let mut m = ArchitectureModel {
+/// Initial model fields for the side pages (target, fitness, quality goals, ADR drift).
+fn base_model(s: &ArchitectureState) -> ArchitectureModel {
+    ArchitectureModel {
         target_view: s.target_open,
         target: if s.target_open {
             super::target_view::model(&s.target, &s.graph)
@@ -29,9 +28,27 @@ pub(super) fn model(s: &ArchitectureState, texts: &Texts) -> ArchitectureModel {
         } else {
             Default::default()
         },
+        goals_view: s.goals_open,
+        goals: if s.goals_open {
+            super::goals::build_model(&s.config, &s.goals, &s.report)
+        } else {
+            Default::default()
+        },
+        adr_view: s.adr_open,
+        adr: if s.adr_open {
+            super::adr_drift::build_model(&s.root, &s.config, &s.adr_drift, &s.report)
+        } else {
+            Default::default()
+        },
         saved: s.saved.as_str().into(),
         ..Default::default()
-    };
+    }
+}
+
+/// The window model of the state.
+pub(super) fn model(s: &ArchitectureState, texts: &Texts) -> ArchitectureModel {
+    let _span = svelo_engine::self_trace::tracing::info_span!("model").entered();
+    let mut m = base_model(s);
     m.map.kind = -1;
     match &s.doc {
         Err(e) => {
@@ -77,8 +94,8 @@ pub(super) fn model(s: &ArchitectureState, texts: &Texts) -> ArchitectureModel {
     }
     m.figure_error = s.figure_error.as_str().into();
     s.editor.fill(&mut m);
-    // The diagram view shows no chapter; its unsaved changes keep the save bar.
-    m.editing &= !s.catalogue && !s.target_open && !s.fitness_open;
+    // Side pages show no chapter; unsaved chapter changes keep the save bar.
+    m.editing &= !s.catalogue && !s.target_open && !s.fitness_open && !s.goals_open && !s.adr_open;
     m
 }
 

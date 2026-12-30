@@ -329,6 +329,7 @@ pub use quality_gate::{
     QualityGateOptions, QualityGateReport, evaluate_quality_gate,
 };
 pub use quality_goals::quality_goal_assessment;
+pub use quality_goals_sources::analyze_testability_project;
 pub use quality_history::{
     ModuleQualityDelta, ModuleQualitySnapshot, QualityAnalyzerIdentity, QualityComparison,
     QualityHistoryEntry, QualityHistoryPoint, QualityHistoryReport, QualityMetricDelta,
@@ -464,6 +465,17 @@ mod tests {
             &svelo_core::Graph,
             &[svelo_core::Finding],
         ) -> svelo_core::AdrDriftReport = super::analyze_adr_drift;
+    }
+
+    // SPEC: R5
+    #[test]
+    fn crate_root_reexports_analyze_testability_project() {
+        let _: fn(
+            &std::path::Path,
+            &svelo_core::Config,
+            &svelo_core::Graph,
+            &svelo_core::Report,
+        ) -> svelo_analysis::TestabilityReport = super::analyze_testability_project;
     }
 
     #[test]

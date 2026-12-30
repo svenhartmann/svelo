@@ -474,3 +474,93 @@ msgstr "Verfügbar"
 
 msgid "{} rules"
 msgstr "{} Regeln"
+
+msgid "Quality goals"
+msgstr "Qualitätsziele"
+
+msgid "ISO/IEC 25010 quality goals from svelo.toml assessed against static and imported evidence."
+msgstr "ISO/IEC-25010-Qualitätsziele aus svelo.toml, bewertet anhand statischer und importierter Belege."
+
+msgid "Goals"
+msgstr "Ziele"
+
+msgid "No findings"
+msgstr "Keine Befunde"
+
+msgid "Unassessed"
+msgstr "Nicht bewertet"
+
+msgid "No quality goals are configured for this project yet. Declare [[architecture.goals]] with ISO/IEC 25010 quality attributes in Settings → Architecture to track evidence per goal."
+msgstr "Für dieses Projekt sind noch keine Qualitätsziele konfiguriert. Deklariere [[architecture.goals]] mit ISO/IEC-25010-Qualitätsmerkmalen unter Einstellungen → Architektur, um Belege je Ziel zu verfolgen."
+
+msgid "Configure goals in Settings"
+msgstr "Ziele in Einstellungen konfigurieren"
+
+msgid "No evidence"
+msgstr "Keine Belege"
+
+msgid "Not assessable"
+msgstr "Nicht bewertbar"
+
+msgid "Unclassified"
+msgstr "Nicht klassifiziert"
+
+msgid "Enforced"
+msgstr "Durchgesetzt"
+
+msgid "Scope: {}"
+msgstr "Bereich: {}"
+
+msgid "No findings from the available sources. Absence of findings does not prove the absence of defects."
+msgstr "Keine Befunde aus den verfügbaren Quellen. Fehlende Befunde beweisen keine Fehlerfreiheit."
+
+msgid "Threshold breaches"
+msgstr "Schwellenwertverletzungen"
+
+msgid "Actual {} · Limit {}"
+msgstr "Ist {} · Grenze {}"
+
+msgid "KPIs"
+msgstr "KPIs"
+
+msgid "Evidence sources"
+msgstr "Belegquellen"
+
+msgid "ADR drift"
+msgstr "ADR-Drift"
+
+msgid "Architecture Decision Records checked against declared layers, dependency rules, and fitness rules."
+msgstr "Architecture Decision Records, geprüft gegen deklarierte Schichten, Abhängigkeitsregeln und Fitness-Regeln."
+
+msgid "Drifted"
+msgstr "Abgewichen"
+
+msgid "Paper ADRs"
+msgstr "Papier-ADRs"
+
+msgid "Paper ADR"
+msgstr "Papier-ADR"
+
+msgid "Superseded"
+msgstr "Abgelöst"
+
+msgid "Violated"
+msgstr "Verletzt"
+
+msgid "Missing rule"
+msgstr "Fehlende Regel"
+
+msgid "No architecture decisions are configured yet. Set architecture.adr_dir or add [[architecture.decisions]] with guards in Settings → Architecture to track ADR drift."
+msgstr "Für dieses Projekt sind noch keine Architekturentscheidungen konfiguriert. Lege architecture.adr_dir fest oder ergänze [[architecture.decisions]] mit Guards unter Einstellungen → Architektur, um ADR-Drift zu verfolgen."
+
+msgid "Configure ADRs in Settings"
+msgstr "ADRs in Einstellungen konfigurieren"
+
+msgid "Open ADR"
+msgstr "ADR öffnen"
+
+msgid "Guards"
+msgstr "Guards"
+
+msgid "No guards declared for this decision."
+msgstr "Für diese Entscheidung sind keine Guards deklariert."

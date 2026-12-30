@@ -134,6 +134,10 @@ component ViewTabChip inherits Rectangle {
                     activated => { root.export("report"); }
                 }
                 MenuItem {
+                    title: @tr("Interactive HTML report…");
+                    activated => { root.export("report-html"); }
+                }
+                MenuItem {
                     title: @tr("SVG diagram");
                     enabled: root.tab.kind == "graph" || root.tab.kind == "services";
                     activated => { root.export("svg"); }

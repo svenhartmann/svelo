@@ -3,6 +3,8 @@
 //! the tab's filters.
 
 use serde_json::{Value, json};
+use svelo_engine::analysis::TestabilityReport;
+use svelo_engine::core::display::one_line;
 use svelo_engine::{
     CodeMetricsReport, CohesionReport, CoverageCounter, DuplicationReport, KnowledgeReport,
     MeasurementReport, MutationReport, QualityHistoryReport, TestEvidenceReport,
@@ -23,6 +25,7 @@ pub struct QualityInput<'a> {
     pub tests: &'a TestEvidenceReport,
     pub mutations: &'a MutationReport,
     pub duplicates: &'a DuplicationReport,
+    pub testability: &'a TestabilityReport,
 }
 
 /// The tab's settings under the web's names (`engineeringUi`).
@@ -49,7 +52,7 @@ pub fn quality_snapshot(project: &str, q: &QualityInput, f: &QualityFilters) -> 
         json!({
             "code_metrics": q.code, "knowledge_metrics": q.knowledge, "measurement_runs": q.measurements,
             "cohesion": q.cohesion, "quality_history": q.history, "test_evidence": q.tests,
-            "mutations": q.mutations, "duplicates": q.duplicates,
+            "mutations": q.mutations, "duplicates": q.duplicates, "testability": q.testability,
         }),
     );
     Snapshot(Value::Object(map))
@@ -142,6 +145,7 @@ pub(super) fn markdown(s: &Value) -> Lines {
     history(&mut lines, s);
     evidence(&mut lines, s);
     duplicates(&mut lines, s);
+    testability(&mut lines, s);
     lines
 }
 
@@ -509,6 +513,53 @@ fn duplicates(lines: &mut Lines, s: &Value) {
     }
 }
 
+fn testability(lines: &mut Lines, s: &Value) {
+    let t = &s["testability"];
+    if t.is_null() {
+        return;
+    }
+    let clean = |v: &Value| cell(&one_line(&text(v)));
+    let status = if t["production_modules"].as_u64().unwrap_or(0) == 0 {
+        "unavailable"
+    } else {
+        "ready"
+    };
+    push(
+        lines,
+        &[
+            String::new(),
+            "## Testability".into(),
+            String::new(),
+            format!("Status: {status}"),
+            format!(
+                "Production modules: {} · Modules with tests: {} · Untested high fan-in: {} · High concrete fan-out: {}",
+                clean(&t["production_modules"]),
+                clean(&t["modules_with_tests"]),
+                clean(&t["untested_high_fan_in"]),
+                clean(&t["high_concrete_fan_out"]),
+            ),
+        ],
+    );
+    if let Some(lim) = t["limitation"].as_str().filter(|l| !l.is_empty()) {
+        push(lines, &[String::new(), cell(&one_line(lim))]);
+    }
+    for f in items(t, "findings") {
+        push(
+            lines,
+            &[
+                String::new(),
+                format!(
+                    "{} · {} · {}",
+                    clean(&f["rule"]),
+                    clean(&f["severity"]),
+                    clean(&f["node"]),
+                ),
+                clean(&f["message"]),
+            ],
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -528,6 +579,8 @@ mod tests {
         let tests = svelo_engine::read_test_evidence(&root, &run.config, &run.graph);
         let mutations = svelo_engine::read_mutations(&root, &run.config, &run.graph);
         let duplicates = svelo_engine::read_duplicates(&root, &run.config, &run.graph);
+        let testability =
+            svelo_engine::analyze_testability_project(&root, &run.config, &run.graph, &run.report);
         let input = QualityInput {
             code: &code,
             knowledge: None,
@@ -537,6 +590,7 @@ mod tests {
             tests: &tests,
             mutations: &mutations,
             duplicates: &duplicates,
+            testability: &testability,
         };
         let s = quality_snapshot("ts-cyclic", &input, &QualityFilters::default());
         let v: Value = serde_json::from_str(&s.json()).expect("valid JSON");
@@ -593,5 +647,48 @@ mod tests {
         assert_eq!(crate::coverage_detail::share(&c(4, 4)), Some(1.0));
         assert_eq!(crate::coverage_detail::share(&c(0, 0)), None);
         assert_eq!(crate::coverage_detail::share(&c(5, 4)), None);
+    }
+
+    // SPEC: R5
+    #[test]
+    fn testability_markdown_sanitizes_control_bidi_and_injection_chars() {
+        let hostile =
+            "a\nb\rc\x07d\x1b[31me\x7ff\u{0085}g\u{009b}h\u{2028}i\u{2029}j\u{202e}k|##<x>";
+        let s = json!({
+            "testability": {
+                "production_modules": 2,
+                "modules_with_tests": 1,
+                "untested_high_fan_in": 1,
+                "high_concrete_fan_out": 0,
+                "limitation": format!("limit {hostile}"),
+                "findings": [{
+                    "rule": format!("rule-{hostile}"),
+                    "severity": format!("warning-{hostile}"),
+                    "node": format!("src/{hostile}.rs"),
+                    "message": format!("msg {hostile}"),
+                }]
+            }
+        });
+        let mut lines = Lines::new();
+        testability(&mut lines, &s);
+        let md = lines.join("\n");
+        for forbidden in [
+            '\r', '\x07', '\x1b', '\x7f', '\u{0085}', '\u{009b}', '\u{2028}', '\u{2029}',
+            '\u{202e}',
+        ] {
+            assert!(
+                !md.contains(forbidden),
+                "raw U+{:04X} leaked into markdown:\n{md:?}",
+                forbidden as u32
+            );
+        }
+        assert!(
+            !md.contains("<br>") && !md.contains("<x>") && !md.contains("##<"),
+            "unescaped markup or line break leaked into markdown:\n{md}"
+        );
+        assert!(
+            md.contains("&#92;u{1b}") && md.contains("&#92;u{202e}") && md.contains("&#92;u{d}"),
+            "expected one_line+cell escaped tokens in markdown:\n{md}"
+        );
     }
 }

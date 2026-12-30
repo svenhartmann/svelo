@@ -643,3 +643,69 @@ msgstr "Pause"
 
 msgid "Return to Live"
 msgstr "Zurück zu Live"
+
+msgid "System propagation cost"
+msgstr "System-Propagationskosten"
+
+msgid "Decoupling level"
+msgstr "Entkopplungsgrad"
+
+msgid "Hub-like dependencies"
+msgstr "Hub-Abhängigkeiten"
+
+msgid "Global change reach across the whole graph"
+msgstr "Globale Änderungsreichweite im gesamten Graphen"
+
+msgid "Independent modules across DRH layers"
+msgstr "Unabhängige Module über DRH-Schichten"
+
+msgid "Modules with both high fan-in and fan-out"
+msgstr "Module mit hohem Fan-in und Fan-out"
+
+msgid "CCD {} / {}"
+msgstr "CCD {} / {}"
+
+msgid "{} independent · {} layers"
+msgstr "{} unabhängig · {} Schichten"
+
+msgid "{} · {} in / {} out"
+msgstr "{} · {} ein / {} aus"
+
+msgid "Global MacCormack propagation cost across the whole graph: cumulative component dependency {} over N² ({}) across {} nodes."
+msgstr "Globale MacCormack-Propagationskosten über den gesamten Graphen: kumulative Komponentenabhängigkeit {} über N² ({}) bei {} Knoten."
+
+msgid "Decoupling Level (Mo, Cai, Kazman, ICSE 2016): {} independent modules across {} DRH layers ({} design-rule nodes of {} total)."
+msgstr "Entkopplungsgrad (Mo, Cai, Kazman, ICSE 2016): {} unabhängige Module über {} DRH-Schichten ({} Design-Rule-Knoten von {} gesamt)."
+
+msgid "No hub-like dependency smells recorded."
+msgstr "Keine Hub-Abhängigkeits-Smells erfasst."
+
+msgid "Top hub {}: {} incoming and {} outgoing dependencies ({} total). Click to open in the Graph."
+msgstr "Top-Hub {}: {} eingehende und {} ausgehende Abhängigkeiten ({} gesamt). Zum Öffnen im Graph anklicken."
+
+msgid "Core-Periphery structure"
+msgstr "Core-Periphery-Struktur"
+
+msgid "Core-Periphery structure not measured — the KPI block carries no core-periphery classification."
+msgstr "Core-Periphery-Struktur nicht gemessen — die Kennzahlen enthalten keine Core-Periphery-Klassifikation."
+
+msgid "{} core · {} shared · {} control · {} periphery · {} isolated"
+msgstr "{} Kern · {} geteilt · {} Steuerung · {} Peripherie · {} isoliert"
+
+msgid "MacCormack / Baldwin-Clark core-periphery roles across the module graph: Core (cyclic or high in/out reach), Shared (high fan-in), Control (high fan-out), Periphery, and Isolated."
+msgstr "MacCormack-/Baldwin-Clark-Rollen im Modulgraphen: Kern (zyklisch oder hohe Ein-/Aus-Reichweite), Geteilt (hoher Fan-in), Steuerung (hoher Fan-out), Peripherie und Isoliert."
+
+msgid "Core"
+msgstr "Kern"
+
+msgid "Shared"
+msgstr "Geteilt"
+
+msgid "Control"
+msgstr "Steuerung"
+
+msgid "Periphery"
+msgstr "Peripherie"
+
+msgid "Isolated"
+msgstr "Isoliert"

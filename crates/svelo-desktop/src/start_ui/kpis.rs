@@ -10,6 +10,7 @@ use svelo_engine::Snapshot;
 use svelo_engine::core::{AbstractionMetric, Finding, FindingKind, PropagationCost, ReviewKpis};
 
 use super::kpis_profile::{self, Point, level, signed};
+use super::kpis_structural;
 use super::kpis_zones;
 use crate::format::Locale;
 use crate::model_sync::sync_rows;
@@ -26,6 +27,9 @@ pub mod card {
     pub const LEAKS: i32 = 6;
     pub const GAPS: i32 = 7;
     pub const LOC: i32 = 8;
+    pub const SYSTEM_PC: i32 = super::kpis_structural::SYSTEM_PC;
+    pub const DECOUPLING: i32 = super::kpis_structural::DECOUPLING;
+    pub const HUB_LIKE: i32 = super::kpis_structural::HUB_LIKE;
 }
 
 /// What the section shows, copied from the analysis once.
@@ -130,6 +134,9 @@ pub fn cards(g: &Glance, l: Locale) -> (Vec<StartKpiCard>, Vec<i32>) {
         (card::LEAKS, Some(leaks(k, l))),
         (card::GAPS, gaps(k, l)),
         (card::LOC, lines(k, l)),
+        (card::SYSTEM_PC, kpis_structural::system_pc(k, l)),
+        (card::DECOUPLING, kpis_structural::decoupling(k, l)),
+        (card::HUB_LIKE, Some(kpis_structural::hub_like(k, l))),
     ];
     let missing = all
         .iter()
@@ -265,7 +272,8 @@ fn gaps(k: &ReviewKpis, l: Locale) -> Option<StartKpiCard> {
 mod tests {
     use super::*;
     use svelo_engine::core::{
-        DebtDensity, HealthIndex, HealthLevel, HubGini, RiskCoverageGap, SdpViolation, Tangledness,
+        DebtDensity, DecouplingLevel, HealthIndex, HealthLevel, HubGini, HubLikeDependency,
+        RiskCoverageGap, SdpViolation, SystemPropagationCost, Tangledness,
     };
 
     fn kpis() -> ReviewKpis {
@@ -318,6 +326,24 @@ mod tests {
                 trend: Some(-1.26),
                 ..Default::default()
             }),
+            system_propagation_cost: Some(SystemPropagationCost {
+                ccd: 40,
+                nodes: 10,
+                pc: 0.4,
+            }),
+            decoupling_level: Some(DecouplingLevel {
+                dl: 0.75,
+                independent_modules: 6,
+                layers: 3,
+                ..Default::default()
+            }),
+            hub_like_dependencies: vec![HubLikeDependency {
+                module: "core".into(),
+                fan_in: 5,
+                fan_out: 4,
+                total_degree: 9,
+                balance_ratio: 0.8,
+            }],
             ..Default::default()
         }
     }
@@ -337,7 +363,7 @@ mod tests {
     fn measured_kpis_become_cards_in_display_order() {
         let (cards, missing) = cards(&glance(Some(kpis())), Locale::En);
         let kinds: Vec<i32> = cards.iter().map(|c| c.kind).collect();
-        assert_eq!(kinds, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(kinds, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
         assert!(missing.is_empty());
         let value = |k: i32| cards[k as usize].value.to_string();
         assert_eq!(value(card::HEALTH), "72.5");
@@ -361,10 +387,14 @@ mod tests {
             ("25.0%", "src/a.rs")
         );
         assert_eq!(value(card::LOC), "20,000");
+        assert_eq!(value(card::SYSTEM_PC), "40.0%");
+        assert_eq!(value(card::DECOUPLING), "75.0%");
+        assert_eq!(value(card::HUB_LIKE), "1");
+        assert_eq!(cards[11].node, "core");
     }
 
     /// An unmeasured KPI hides its card and is listed as missing; an empty
-    /// propagation list is the recorded state, not a missing measurement.
+    /// propagation or hub list is the recorded state, not a missing measurement.
     #[test]
     fn unmeasured_kpis_hide_their_cards() {
         let k = ReviewKpis {
@@ -380,13 +410,20 @@ mod tests {
                 card::GINI,
                 card::DEBT,
                 card::GAPS,
-                card::LOC
+                card::LOC,
+                card::SYSTEM_PC,
+                card::DECOUPLING,
             ]
         );
         let kinds: Vec<i32> = cards.iter().map(|c| c.kind).collect();
-        assert_eq!(kinds, [card::PROPAGATION, card::SDP, card::LEAKS]);
+        assert_eq!(
+            kinds,
+            [card::PROPAGATION, card::SDP, card::LEAKS, card::HUB_LIKE]
+        );
         assert!(cards[0].empty);
         assert_eq!(cards[0].value, "");
+        assert!(cards[3].empty);
+        assert_eq!(cards[3].value, "");
     }
 
     fn gap(path: &str, coverage: Option<f64>) -> RiskCoverageGap {

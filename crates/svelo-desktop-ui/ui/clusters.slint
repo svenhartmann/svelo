@@ -5,6 +5,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Button, Badge, EmptyState } from "widgets.slint";
 import { Fmt } from "format.slint";
+import { Fit } from "architecture_blocks.slint";
 
 export struct SignalPill {
     label: string,
@@ -77,6 +78,13 @@ export struct ClustersData {
     tables: [ClusterTableItem],
     owners: [ClusterOwnerItem],
     alignment-summary: string,
+    alignment-available: bool,
+    alignment-mojofm: string,
+    alignment-declared-q: string,
+    alignment-optimal-q: string,
+    alignment-gap: string,
+    alignment-source: string,
+    alignment-counts: string,
 }
 
 component ClusterListRow inherits Rectangle {
@@ -164,14 +172,19 @@ export component ClustersPanel inherits VerticalLayout {
             clicked => { root.action("clusters-res", "2"); }
         }
     }
+    // Put ownership weighting and recompute on separate rows so German labels
+    // ("Nach CODEOWNERS gewichten" / "Neu berechnen") never clip in the 250 px sidebar.
     HorizontalLayout {
-        spacing: 4px;
+        alignment: start;
         Button {
             text: @tr("Weight by CODEOWNERS");
             compact: true;
             pressed-state: root.data.weight-ownership;
             clicked => { root.action("clusters-owner-weight", ""); }
         }
+    }
+    HorizontalLayout {
+        alignment: start;
         Button {
             text: @tr("Recompute");
             compact: true;
@@ -261,6 +274,69 @@ export component ClustersPanel inherits VerticalLayout {
                         text: @tr("Simulate full split");
                         compact: true;
                         clicked => { root.action("clusters-sim-full", ""); }
+                    }
+                }
+            }
+
+            // Declared-vs-Optimal modularity alignment & MoJoFM (R2).
+            Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-2;
+                height: align-box.preferred-height;
+                align-box := VerticalLayout {
+                    width: parent.width;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 3px;
+                    Text {
+                        text: @tr("Modularity alignment");
+                        color: Theme.text;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-strong;
+                        wrap: word-wrap;
+                    }
+                    if root.data.alignment-available: Fit {
+                        spacing: 2px;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 6px;
+                            Badge {
+                                text: @tr("MoJoFM {}", root.data.alignment-mojofm);
+                                variant: "accent";
+                            }
+                        }
+                        Text {
+                            text: @tr("Declared Q {} · Optimal Q {} · ΔQ {}", root.data.alignment-declared-q, root.data.alignment-optimal-q, root.data.alignment-gap);
+                            color: Theme.text;
+                            font-family: Theme.mono-family;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Clusters (decl → opt, nodes): {}", root.data.alignment-counts);
+                            color: Theme.muted;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Partition source: {}", root.data.alignment-source);
+                            color: Theme.muted;
+                            font-family: Theme.mono-family;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if !root.data.alignment-available: Fit {
+                        Text {
+                            text: @tr("No module alignment measured for this graph.");
+                            color: Theme.muted;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
                     }
                 }
             }

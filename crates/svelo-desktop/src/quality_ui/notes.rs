@@ -20,10 +20,12 @@ pub enum Section {
     Duplicates,
     /// Imported SARIF findings of linters and analyzers.
     Findings,
+    /// Static testability signals computed from graph and Rust test hints.
+    Testability,
 }
 
 impl Section {
-    pub const ALL: [Section; 11] = [
+    pub const ALL: [Section; 12] = [
         Section::Heatmap,
         Section::Classes,
         Section::Methods,
@@ -35,6 +37,7 @@ impl Section {
         Section::Mutations,
         Section::Duplicates,
         Section::Findings,
+        Section::Testability,
     ];
 
     /// The web's section key (`#tab=quality&section=<key>`); snapshot mode
@@ -52,6 +55,7 @@ impl Section {
             Section::Mutations => "mutations",
             Section::Duplicates => "duplicates",
             Section::Findings => "findings",
+            Section::Testability => "testability",
         }
     }
 
@@ -59,19 +63,25 @@ impl Section {
         Section::ALL.iter().position(|&s| s == self).unwrap_or(0)
     }
 
-    /// Code metrics and Git: computed by the analysis, not imported.
+    /// Code metrics, Git and static testability: computed by the analysis,
+    /// not imported.
     pub fn computed(self) -> bool {
         matches!(
             self,
-            Section::Heatmap | Section::Classes | Section::Methods | Section::Knowledge
+            Section::Heatmap
+                | Section::Classes
+                | Section::Methods
+                | Section::Knowledge
+                | Section::Testability
         )
     }
 
     /// The CLI command that measures or imports the section's data;
-    /// none for cohesion, which the analysis computes from the sources.
+    /// none for cohesion and testability, which the analysis computes
+    /// from the sources.
     pub fn command(self) -> Option<&'static str> {
         Some(match self {
-            Section::Cohesion => return None,
+            Section::Cohesion | Section::Testability => return None,
             Section::History => "svelo quality-history . --record --tag after-refactoring",
             Section::Tests => "svelo test-evidence . --report junit.xml --mapping test-map.json",
             Section::Mutations => "svelo mutations . --report mutation-report.json",
@@ -83,7 +93,7 @@ impl Section {
         })
     }
 
-    pub fn description(self, lang: &Texts) -> &str {
+    pub fn description(self, lang: &Texts) -> String {
         match self {
             Section::Heatmap => lang.t("Classes × metrics. Colors compare measured values; gray retains unknowns."),
             Section::Classes => lang.t("Class coupling, response set, inheritance and complexity. Unknown measurements remain —."),
@@ -96,7 +106,9 @@ impl Section {
             Section::Mutations => lang.t("Survived and uncovered mutations first, then incoming-file count. Killed ratio = killed / (killed + survived + no coverage); incomplete evidence has no score. This is not ordinary line coverage."),
             Section::Duplicates => lang.t("CPD token matches, largest first. Inspect all locations before extracting shared code. Source hashes detect changes after import; producer revision, scan scope and token normalization remain unverified. No project-wide duplication percentage is inferred."),
             Section::Findings => lang.t("Original SARIF snapshot of linters and analyzers, active findings first. The report's source revision is unverified; source hashes detect later file changes. Missing, partial or stale reports do not establish absence of defects."),
+            Section::Testability => lang.t("Static testability signals from the dependency graph and Rust test hints: high-fan-in production modules without associated tests and modules with high concrete fan-out. Static heuristics do not replace measured test coverage."),
         }
+        .to_string()
     }
 
     /// The status line of the section's source: `(Status::slot, "Analysis:

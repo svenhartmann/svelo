@@ -10,12 +10,15 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-use svelo_analysis::TestabilityHints;
-use svelo_core::{Config, Graph, NodeKind};
+use svelo_analysis::{TestabilityHints, TestabilityReport, analyze_testability_with_hints};
+use svelo_core::{Config, Graph, NodeKind, Report};
 use svelo_flow_common::project_files;
 
 const MAX_INLINE_TEST_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_INLINE_TEST_TOTAL_BYTES: usize = 32 * 1024 * 1024;
+const MAX_INLINE_TEST_PROBES: usize = 8192;
+const MAX_SOURCE_ROOTS: usize = 32;
+const MAX_SOURCE_ROOT_PROBES: usize = 64;
 const MAX_DISK_TESTS_DEPTH: usize = 6;
 const MAX_DISK_TESTS_ENTRIES: usize = 4096;
 const MAX_DISK_TESTS_FILES: usize = 2048;
@@ -89,6 +92,19 @@ impl<'a> DiskWalkBudget<'a> {
     }
 }
 
+/// Run static testability analysis over `graph` and `report`, enriched with
+/// bounded, symlink-safe Rust inline/out-of-line/disk test hints collected
+/// under `root`.
+pub fn analyze_testability_project(
+    root: &Path,
+    config: &Config,
+    graph: &Graph,
+    report: &Report,
+) -> TestabilityReport {
+    let hints = collect_rust_testability_hints(root, config, graph);
+    analyze_testability_with_hints(graph, report, &hints)
+}
+
 /// Collect inline `#[cfg(test)]` files, out-of-line `#[cfg(test)] mod` target
 /// files, fn-free `data_only_files`, and disk `tests/*.rs` (crate-level and
 /// nested `src/**/tests/*.rs`) files for all Rust crates present in `graph`.
@@ -119,31 +135,87 @@ pub(super) fn collect_rust_testability_hints(
         return hints;
     }
 
-    scan_graph_rust_files(root, config, graph, &known_rs, &mut hints);
+    let source_roots = resolve_source_roots(root, config);
+    scan_graph_rust_files(root, &source_roots, graph, &known_rs, &mut hints);
     let ordered: Vec<String> = crate_test_prefixes
         .into_iter()
         .chain(nested_test_prefixes)
         .collect();
-    collect_disk_tests(root, config, &ordered, &mut hints.extra_test_files);
+    collect_disk_tests(root, &source_roots, &ordered, &mut hints.extra_test_files);
     hints
+}
+
+fn normalize_source_root(raw: &str) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for comp in Path::new(raw).components() {
+        match comp {
+            Component::Normal(seg) => out.push(seg),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    (!out.as_os_str().is_empty()).then_some(out)
+}
+
+fn is_existing_no_follow_dir(root: &Path, rel_dir: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        DiskWalkBudget::open_no_follow_dir(root, rel_dir).is_some()
+    }
+    #[cfg(not(unix))]
+    {
+        DiskWalkBudget::verify_no_follow_dir(root, rel_dir).is_some()
+    }
+}
+
+fn resolve_source_roots(root: &Path, config: &Config) -> Vec<PathBuf> {
+    let mut seen_raw: HashSet<&str> = HashSet::new();
+    let mut seen_norm: HashSet<PathBuf> = HashSet::new();
+    let mut active = Vec::new();
+    let mut probes = 0usize;
+
+    for raw in &config.project.source_roots {
+        if active.len() >= MAX_SOURCE_ROOTS || probes >= MAX_SOURCE_ROOT_PROBES {
+            break;
+        }
+        if !seen_raw.insert(raw.as_str()) {
+            continue;
+        }
+        probes += 1;
+        let Some(norm) = normalize_source_root(raw) else {
+            continue;
+        };
+        if !seen_norm.insert(norm.clone()) {
+            continue;
+        }
+        if is_existing_no_follow_dir(root, &norm) {
+            active.push(norm);
+        }
+    }
+    active
 }
 
 fn scan_graph_rust_files(
     root: &Path,
-    config: &Config,
+    source_roots: &[PathBuf],
     graph: &Graph,
     known_rs: &HashSet<&str>,
     hints: &mut TestabilityHints,
 ) {
-    let mut budget = MAX_INLINE_TEST_TOTAL_BYTES;
+    let mut byte_budget = MAX_INLINE_TEST_TOTAL_BYTES;
+    let mut probe_budget = MAX_INLINE_TEST_PROBES;
     for node in &graph.nodes {
-        if node.kind != NodeKind::File || !node.name.ends_with(".rs") || budget == 0 {
+        if byte_budget == 0 || probe_budget == 0 {
+            break;
+        }
+        if node.kind != NodeKind::File || !node.name.ends_with(".rs") {
             continue;
         }
-        let Some(bytes) = read_graph_rs_file(root, config, &node.name) else {
+        let Some(bytes) = read_graph_rs_file(root, source_roots, &node.name, &mut probe_budget)
+        else {
             continue;
         };
-        budget = budget.saturating_sub(bytes.len());
+        byte_budget = byte_budget.saturating_sub(bytes.len());
         let scan = RustFileScanner::scan(&String::from_utf8_lossy(&bytes));
         if scan.has_cfg_test {
             hints.inline_tested.insert(node.name.clone());
@@ -163,15 +235,26 @@ fn scan_graph_rust_files(
     }
 }
 
-fn read_graph_rs_file(root: &Path, config: &Config, node_name: &str) -> Option<Vec<u8>> {
-    config
-        .project
-        .source_roots
+fn read_graph_rs_file(
+    root: &Path,
+    source_roots: &[PathBuf],
+    node_name: &str,
+    probe_budget: &mut usize,
+) -> Option<Vec<u8>> {
+    for rel in source_roots
         .iter()
-        .filter(|r| !r.is_empty() && *r != ".")
-        .map(|r| Path::new(r).join(node_name))
-        .chain(std::iter::once(Path::new(node_name).to_path_buf()))
-        .find_map(|rel| project_files::read_repo_file(root, &rel, MAX_INLINE_TEST_FILE_BYTES).ok())
+        .map(|r| r.join(node_name))
+        .chain(std::iter::once(PathBuf::from(node_name)))
+    {
+        if *probe_budget == 0 {
+            return None;
+        }
+        *probe_budget -= 1;
+        if let Ok(bytes) = project_files::read_repo_file(root, &rel, MAX_INLINE_TEST_FILE_BYTES) {
+            return Some(bytes);
+        }
+    }
+    None
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -838,7 +921,7 @@ fn crate_root_prefix(node_name: &str) -> &str {
 
 fn collect_disk_tests(
     root: &Path,
-    config: &Config,
+    source_roots: &[PathBuf],
     test_dir_prefixes: &[String],
     out: &mut Vec<String>,
 ) {
@@ -846,20 +929,17 @@ fn collect_disk_tests(
     let mut visited: HashSet<PathBuf> = HashSet::new();
 
     for graph_tests_prefix in test_dir_prefixes {
-        let candidates = config
-            .project
-            .source_roots
+        let candidates = source_roots
             .iter()
-            .filter(|r| !r.is_empty() && *r != ".")
-            .map(|r| Path::new(r).join(graph_tests_prefix))
+            .map(|r| r.join(graph_tests_prefix))
             .chain(std::iter::once(PathBuf::from(graph_tests_prefix)));
 
         for rel_dir in candidates {
-            if !visited.insert(rel_dir.clone()) {
-                continue;
-            }
             if !budget.take_entry() {
                 return;
+            }
+            if !visited.insert(rel_dir.clone()) {
+                continue;
             }
             walk_tests_dir(root, &rel_dir, graph_tests_prefix, &mut budget);
         }
@@ -1074,5 +1154,421 @@ fn walk_tests_dir(
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::fs;
+    use std::path::Path;
+
+    use svelo_analysis::{
+        HIGH_CONCRETE_FAN_OUT_THRESHOLD, RULE_HIGH_CONCRETE_FAN_OUT, RULE_UNTESTED_MODULE,
+        TESTABILITY_LIMITATION, TestabilityReport,
+    };
+    use svelo_core::{Config, Graph, GraphBuilder, NodeId, Ref, Report, Severity, Status, Summary};
+    use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
+
+    use super::analyze_testability_project;
+
+    fn empty_report() -> Report {
+        Report {
+            schema_version: 1,
+            summary: Summary {
+                nodes: 0,
+                edges: 0,
+                sccs: 0,
+                largest_scc: 0,
+                layer_violations: 0,
+                status: Status::Pass,
+                ccd: 0,
+                acd: 0.0,
+                nccd: 0.0,
+            },
+            config: BTreeMap::new(),
+            findings: Vec::new(),
+            metrics: BTreeMap::new(),
+            semantic: None,
+            review_kpis: None,
+        }
+    }
+
+    fn write_file(root: &Path, rel: &str, contents: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("create parent dirs");
+        }
+        fs::write(path, contents).expect("write fixture file");
+    }
+
+    fn seed_fan_in_graph(
+        root: &Path,
+        extra_nodes: &[&str],
+        targets: &[&str],
+        heavy_fan_out: Option<&str>,
+    ) -> Graph {
+        let mut b = GraphBuilder::new();
+        let link = |b: &mut GraphBuilder, from: NodeId, to: NodeId| {
+            let r = Ref {
+                file: String::new(),
+                line: 1,
+                raw: "use".into(),
+            };
+            b.edge(from, to, r).expect("add graph edge");
+        };
+        for &node in extra_nodes {
+            b.ensure_path(node, Some("rust"));
+        }
+        let callers: Vec<NodeId> = (0..4)
+            .map(|i| b.ensure_path(&format!("demo/src/caller_{i}.rs"), Some("rust")))
+            .collect();
+        for &target in targets {
+            let tid = b.ensure_path(target, Some("rust"));
+            for &caller in &callers {
+                link(&mut b, caller, tid);
+            }
+        }
+        if let Some(heavy) = heavy_fan_out {
+            let hid = b.ensure_path(heavy, Some("rust"));
+            for i in 0..HIGH_CONCRETE_FAN_OUT_THRESHOLD {
+                let dep = b.ensure_path(&format!("demo/src/dep_{i:02}.rs"), Some("rust"));
+                link(&mut b, hid, dep);
+            }
+        }
+        b.build(root.to_string_lossy().into_owned())
+    }
+
+    fn seed_scaling_project(root: &Path, count: usize, pad_lines: usize) -> (Config, Graph) {
+        let mut b = GraphBuilder::new();
+        let pad = "// padding comment line for linear testability scaling\n".repeat(pad_lines);
+        for i in 0..count {
+            let src =
+                format!("{pad}pub fn f() {{}}\n#[cfg(test)]\nmod t {{ #[test] fn ok() {{}} }}\n");
+            write_file(root, &format!("crates/demo/src/mod_{i:03}.rs"), &src);
+            let prod = b.ensure_path(&format!("demo/src/mod_{i:03}.rs"), Some("rust"));
+            for c in 0..4 {
+                let caller = b.ensure_path(&format!("demo/src/c_{i:03}_{c}.rs"), Some("rust"));
+                let r = Ref {
+                    file: String::new(),
+                    line: 1,
+                    raw: "use".into(),
+                };
+                b.edge(caller, prod, r).expect("add graph edge");
+            }
+        }
+        let mut cfg = Config::default();
+        cfg.project.source_roots = vec!["crates".into()];
+        cfg.project.exclude = vec!["**/tests/**".into()];
+        (cfg, b.build(root.to_string_lossy().into_owned()))
+    }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_enriches_rust_hints_and_flags_both_rules() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for (rel, body) in [
+            (
+                "crates/demo/src/inline_ok.rs",
+                "pub fn work() -> usize { 1 }\n#[cfg(test)]\nmod t { #[test] fn ok() {} }\n",
+            ),
+            ("crates/demo/src/disk_ok.rs", "pub fn run() {}\n"),
+            ("crates/demo/tests/disk_ok.rs", "#[test]\nfn covers() {}\n"),
+            ("crates/demo/src/untested_hub.rs", "pub fn hub() {}\n"),
+            (
+                "crates/demo/src/coupled.rs",
+                "pub fn glue() {}\n#[cfg(test)]\nmod t { #[test] fn ok() {} }\n",
+            ),
+        ] {
+            write_file(dir.path(), rel, body);
+        }
+        let targets = [
+            "demo/src/inline_ok.rs",
+            "demo/src/disk_ok.rs",
+            "demo/src/untested_hub.rs",
+            "demo/src/coupled.rs",
+        ];
+        let mut cfg = Config::default();
+        cfg.project.source_roots = vec!["crates".into()];
+        cfg.project.exclude = vec!["**/tests/**".into()];
+        let graph = seed_fan_in_graph(dir.path(), &[], &targets, Some("demo/src/coupled.rs"));
+        let out: TestabilityReport =
+            analyze_testability_project(dir.path(), &cfg, &graph, &empty_report());
+
+        assert_eq!(out.limitation, TESTABILITY_LIMITATION);
+        assert_eq!(out.production_modules, 8 + HIGH_CONCRETE_FAN_OUT_THRESHOLD);
+        assert_eq!(
+            (
+                out.modules_with_tests,
+                out.untested_high_fan_in,
+                out.high_concrete_fan_out
+            ),
+            (3, 1, 1)
+        );
+        let ids: BTreeSet<&str> = out.findings.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            BTreeSet::from([
+                "testability-high-concrete-fan-out:demo/src/coupled.rs",
+                "testability-untested-module:demo/src/untested_hub.rs",
+            ])
+        );
+        let rules: BTreeSet<&str> = out.findings.iter().map(|f| f.rule.as_str()).collect();
+        assert_eq!(
+            rules,
+            BTreeSet::from([RULE_UNTESTED_MODULE, RULE_HIGH_CONCRETE_FAN_OUT])
+        );
+        assert!(out.findings.iter().all(|f| f.severity == Severity::Warning));
+    }
+
+    #[cfg(unix)]
+    fn seed_escape_symlinks(root: &Path, outside: &Path) {
+        use std::os::unix::fs::symlink;
+        let td = root.join("crates/demo/tests");
+        let dangling = Path::new("/nonexistent/svelo/dangling_r5.rs");
+        symlink(outside.join("escaped.rs"), td.join("escaped.rs")).unwrap();
+        symlink(outside.join("escaped_dir"), td.join("escaped_dir")).unwrap();
+        symlink(dangling, td.join("dangling.rs")).unwrap();
+        symlink(&td, td.join("cycle_dir")).unwrap();
+        symlink(
+            outside.join("escaped_lib.rs"),
+            root.join("crates/demo/src/lib.rs"),
+        )
+        .unwrap();
+    }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_ignores_escaping_dangling_and_cyclic_symlinks() {
+        let (dir, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (r, o) = (dir.path(), outside.path());
+        write_file(o, "escaped.rs", "#[test]\nfn nope() {}\n");
+        write_file(
+            o,
+            "escaped_dir/escaped_nested.rs",
+            "#[test]\nfn nope() {}\n",
+        );
+        write_file(o, "escaped_lib.rs", "#[cfg(test)]\nmod should_stay_prod;\n");
+        write_file(r, "crates/demo/tests/legit.rs", "#[test]\nfn ok() {}\n");
+        let targets = [
+            "demo/src/legit.rs",
+            "demo/src/escaped.rs",
+            "demo/src/escaped_nested.rs",
+            "demo/src/dangling.rs",
+            "demo/src/should_stay_prod.rs",
+        ];
+        for rel in targets {
+            write_file(r, &format!("crates/{rel}"), "pub fn f() {}\n");
+        }
+        #[cfg(unix)]
+        seed_escape_symlinks(r, o);
+
+        let mut cfg = Config::default();
+        cfg.project.source_roots = vec!["crates".into()];
+        cfg.project.exclude = vec!["**/tests/**".into()];
+        let graph = seed_fan_in_graph(r, &["demo/src/lib.rs"], &targets, None);
+        let out = analyze_testability_project(r, &cfg, &graph, &empty_report());
+
+        assert_eq!((out.modules_with_tests, out.untested_high_fan_in), (1, 4));
+        let ids: BTreeSet<&str> = out.findings.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            BTreeSet::from([
+                "testability-untested-module:demo/src/dangling.rs",
+                "testability-untested-module:demo/src/escaped.rs",
+                "testability-untested-module:demo/src/escaped_nested.rs",
+                "testability-untested-module:demo/src/should_stay_prod.rs",
+            ])
+        );
+    }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_scales_linearly_on_files_and_line_length() {
+        let rep = empty_report();
+        let run = |d: &Path, c: &Config, g: &Graph, reps: usize| {
+            for _ in 0..reps {
+                std::hint::black_box(analyze_testability_project(d, c, g, &rep).modules_with_tests);
+            }
+        };
+        let (ds, dl) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (cs, gs) = seed_scaling_project(ds.path(), 20, 2);
+        let (cl, gl) = seed_scaling_project(dl.path(), 60, 2);
+        assert_eq!(
+            analyze_testability_project(ds.path(), &cs, &gs, &rep).untested_high_fan_in,
+            0
+        );
+        let (ts, tl) = fastest_pair(
+            3,
+            || run(ds.path(), &cs, &gs, 25),
+            || run(dl.path(), &cl, &gl, 25),
+        );
+        assert!(ts >= MIN_SMALL_SECS, "file-count small={ts}s");
+        assert!(tl / ts < 6.5, "file-count ratio={:.2}", tl / ts);
+
+        let (ls, ll) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (lcs, lgs) = seed_scaling_project(ls.path(), 2, 3_000);
+        let (lcl, lgl) = seed_scaling_project(ll.path(), 2, 6_000);
+        let (ts, tl) = fastest_pair(
+            3,
+            || run(ls.path(), &lcs, &lgs, 40),
+            || run(ll.path(), &lcl, &lgl, 40),
+        );
+        assert!(ts >= MIN_SMALL_SECS, "line-length small={ts}s");
+        assert!(tl / ts < 3.5, "line-length ratio={:.2}", tl / ts);
+    }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_bounds_adversarial_source_roots() {
+        let rep = empty_report();
+        let (dir, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (r, o) = (dir.path(), outside.path());
+        let inline = "pub fn f() {}\n#[cfg(test)]\nmod t { #[test] fn ok() {} }\n";
+        write_file(r, "crates/demo/src/real.rs", inline);
+        write_file(o, "demo/src/sym_target.rs", inline);
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(o, r.join("sym_root")).unwrap();
+
+        let mut dup_cfg = Config::default();
+        dup_cfg.project.source_roots = std::iter::repeat_n("missing_dup".to_string(), 2_000)
+            .chain(["sym_root".into(), "./crates/".into()])
+            .collect();
+        let mut gb = GraphBuilder::new();
+        gb.ensure_path("demo/src/real.rs", Some("rust"));
+        gb.ensure_path("demo/src/sym_target.rs", Some("rust"));
+        let g = gb.build(r.to_string_lossy().into_owned());
+        let dup_out = analyze_testability_project(r, &dup_cfg, &g, &rep);
+        assert_eq!(dup_out.modules_with_tests, 1);
+
+        let cap_dir = tempfile::tempdir().unwrap();
+        for i in 0..40 {
+            fs::create_dir_all(cap_dir.path().join(format!("r_{i:02}"))).unwrap();
+        }
+        write_file(cap_dir.path(), "r_00/demo/src/early.rs", inline);
+        write_file(cap_dir.path(), "r_39/demo/src/late.rs", inline);
+        let mut cap_cfg = Config::default();
+        cap_cfg.project.source_roots = (0..40).map(|i| format!("r_{i:02}")).collect();
+        let mut cap_gb = GraphBuilder::new();
+        cap_gb.ensure_path("demo/src/early.rs", Some("rust"));
+        cap_gb.ensure_path("demo/src/late.rs", Some("rust"));
+        let cap_g = cap_gb.build(cap_dir.path().to_string_lossy().into_owned());
+        let cap_out = analyze_testability_project(cap_dir.path(), &cap_cfg, &cap_g, &rep);
+        assert_eq!(
+            cap_out.modules_with_tests, 1,
+            "source_roots above cap must not be scanned"
+        );
+
+        let scale_dir = tempfile::tempdir().unwrap();
+        let pad = "// padding comment line for adversarial source_roots scaling\n".repeat(1_500);
+        let mut sb = GraphBuilder::new();
+        for i in 0..5 {
+            write_file(
+                scale_dir.path(),
+                &format!("crates/demo/src/real_{i}.rs"),
+                &format!("{pad}{inline}"),
+            );
+            sb.ensure_path(&format!("demo/src/real_{i}.rs"), Some("rust"));
+        }
+        for i in 0..40 {
+            sb.ensure_path(&format!("demo/src/miss_{i:02}.rs"), Some("rust"));
+        }
+        let sg = sb.build(scale_dir.path().to_string_lossy().into_owned());
+        let mut small_cfg = Config::default();
+        small_cfg.project.source_roots = vec!["missing_0".into(), "crates".into()];
+        let mut large_cfg = Config::default();
+        large_cfg.project.source_roots = std::iter::repeat_n("missing_dup".to_string(), 200)
+            .chain(std::iter::once("crates".into()))
+            .chain((0..200).map(|i| format!("missing_{i}")))
+            .collect();
+        assert_eq!(
+            analyze_testability_project(scale_dir.path(), &small_cfg, &sg, &rep).modules_with_tests,
+            5
+        );
+        assert_eq!(
+            analyze_testability_project(scale_dir.path(), &large_cfg, &sg, &rep).modules_with_tests,
+            5
+        );
+        let run = |cfg: &Config| {
+            for _ in 0..15 {
+                std::hint::black_box(
+                    analyze_testability_project(scale_dir.path(), cfg, &sg, &rep)
+                        .modules_with_tests,
+                );
+            }
+        };
+        let (ts, tl) = fastest_pair(3, || run(&small_cfg), || run(&large_cfg));
+        assert!(ts >= MIN_SMALL_SECS, "source-roots small={ts}s");
+        assert!(
+            tl / ts < 3.5,
+            "adversarial source_roots ratio={:.2} (ts={ts:.4}s, tl={tl:.4}s)",
+            tl / ts
+        );
+    }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_enforces_file_probe_and_disk_duplicate_budgets() {
+        let rep = empty_report();
+        let inline = "pub fn f() {}\n#[cfg(test)]\nmod t { #[test] fn ok() {} }\n";
+
+        // 32 existing roots × 300 missing .rs nodes = 9,900 probes > probe budget.
+        let d1 = tempfile::tempdir().unwrap();
+        for i in 0..32 {
+            fs::create_dir_all(d1.path().join(format!("d_{i:02}"))).unwrap();
+        }
+        write_file(d1.path(), "z/late/src/probe_tail.rs", inline);
+        let mut g1 = GraphBuilder::new();
+        for i in 0..300 {
+            g1.ensure_path(&format!("m/n_{i:03}/src/x.rs"), Some("rust"));
+        }
+        g1.ensure_path("z/late/src/probe_tail.rs", Some("rust"));
+        let mut cfg1 = Config::default();
+        cfg1.project.source_roots = (0..32).map(|i| format!("d_{i:02}")).collect();
+        let out1 = analyze_testability_project(
+            d1.path(),
+            &cfg1,
+            &g1.build(d1.path().to_string_lossy().into_owned()),
+            &rep,
+        );
+        assert_eq!(
+            out1.modules_with_tests, 0,
+            "missing-file probe budget must stop scanning before z/late/src/probe_tail.rs"
+        );
+
+        // Colliding disk-test candidates (`a` + `c_i/tests` == `a/c_i/tests`) must still
+        // charge MAX_DISK_TESTS_ENTRIES before `visited.insert(...)`.
+        let d2 = tempfile::tempdir().unwrap();
+        fs::create_dir_all(d2.path().join("a")).unwrap();
+        write_file(d2.path(), "z/late/src/target.rs", "pub fn target() {}\n");
+        write_file(
+            d2.path(),
+            "z/late/tests/target.rs",
+            "#[test]\nfn covers() {}\n",
+        );
+        let build_colliding = |pairs: usize| {
+            let mut gb = GraphBuilder::new();
+            for i in 0..pairs {
+                gb.ensure_path(&format!("a/c_{i:04}/src/x.rs"), Some("rust"));
+                gb.ensure_path(&format!("c_{i:04}/src/x.rs"), Some("rust"));
+            }
+            gb.ensure_path("z/late/src/target.rs", Some("rust"));
+            gb.build(d2.path().to_string_lossy().into_owned())
+        };
+        let mut cfg2 = Config::default();
+        cfg2.project.source_roots = vec!["a".into()];
+        cfg2.project.exclude = vec!["**/tests/**".into()];
+        assert_eq!(
+            analyze_testability_project(d2.path(), &cfg2, &build_colliding(100), &rep)
+                .modules_with_tests,
+            1,
+            "under budget, z/late/tests/target.rs must be discovered"
+        );
+        assert_eq!(
+            analyze_testability_project(d2.path(), &cfg2, &build_colliding(1_200), &rep)
+                .modules_with_tests,
+            0,
+            "duplicate disk-test candidates must consume budget before visited.insert"
+        );
     }
 }
