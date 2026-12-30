@@ -12,7 +12,7 @@ use super::inputs::Inputs;
 use super::lang::{number, percent};
 use super::notes::Section;
 use super::rows::{self, Scope};
-use super::{cards, cohesion, evidence, findings};
+use super::{cards, cohesion, evidence, findings, testability};
 use crate::tab_support::Texts;
 
 /// Records per page and per "Show next 20".
@@ -226,6 +226,7 @@ fn source_status(inputs: &Inputs, section: Section) -> Option<&str> {
         Section::Mutations => &inputs.mutations.status,
         Section::Duplicates => &inputs.duplicates.status,
         Section::Findings => &inputs.findings.status,
+        Section::Testability => testability::status(&inputs.testability),
     })
 }
 
@@ -246,6 +247,7 @@ fn source_diagnostics(inputs: &Inputs, section: Section) -> (&[String], &[String
         Section::Mutations => (&inputs.mutations.diagnostics, none),
         Section::Duplicates => (&inputs.duplicates.diagnostics, none),
         Section::Findings => (&inputs.findings.diagnostics, none),
+        Section::Testability => (none, none),
     }
 }
 
@@ -344,6 +346,11 @@ impl QualityState {
             Section::Findings => list!(findings::rows(&inputs.findings, scope, v.level, q), |f| {
                 findings::card(lang, names, f, true)
             }),
+            Section::Testability => {
+                let (total, cards) =
+                    testability::records(lang, names, &inputs.testability, scope, q, n);
+                (total, cards, Vec::new())
+            }
         }
     }
 

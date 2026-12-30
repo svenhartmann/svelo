@@ -147,7 +147,8 @@ export component QualityView inherits Rectangle {
                         @tr("Class heatmap"), @tr("Class metrics"), @tr("Method maintainability"),
                         @tr("Knowledge concentration"), @tr("Build, runtime and test stability"),
                         @tr("Package cohesion"), @tr("Quality history"), @tr("Tests and change impact"),
-                        @tr("Test effectiveness"), @tr("Code duplication"), @tr("Imported quality findings")
+                        @tr("Test effectiveness"), @tr("Code duplication"), @tr("Imported quality findings"),
+                        @tr("Testability")
                     ];
                     current-index: root.m.section;
                     selected => { QualityData.section(self.current-index); }

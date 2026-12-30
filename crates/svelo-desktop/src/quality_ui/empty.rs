@@ -48,6 +48,7 @@ fn has_data(inputs: &Inputs, section: Section) -> bool {
         Section::Mutations => !inputs.mutations.files.is_empty(),
         Section::Duplicates => !inputs.duplicates.groups.is_empty(),
         Section::Findings => !inputs.findings.findings.is_empty(),
+        Section::Testability => inputs.testability.production_modules > 0,
     }
 }
 
@@ -89,6 +90,10 @@ fn missing(lang: &Texts, section: Section) -> (&str, &str) {
         Section::Findings => (
             lang.t("No quality findings imported."),
             lang.t("Import a SARIF 2.1.0 report of a linter or analyzer; Svelo runs no analyzer:"),
+        ),
+        Section::Testability => (
+            lang.t("No production modules in this scope."),
+            lang.t("Static testability is computed from the scanned sources; there is nothing to import."),
         ),
     }
 }
@@ -161,10 +166,9 @@ mod tests {
         let args = args_rs();
         for section in Section::ALL {
             let Some(command) = section.command() else {
-                assert_eq!(
-                    section,
-                    Section::Cohesion,
-                    "only cohesion has nothing to import"
+                assert!(
+                    matches!(section, Section::Cohesion | Section::Testability),
+                    "only cohesion and testability have nothing to import"
                 );
                 continue;
             };
@@ -213,7 +217,10 @@ mod tests {
             assert_ne!(e.title, title, "German title of {section:?}");
             assert_ne!(e.reason, reason, "German reason of {section:?}");
             assert_eq!(e.command, section.command().unwrap_or_default());
-            assert_eq!(e.command.is_empty(), section == Section::Cohesion);
+            assert_eq!(
+                e.command.is_empty(),
+                matches!(section, Section::Cohesion | Section::Testability)
+            );
         }
     }
 }
