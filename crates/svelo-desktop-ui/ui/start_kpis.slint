@@ -99,10 +99,11 @@ component KpiCard inherits Rectangle {
     clip: true;
     animate background, border-color { duration: 120ms; }
     if root.health: Rectangle {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
+        x: Theme.radius;
+        y: 1px;
+        width: max(0px, parent.width - 2 * Theme.radius);
         height: 3px;
+        border-radius: 1.5px;
         background: root.card.level == 0 ? Theme.accent : StartKpiTexts.level-color(root.card.level);
     }
     VerticalLayout {

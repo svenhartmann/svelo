@@ -134,6 +134,7 @@ export component QualityView inherits Rectangle {
         // View, scope and search: labels on one line above controls of one
         // height (the scope picker has no label of its own).
         HorizontalLayout {
+            vertical-stretch: 0;
             alignment: start;
             spacing: 12px;
             VerticalLayout {
@@ -198,8 +199,10 @@ export component QualityView inherits Rectangle {
         }
 
         if root.narrow: HorizontalLayout {
+            vertical-stretch: 0;
             alignment: start;
             VerticalLayout {
+                vertical-stretch: 0;
                 spacing: 4px;
                 alignment: start;
                 Caption { text: @tr("Search"); }
@@ -212,6 +215,7 @@ export component QualityView inherits Rectangle {
         }
 
         if root.picker: Rectangle {
+            vertical-stretch: 0;
             border-radius: 8px;
             border-width: 1px;
             border-color: Theme.border;
@@ -254,12 +258,14 @@ export component QualityView inherits Rectangle {
         }
 
         if root.m.loading: Text {
+            vertical-stretch: 0;
             text: @tr("Measuring classes, methods and Git history…");
             color: Theme.muted;
             font-size: Theme.font-body;
         }
 
         if !root.m.loading: VerticalLayout {
+            vertical-stretch: 0;
             spacing: 2px;
             HorizontalLayout {
                 alignment: start;
