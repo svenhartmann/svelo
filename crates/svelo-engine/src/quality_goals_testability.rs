@@ -16,6 +16,9 @@ use svelo_flow_common::project_files;
 
 const MAX_INLINE_TEST_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_INLINE_TEST_TOTAL_BYTES: usize = 32 * 1024 * 1024;
+const MAX_INLINE_TEST_PROBES: usize = 8192;
+const MAX_SOURCE_ROOTS: usize = 32;
+const MAX_SOURCE_ROOT_PROBES: usize = 64;
 const MAX_DISK_TESTS_DEPTH: usize = 6;
 const MAX_DISK_TESTS_ENTRIES: usize = 4096;
 const MAX_DISK_TESTS_FILES: usize = 2048;
@@ -132,31 +135,87 @@ pub(super) fn collect_rust_testability_hints(
         return hints;
     }
 
-    scan_graph_rust_files(root, config, graph, &known_rs, &mut hints);
+    let source_roots = resolve_source_roots(root, config);
+    scan_graph_rust_files(root, &source_roots, graph, &known_rs, &mut hints);
     let ordered: Vec<String> = crate_test_prefixes
         .into_iter()
         .chain(nested_test_prefixes)
         .collect();
-    collect_disk_tests(root, config, &ordered, &mut hints.extra_test_files);
+    collect_disk_tests(root, &source_roots, &ordered, &mut hints.extra_test_files);
     hints
+}
+
+fn normalize_source_root(raw: &str) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for comp in Path::new(raw).components() {
+        match comp {
+            Component::Normal(seg) => out.push(seg),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    (!out.as_os_str().is_empty()).then_some(out)
+}
+
+fn is_existing_no_follow_dir(root: &Path, rel_dir: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        DiskWalkBudget::open_no_follow_dir(root, rel_dir).is_some()
+    }
+    #[cfg(not(unix))]
+    {
+        DiskWalkBudget::verify_no_follow_dir(root, rel_dir).is_some()
+    }
+}
+
+fn resolve_source_roots(root: &Path, config: &Config) -> Vec<PathBuf> {
+    let mut seen_raw: HashSet<&str> = HashSet::new();
+    let mut seen_norm: HashSet<PathBuf> = HashSet::new();
+    let mut active = Vec::new();
+    let mut probes = 0usize;
+
+    for raw in &config.project.source_roots {
+        if active.len() >= MAX_SOURCE_ROOTS || probes >= MAX_SOURCE_ROOT_PROBES {
+            break;
+        }
+        if !seen_raw.insert(raw.as_str()) {
+            continue;
+        }
+        probes += 1;
+        let Some(norm) = normalize_source_root(raw) else {
+            continue;
+        };
+        if !seen_norm.insert(norm.clone()) {
+            continue;
+        }
+        if is_existing_no_follow_dir(root, &norm) {
+            active.push(norm);
+        }
+    }
+    active
 }
 
 fn scan_graph_rust_files(
     root: &Path,
-    config: &Config,
+    source_roots: &[PathBuf],
     graph: &Graph,
     known_rs: &HashSet<&str>,
     hints: &mut TestabilityHints,
 ) {
-    let mut budget = MAX_INLINE_TEST_TOTAL_BYTES;
+    let mut byte_budget = MAX_INLINE_TEST_TOTAL_BYTES;
+    let mut probe_budget = MAX_INLINE_TEST_PROBES;
     for node in &graph.nodes {
-        if node.kind != NodeKind::File || !node.name.ends_with(".rs") || budget == 0 {
+        if byte_budget == 0 || probe_budget == 0 {
+            break;
+        }
+        if node.kind != NodeKind::File || !node.name.ends_with(".rs") {
             continue;
         }
-        let Some(bytes) = read_graph_rs_file(root, config, &node.name) else {
+        let Some(bytes) = read_graph_rs_file(root, source_roots, &node.name, &mut probe_budget)
+        else {
             continue;
         };
-        budget = budget.saturating_sub(bytes.len());
+        byte_budget = byte_budget.saturating_sub(bytes.len());
         let scan = RustFileScanner::scan(&String::from_utf8_lossy(&bytes));
         if scan.has_cfg_test {
             hints.inline_tested.insert(node.name.clone());
@@ -176,15 +235,26 @@ fn scan_graph_rust_files(
     }
 }
 
-fn read_graph_rs_file(root: &Path, config: &Config, node_name: &str) -> Option<Vec<u8>> {
-    config
-        .project
-        .source_roots
+fn read_graph_rs_file(
+    root: &Path,
+    source_roots: &[PathBuf],
+    node_name: &str,
+    probe_budget: &mut usize,
+) -> Option<Vec<u8>> {
+    for rel in source_roots
         .iter()
-        .filter(|r| !r.is_empty() && *r != ".")
-        .map(|r| Path::new(r).join(node_name))
-        .chain(std::iter::once(Path::new(node_name).to_path_buf()))
-        .find_map(|rel| project_files::read_repo_file(root, &rel, MAX_INLINE_TEST_FILE_BYTES).ok())
+        .map(|r| r.join(node_name))
+        .chain(std::iter::once(PathBuf::from(node_name)))
+    {
+        if *probe_budget == 0 {
+            return None;
+        }
+        *probe_budget -= 1;
+        if let Ok(bytes) = project_files::read_repo_file(root, &rel, MAX_INLINE_TEST_FILE_BYTES) {
+            return Some(bytes);
+        }
+    }
+    None
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -851,7 +921,7 @@ fn crate_root_prefix(node_name: &str) -> &str {
 
 fn collect_disk_tests(
     root: &Path,
-    config: &Config,
+    source_roots: &[PathBuf],
     test_dir_prefixes: &[String],
     out: &mut Vec<String>,
 ) {
@@ -859,20 +929,17 @@ fn collect_disk_tests(
     let mut visited: HashSet<PathBuf> = HashSet::new();
 
     for graph_tests_prefix in test_dir_prefixes {
-        let candidates = config
-            .project
-            .source_roots
+        let candidates = source_roots
             .iter()
-            .filter(|r| !r.is_empty() && *r != ".")
-            .map(|r| Path::new(r).join(graph_tests_prefix))
+            .map(|r| r.join(graph_tests_prefix))
             .chain(std::iter::once(PathBuf::from(graph_tests_prefix)));
 
         for rel_dir in candidates {
-            if !visited.insert(rel_dir.clone()) {
-                continue;
-            }
             if !budget.take_entry() {
                 return;
+            }
+            if !visited.insert(rel_dir.clone()) {
+                continue;
             }
             walk_tests_dir(root, &rel_dir, graph_tests_prefix, &mut budget);
         }

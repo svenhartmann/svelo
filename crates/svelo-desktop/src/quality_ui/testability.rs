@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use svelo_engine::analysis::{TestabilityFinding, TestabilityReport};
 use svelo_engine::core::Severity;
+use svelo_engine::core::display::one_line;
 
 use super::card::{Builder, Card, Kind};
 use super::rows::{Scope, matches};
@@ -57,7 +58,7 @@ pub fn summary_card(lang: &Texts, nodes: &BTreeSet<String>, report: &Testability
             ],
         ),
     )
-    .push(Kind::Small, lang.t(&report.limitation));
+    .push(Kind::Small, one_line(lang.t(&report.limitation)));
     b.done()
 }
 
@@ -73,10 +74,14 @@ fn severity_label(lang: &Texts, severity: Severity) -> &str {
 /// optional graph-locate action.
 pub fn finding_card(lang: &Texts, nodes: &BTreeSet<String>, finding: &TestabilityFinding) -> Card {
     let level = severity_label(lang, finding.severity);
-    let mut b = Builder::new(lang, nodes, format!("{} · {level}", finding.rule));
+    let mut b = Builder::new(
+        lang,
+        nodes,
+        format!("{} · {level}", one_line(&finding.rule)),
+    );
     b.card.key = finding.id.clone();
-    b.push(Kind::Text, &finding.message)
-        .push(Kind::Path, &finding.node)
+    b.push(Kind::Text, one_line(&finding.message))
+        .push(Kind::Path, one_line(&finding.node))
         .locate(Some(&finding.node));
     b.done()
 }

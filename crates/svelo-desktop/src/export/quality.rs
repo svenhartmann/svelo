@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 use svelo_engine::analysis::TestabilityReport;
+use svelo_engine::core::display::one_line;
 use svelo_engine::{
     CodeMetricsReport, CohesionReport, CoverageCounter, DuplicationReport, KnowledgeReport,
     MeasurementReport, MutationReport, QualityHistoryReport, TestEvidenceReport,
@@ -517,6 +518,7 @@ fn testability(lines: &mut Lines, s: &Value) {
     if t.is_null() {
         return;
     }
+    let clean = |v: &Value| cell(&one_line(&text(v)));
     let status = if t["production_modules"].as_u64().unwrap_or(0) == 0 {
         "unavailable"
     } else {
@@ -531,15 +533,15 @@ fn testability(lines: &mut Lines, s: &Value) {
             format!("Status: {status}"),
             format!(
                 "Production modules: {} · Modules with tests: {} · Untested high fan-in: {} · High concrete fan-out: {}",
-                vcell(&t["production_modules"]),
-                vcell(&t["modules_with_tests"]),
-                vcell(&t["untested_high_fan_in"]),
-                vcell(&t["high_concrete_fan_out"]),
+                clean(&t["production_modules"]),
+                clean(&t["modules_with_tests"]),
+                clean(&t["untested_high_fan_in"]),
+                clean(&t["high_concrete_fan_out"]),
             ),
         ],
     );
     if let Some(lim) = t["limitation"].as_str().filter(|l| !l.is_empty()) {
-        push(lines, &[String::new(), cell(lim)]);
+        push(lines, &[String::new(), cell(&one_line(lim))]);
     }
     for f in items(t, "findings") {
         push(
@@ -548,11 +550,11 @@ fn testability(lines: &mut Lines, s: &Value) {
                 String::new(),
                 format!(
                     "{} · {} · {}",
-                    vcell(&f["rule"]),
-                    vcell(&f["severity"]),
-                    vcell(&f["node"]),
+                    clean(&f["rule"]),
+                    clean(&f["severity"]),
+                    clean(&f["node"]),
                 ),
-                vcell(&f["message"]),
+                clean(&f["message"]),
             ],
         );
     }
