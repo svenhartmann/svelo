@@ -7,6 +7,7 @@ import { Button, SearchField, StatInline, HelpTip } from "widgets.slint";
 import { WorldLegend, ServicesLegend, Flow } from "start_legend.slint";
 import { Fmt } from "format.slint";
 import { StartData, StartTones, StartModel } from "start_data.slint";
+import { StartBento } from "start_bento.slint";
 import { StartStage } from "start_world.slint";
 import { StartDetails } from "start_details.slint";
 import { StartKpis } from "start_kpis.slint";
@@ -129,15 +130,18 @@ export component StartView inherits Rectangle {
         content-height: column.preferred-height;
         // Snapshot runs open on the KPIs (src/start_ui.rs); scrolling
         // replaces this binding.
-        content-y: root.reveal ? max(-card.height - 18px, self.visible-height - self.content-height) : 0;
+        content-y: root.reveal ? max(-bento.height - card.height - 18px, self.visible-height - self.content-height) : 0;
     column := VerticalLayout {
     width: page.visible-width;
     padding: 18px;
-    spacing: 18px;
+    spacing: 0px;
+    bento := StartBento {
+        narrow: root.narrow;
+    }
     card := Rectangle {
         // Never shorter than its rows plus a usable stage: a small window
         // scrolls instead of shrinking the World to a blob.
-        height: max(inner.min-height, page.visible-height - 36px - (root.glance ? 44px : 0));
+        height: max(inner.min-height, page.visible-height - 36px - bento.height - (root.glance ? 44px : 0));
         border-radius: 18px;
         border-width: 1px;
         border-color: Theme.border;
@@ -455,6 +459,7 @@ export component StartView inherits Rectangle {
             height: card.height - stage.y;
         }
     }
+    if root.glance: Rectangle { height: 18px; }
     if root.glance: Rectangle {
         border-radius: 18px;
         border-width: 1px;

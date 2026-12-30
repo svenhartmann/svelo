@@ -1,0 +1,537 @@
+// Start Bento Telemetry Cockpit directly above the World map (`SPEC: R3`):
+// 1. Multi-Ring Radial Gauge (Score /100, Decoupling, System Propagation)
+// 2. DSM Coupling Density Heatmap Miniature (max 8x8, full-matrix totals)
+// 3. Architecture Trend Area Chart / inline Git History CTA
+// All SVG paths and matrix reductions come from src/start_ui/bento.rs (ADR 0009).
+import { Theme } from "theme.slint";
+import { Fmt } from "format.slint";
+import { Button, TipArea } from "widgets.slint";
+import { StartData, StartBentoData } from "start_data.slint";
+import { StartKpiTexts } from "start_kpis.slint";
+
+component BentoCard inherits Rectangle {
+    in property <color> accent-line: Theme.accent;
+    in property <bool> interactive;
+    in property <bool> hovered;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: interactive && hovered ? Theme.accent : Theme.border;
+    background: interactive && hovered ? Theme.accent.mix(Theme.panel, 0.05) : Theme.panel;
+    drop-shadow-blur: 6px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.card-shadow;
+    clip: true;
+    animate background, border-color { duration: 120ms; }
+    // Subtle Mission Control top-edge highlight, symmetric left/right.
+    Rectangle {
+        x: Theme.radius;
+        y: 1px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 2px;
+        border-radius: 1px;
+        background: root.accent-line;
+        opacity: 0.7;
+    }
+    @children
+}
+
+component RingLegendRow inherits HorizontalLayout {
+    in property <color> dot;
+    in property <string> label;
+    in property <string> value;
+    in property <bool> measured;
+    spacing: 6px;
+    Rectangle {
+        width: 8px;
+        height: 8px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 4px;
+        background: root.measured ? root.dot : Theme.border;
+    }
+    Text {
+        text: root.label;
+        color: Theme.muted;
+        font-size: Theme.font-caption;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+    Text {
+        text: root.measured ? root.value : "—";
+        color: root.measured ? Theme.text : Theme.muted;
+        font-family: Theme.mono-family;
+        font-size: Theme.font-small;
+        font-weight: Theme.weight-strong;
+        vertical-alignment: center;
+        horizontal-stretch: 0;
+    }
+}
+
+component GaugeBentoCard inherits BentoCard {
+    in property <StartBentoData> b;
+    property <color> score-color: b.score-level == 0 ? Theme.accent : StartKpiTexts.level-color(b.score-level);
+    accent-line: root.score-color;
+    min-height: 148px;
+    VerticalLayout {
+        padding: 16px;
+        padding-top: 15px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Core telemetry");
+                color: Theme.muted;
+                font-size: Theme.font-heading;
+                font-weight: Theme.weight-strong;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if b.score-measured && b.score-level != 0: Rectangle {
+                horizontal-stretch: 0;
+                border-radius: Theme.radius-sm;
+                background: root.score-color.with-alpha(0.14);
+                border-width: 1px;
+                border-color: root.score-color.with-alpha(0.35);
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+                    Text {
+                        text: StartKpiTexts.level(b.score-level);
+                        color: root.score-color;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-strong;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 88px;
+                height: 88px;
+                horizontal-stretch: 0;
+                // Concentric track circles (100x100 viewbox).
+                Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: "M 50 7 A 43 43 0 1 1 50 93 A 43 43 0 1 1 50 7";
+                    fill: transparent;
+                    stroke: Theme.border;
+                    stroke-width: 5.5px;
+                    opacity: 0.45;
+                }
+                Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: "M 50 18 A 32 32 0 1 1 50 82 A 32 32 0 1 1 50 18";
+                    fill: transparent;
+                    stroke: Theme.border;
+                    stroke-width: 5.5px;
+                    opacity: 0.45;
+                }
+                Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: "M 50 29 A 21 21 0 1 1 50 71 A 21 21 0 1 1 50 29";
+                    fill: transparent;
+                    stroke: Theme.border;
+                    stroke-width: 5.5px;
+                    opacity: 0.45;
+                }
+                // Measured arcs only (ADR 0003).
+                if b.score-measured && b.score-ring != "": Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: b.score-ring;
+                    fill: transparent;
+                    stroke: root.score-color;
+                    stroke-width: 6px;
+                }
+                if b.decoupling-measured && b.decoupling-ring != "": Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: b.decoupling-ring;
+                    fill: transparent;
+                    stroke: Theme.success;
+                    stroke-width: 5.5px;
+                }
+                if b.propagation-measured && b.propagation-ring != "": Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: b.propagation-ring;
+                    fill: transparent;
+                    stroke: Theme.warning;
+                    stroke-width: 5.5px;
+                }
+                Text {
+                    text: b.score-measured ? b.score-value : "—";
+                    color: b.score-measured ? Theme.text : Theme.muted;
+                    font-family: Theme.mono-family;
+                    font-size: Theme.font-small;
+                    font-weight: Theme.weight-strong;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 7px;
+                alignment: center;
+                RingLegendRow {
+                    dot: root.score-color;
+                    label: @tr("Score");
+                    value: b.score-value + " /100";
+                    measured: b.score-measured;
+                }
+                RingLegendRow {
+                    dot: Theme.success;
+                    label: @tr("Decoupling");
+                    value: b.decoupling-value;
+                    measured: b.decoupling-measured;
+                }
+                RingLegendRow {
+                    dot: Theme.warning;
+                    label: @tr("Propagation");
+                    value: b.propagation-value;
+                    measured: b.propagation-measured;
+                }
+                if !b.score-measured && !b.decoupling-measured && !b.propagation-measured: Text {
+                    text: @tr("Not measured");
+                    color: Theme.muted;
+                    font-size: Theme.font-caption;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+    TipArea {
+        tip: @tr("Three concentric rings: outer Architecture Score (/100), middle Decoupling Level (0–100%), inner System Propagation Cost (0–100%). Unmeasured metrics leave their ring empty and are never zeroed.");
+    }
+}
+
+component DsmBentoCard inherits BentoCard {
+    in property <StartBentoData> b;
+    accent-line: b.dsm-cycle-groups > 0 ? Theme.cycle : Theme.accent;
+    interactive: true;
+    hovered: touch.has-hover;
+    min-height: 148px;
+    VerticalLayout {
+        padding: 16px;
+        padding-top: 15px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Coupling matrix (DSM)");
+                color: Theme.muted;
+                font-size: Theme.font-heading;
+                font-weight: Theme.weight-strong;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: @tr("Open Matrix →");
+                color: Theme.accent;
+                font-size: Theme.font-caption;
+                font-weight: Theme.weight-medium;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+            }
+        }
+        if b.dsm-size == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            Text {
+                text: @tr("No package dependencies recorded.");
+                color: Theme.muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+        if b.dsm-size > 0: HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 88px;
+                height: 88px;
+                horizontal-stretch: 0;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.panel-2;
+                clip: true;
+                Rectangle {
+                    x: 4px;
+                    y: 4px;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    property <length> step: self.width / max(1, b.dsm-size);
+                    property <length> gap: 1.5px;
+                    for cell in b.dsm-cells: Rectangle {
+                        x: cell.col * parent.step + parent.gap / 2;
+                        y: cell.row * parent.step + parent.gap / 2;
+                        width: max(2px, parent.step - parent.gap);
+                        height: max(2px, parent.step - parent.gap);
+                        border-radius: 2px;
+                        background: cell.diagonal ? Theme.border.with-alpha(0.55)
+                            : cell.count == 0 ? Theme.panel.with-alpha(0.45)
+                            : cell.cyclic ? Theme.cycle.with-alpha(0.35 + 0.65 * cell.intensity)
+                            : Theme.accent.with-alpha(0.25 + 0.70 * cell.intensity);
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                alignment: center;
+                Text {
+                    text: @tr("{} packages total", Fmt.int(b.dsm-total-packages));
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: Theme.weight-strong;
+                    overflow: elide;
+                }
+                Text {
+                    text: @tr("{} cycle groups · {} back-edges", Fmt.int(b.dsm-cycle-groups), Fmt.int(b.dsm-back-edges));
+                    color: b.dsm-cycle-groups > 0 ? Theme.cycle : Theme.muted;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: b.dsm-truncated
+                        ? @tr("Top 8 of {} packages", Fmt.int(b.dsm-total-packages))
+                        : @tr("All {} packages shown", Fmt.int(b.dsm-total-packages));
+                    color: Theme.muted;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 2px;
+                            background: Theme.cycle;
+                        }
+                        Text { text: @tr("Cyclic"); color: Theme.muted; font-size: Theme.font-micro; vertical-alignment: center; }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 2px;
+                            background: Theme.accent;
+                        }
+                        Text { text: @tr("Coupling"); color: Theme.muted; font-size: Theme.font-micro; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+    }
+    touch := TipArea {
+        tip: @tr("Package coupling density miniature from the full Dependency Structure Matrix. Totals always reflect all packages; red cells indicate cyclic coupling. Click to open the Matrix view.");
+        pin-on-click: false;
+        mouse-cursor: pointer;
+        activated => { StartData.open-matrix(); }
+    }
+}
+
+component TrendBentoCard inherits BentoCard {
+    in property <StartBentoData> b;
+    property <color> tone: !b.trend-has-data ? Theme.accent : b.trend-rising ? Theme.success : Theme.cycle;
+    accent-line: root.tone;
+    min-height: 148px;
+    VerticalLayout {
+        padding: 16px;
+        padding-top: 15px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Score trend");
+                color: Theme.muted;
+                font-size: Theme.font-heading;
+                font-weight: Theme.weight-strong;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if b.trend-has-data && b.trend-delta != "": Rectangle {
+                horizontal-stretch: 0;
+                border-radius: Theme.radius-sm;
+                background: root.tone.with-alpha(0.14);
+                border-width: 1px;
+                border-color: root.tone.with-alpha(0.35);
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+                    Text {
+                        text: (b.trend-rising ? "▲ " : "▼ ") + b.trend-delta;
+                        color: root.tone;
+                        font-family: Theme.mono-family;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-strong;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        if b.trend-has-data: VerticalLayout {
+            spacing: 4px;
+            Rectangle {
+                height: 68px;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border.with-alpha(0.65);
+                background: Theme.panel-2.with-alpha(0.6);
+                clip: true;
+                Rectangle {
+                    y: parent.height - 6px;
+                    x: 6px;
+                    width: max(0px, parent.width - 12px);
+                    height: 1px;
+                    background: Theme.border.with-alpha(0.5);
+                }
+                Path {
+                    x: 6px;
+                    y: 6px;
+                    width: max(0px, parent.width - 12px);
+                    height: max(0px, parent.height - 12px);
+                    viewbox-width: 250;
+                    viewbox-height: 48;
+                    commands: b.trend-area;
+                    fill: @linear-gradient(180deg, root.tone.with-alpha(0.28) 0%, root.tone.with-alpha(0.02) 100%);
+                    stroke: transparent;
+                }
+                Path {
+                    x: 6px;
+                    y: 6px;
+                    width: max(0px, parent.width - 12px);
+                    height: max(0px, parent.height - 12px);
+                    viewbox-width: 250;
+                    viewbox-height: 48;
+                    commands: b.trend-line;
+                    fill: transparent;
+                    stroke: root.tone;
+                    stroke-width: 2px;
+                }
+                Rectangle {
+                    x: 6px + (b.trend-end-x / 250.0) * max(0px, parent.width - 12px) - 3.5px;
+                    y: 6px + (b.trend-end-y / 48.0) * max(0px, parent.height - 12px) - 3.5px;
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: root.tone;
+                    border-width: 1.5px;
+                    border-color: Theme.panel;
+                }
+                TipArea {
+                    tip: @tr("Architecture score history across recorded snapshots, oldest first.");
+                }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                Text {
+                    text: b.trend-from;
+                    color: Theme.muted;
+                    font-family: Theme.mono-family;
+                    font-size: Theme.font-micro;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: @tr("{} snapshots", Fmt.int(b.trend-snapshots));
+                    color: Theme.muted;
+                    font-size: Theme.font-micro;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: b.trend-to;
+                    color: Theme.muted;
+                    font-family: Theme.mono-family;
+                    font-size: Theme.font-micro;
+                }
+            }
+        }
+        if !b.trend-has-data && b.trend-show-cta: VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 8px;
+            alignment: center;
+            Text {
+                text: @tr("Trend needs at least two measured snapshots.");
+                color: Theme.muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Button {
+                    text: @tr("Build history from Git");
+                    compact: true;
+                    primary: true;
+                    enabled: !b.history-running;
+                    clicked => { StartData.build-history(0); }
+                }
+                if b.history-running: Button {
+                    text: @tr("Cancel");
+                    compact: true;
+                    clicked => { StartData.cancel-history(); }
+                }
+            }
+            if b.history-status != "": Text {
+                text: b.history-status;
+                color: Theme.muted;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component StartBento inherits Rectangle {
+    in property <bool> narrow;
+    property <StartBentoData> b: StartData.model.bento;
+    visible: b.shown;
+    height: b.shown ? body.preferred-height : 0px;
+    clip: true;
+
+    body := VerticalLayout {
+        padding-bottom: b.shown ? 14px : 0px;
+        if b.shown && !root.narrow: HorizontalLayout {
+            spacing: 14px;
+            GaugeBentoCard { horizontal-stretch: 1; b: root.b; }
+            DsmBentoCard { horizontal-stretch: 1; b: root.b; }
+            TrendBentoCard { horizontal-stretch: 1; b: root.b; }
+        }
+        if b.shown && root.narrow: VerticalLayout {
+            spacing: 12px;
+            GaugeBentoCard { b: root.b; }
+            DsmBentoCard { b: root.b; }
+            TrendBentoCard { b: root.b; }
+        }
+    }
+}
