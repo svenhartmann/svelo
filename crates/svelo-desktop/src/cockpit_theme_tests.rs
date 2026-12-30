@@ -41,7 +41,14 @@ const COCKPIT_LIGHT: &[(&str, &str)] = &[
     ("rate-low", "#166534"),
 ];
 
-const LEGACY_FAMILIES: &[(&str, i32, bool, &[(&str, &str)])] = &[
+type LegacyFamily = (
+    &'static str,
+    i32,
+    bool,
+    &'static [(&'static str, &'static str)],
+);
+
+const LEGACY_FAMILIES: &[LegacyFamily] = &[
     (
         "standard-light",
         0,
