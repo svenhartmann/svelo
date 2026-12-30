@@ -10,7 +10,7 @@ use std::rc::Rc;
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
 };
-use slint::{ComponentHandle, ModelRc, PhysicalSize, SharedString, StyledText, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, PhysicalSize, SharedString, StyledText, VecModel};
 
 slint::slint! {
     import { ArchitectureView, ArchitectureData } from "../svelo-desktop-ui/ui/architecture_view.slint";
@@ -1371,4 +1371,212 @@ fn goals_and_adr_panels_render_narrow_and_wide_without_shadow_bleed() {
             encloses_its_blocks_wh(&buf, WIDE_W, R3_WIDE_H, bottom, 290, &ctx);
         }
     }
+}
+
+struct ThemeResetGuard<'a> {
+    page: &'a Page,
+    platform: i32,
+    family: i32,
+    dark: bool,
+}
+
+impl<'a> ThemeResetGuard<'a> {
+    fn capture(page: &'a Page) -> Self {
+        let theme = page.global::<Theme>();
+        Self {
+            page,
+            platform: theme.get_platform(),
+            family: theme.get_family(),
+            dark: theme.get_dark(),
+        }
+    }
+}
+
+impl Drop for ThemeResetGuard<'_> {
+    fn drop(&mut self) {
+        let theme = self.page.global::<Theme>();
+        theme.set_platform(self.platform);
+        theme.set_family(self.family);
+        theme.set_dark(self.dark);
+    }
+}
+
+type Rgb = (u8, u8, u8);
+type ThemeBackgrounds = std::collections::BTreeMap<(i32, bool), Rgb>;
+
+struct ViewportSpec {
+    label: &'static str,
+    w: usize,
+    h: usize,
+    left_x: usize,
+    goals_min_h: usize,
+    adr_min_h: usize,
+}
+
+fn panel_content_ink(
+    buf: &[PremultipliedRgbaColor],
+    w: usize,
+    xs: std::ops::Range<usize>,
+    ys: std::ops::Range<usize>,
+    bg: &PremultipliedRgbaColor,
+    panel_fill: &PremultipliedRgbaColor,
+) -> usize {
+    ys.map(|y| {
+        xs.clone()
+            .filter(|&x| {
+                let p = &buf[y * w + x];
+                !same(p, bg) && !same(p, panel_fill)
+            })
+            .count()
+    })
+    .sum()
+}
+
+fn assert_panel_frame(
+    buf: &[PremultipliedRgbaColor],
+    vp: &ViewportSpec,
+    min_h: usize,
+    ctx: &str,
+) -> Rgb {
+    fits_wh(buf, vp.w, vp.h, ctx);
+    let (top, bottom) = right_border_wh(buf, vp.w, vp.h);
+    assert!(
+        bottom - top > min_h,
+        "{ctx}: panel right border rows {top}..{bottom} (min {min_h})"
+    );
+    encloses_its_blocks_wh(buf, vp.w, vp.h, bottom, vp.left_x, ctx);
+
+    let bg = buf[(vp.h - 2) * vp.w + vp.w - 2];
+    assert_eq!(bg.alpha, 255, "{ctx}: expected opaque background pixel");
+    let panel_fill = buf[(top + 2) * vp.w + (vp.w - PAD - 4)];
+    assert!(
+        !same(&panel_fill, &bg),
+        "{ctx}: panel fill matched page background"
+    );
+    let ink = panel_content_ink(
+        buf,
+        vp.w,
+        vp.left_x + 12..vp.w - PAD - 12,
+        top + 12..bottom - 12,
+        &bg,
+        &panel_fill,
+    );
+    assert!(ink > 0, "{ctx}: panel drew no rendered content ink");
+    (bg.red, bg.green, bg.blue)
+}
+
+fn check_theme_combo(window: &MinimalSoftwareWindow, page: &Page, label: &str) -> Rgb {
+    let viewports = [
+        ViewportSpec {
+            label: "narrow",
+            w: W,
+            h: H,
+            left_x: 90,
+            goals_min_h: 600,
+            adr_min_h: 600,
+        },
+        ViewportSpec {
+            label: "wide",
+            w: WIDE_W,
+            h: R3_WIDE_H,
+            left_x: 290,
+            goals_min_h: 400,
+            adr_min_h: 300,
+        },
+    ];
+    let data = page.global::<ArchitectureData>();
+    let mut combo_bg: Option<Rgb> = None;
+
+    for vp in &viewports {
+        window.set_size(PhysicalSize::new(vp.w as u32, vp.h as u32));
+        page.set_page_w(vp.w as f32);
+        page.set_page_h(vp.h as f32);
+
+        for (panel, model, min_h) in [
+            ("goals", r3_goals_findings_model(), vp.goals_min_h),
+            ("adr", adr_model(), vp.adr_min_h),
+        ] {
+            let ctx = format!("{label} {} {panel}", vp.label);
+            data.set_model(model);
+            let buf = frame_wh(window, vp.w, vp.h);
+            assert!(
+                (page.get_view_w() - vp.w as f32).abs() < 1.0,
+                "{ctx}: view width"
+            );
+            let bg = assert_panel_frame(&buf, vp, min_h, &ctx);
+            if let Some(prev) = combo_bg {
+                assert_eq!(bg, prev, "{ctx}: inconsistent background across views");
+            } else {
+                combo_bg = Some(bg);
+            }
+        }
+    }
+    combo_bg.expect("checked at least one frame")
+}
+
+// SPEC: R5
+#[test]
+fn cross_platform_and_multi_theme_matrix_renders_without_bleed() {
+    let goals_sample = r3_goals_findings_model();
+    let first_goal = goals_sample
+        .goals
+        .goals
+        .row_data(0)
+        .expect("populated goal");
+    assert!(
+        first_goal.kpi_items.row_count() > 0 && first_goal.source_items.row_count() > 0,
+        "R5 goals fixture must populate kpi_items and source_items"
+    );
+
+    let window = software_window(W, H);
+    let page = Page::new().expect("component");
+    page.show().expect("shown");
+    let _reset = ThemeResetGuard::capture(&page);
+
+    let looks = [
+        (0, "standard", false, "light"),
+        (0, "standard", true, "dark"),
+        (1, "solarized", false, "light"),
+        (1, "solarized", true, "dark"),
+        (2, "graphite", false, "light"),
+        (2, "graphite", true, "dark"),
+    ];
+    let mut reference_bgs: Option<ThemeBackgrounds> = None;
+
+    for (platform, platform_name) in [(0, "macos"), (1, "windows"), (2, "linux")] {
+        let mut platform_bgs = ThemeBackgrounds::new();
+        for &(family, family_name, dark, mode_name) in &looks {
+            let theme = page.global::<Theme>();
+            theme.set_platform(platform);
+            theme.set_family(family);
+            theme.set_dark(dark);
+
+            let label = format!("{platform_name} {family_name}-{mode_name}");
+            let bg = check_theme_combo(&window, &page, &label);
+            platform_bgs.insert((family, dark), bg);
+        }
+
+        let distinct: std::collections::BTreeSet<Rgb> = platform_bgs.values().copied().collect();
+        assert_eq!(
+            distinct.len(),
+            looks.len(),
+            "{platform_name}: all 6 (family, dark) themes must render distinct background pixels: {platform_bgs:?}"
+        );
+        if let Some(ref expected) = reference_bgs {
+            assert_eq!(
+                &platform_bgs, expected,
+                "{platform_name}: theme background pixels drifted from reference platform"
+            );
+        } else {
+            reference_bgs = Some(platform_bgs);
+        }
+    }
+
+    drop(_reset);
+    let theme = page.global::<Theme>();
+    assert_eq!(
+        (theme.get_platform(), theme.get_family(), theme.get_dark()),
+        (0, 0, true),
+        "Theme global must be reset to defaults after matrix test"
+    );
 }
