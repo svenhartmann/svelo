@@ -97,6 +97,12 @@ msgstr "Graphite hell"
 msgid "Graphite Dark"
 msgstr "Graphite dunkel"
 
+msgid "Cockpit Light"
+msgstr "Cockpit hell"
+
+msgid "Cockpit Dark"
+msgstr "Cockpit dunkel"
+
 msgid "Analyze again"
 msgstr "Erneut analysieren"
 
