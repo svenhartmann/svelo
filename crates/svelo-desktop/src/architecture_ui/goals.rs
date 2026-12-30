@@ -1049,7 +1049,7 @@ mod tests {
             "ArcGoalSource must declare label string and present bool: {source_struct}"
         );
 
-        let goal_struct = compact(brace_block(&src, "export struct ArcGoal"));
+        let goal_struct = compact(brace_block(&src, "export struct ArcGoal {"));
         for field in [
             "kpi-items:[ArcGoalKpi]",
             "source-items:[ArcGoalSource]",
