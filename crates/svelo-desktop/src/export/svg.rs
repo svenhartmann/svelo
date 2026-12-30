@@ -129,11 +129,36 @@ impl Theme {
         cycle: "#F0605D",
     };
 
+    pub const GRAPHITE_LIGHT: Theme = Theme {
+        bg: "#F6F7F9",
+        panel: "#ECEEF2",
+        text: "#14171F",
+        border: "#DCE0E7",
+        accent: "#2563EB",
+        edge: "#646D7A",
+        incoming: "#0369A1",
+        outgoing: "#7C3AED",
+        cycle: "#DC2626",
+    };
+    pub const GRAPHITE_DARK: Theme = Theme {
+        bg: "#0E1014",
+        panel: "#1E222B",
+        text: "#E8ECF2",
+        border: "#2A2F3B",
+        accent: "#5E9BFF",
+        edge: "#8E97A6",
+        incoming: "#38BDF8",
+        outgoing: "#A78BFA",
+        cycle: "#F87171",
+    };
+
     /// The theme the window shows (`Theme.family` and `Theme.dark` in Slint).
     pub fn of(family: i32, dark: bool) -> Theme {
         match (family, dark) {
             (1, false) => Theme::SOLARIZED_LIGHT,
             (1, true) => Theme::SOLARIZED_DARK,
+            (2, false) => Theme::GRAPHITE_LIGHT,
+            (2, true) => Theme::GRAPHITE_DARK,
             (_, false) => Theme::LIGHT,
             (_, true) => Theme::DARK,
         }

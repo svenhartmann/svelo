@@ -90,6 +90,13 @@ msgstr "Solarized hell"
 
 msgid "Solarized Dark"
 msgstr "Solarized dunkel"
+
+msgid "Graphite Light"
+msgstr "Graphite hell"
+
+msgid "Graphite Dark"
+msgstr "Graphite dunkel"
+
 msgid "Analyze again"
 msgstr "Erneut analysieren"
 

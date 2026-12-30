@@ -291,7 +291,7 @@ export component AppWindow inherits Window {
     // True until a theme is chosen (menu, settings, environment); "System
     // theme" sets it again. The Theme menu checks its entry by it.
     property <bool> follows-system: true;
-    // 0 standard, 1 Solarized (theme.slint).
+    // 0 standard, 1 Solarized, 2 Graphite (theme.slint).
     public function set-look(family: int, dark: bool) {
         Theme.family = family;
         root.set-dark(dark);
@@ -490,6 +490,16 @@ export component AppWindow inherits Window {
                     title: @tr("Solarized Dark");
                     checked: !root.follows-system && Theme.family == 1 && Theme.dark == true;
                     activated => { root.set-look(1, true); root.choose-theme(1, true); }
+                }
+                MenuItem {
+                    title: @tr("Graphite Light");
+                    checked: !root.follows-system && Theme.family == 2 && Theme.dark == false;
+                    activated => { root.set-look(2, false); root.choose-theme(2, false); }
+                }
+                MenuItem {
+                    title: @tr("Graphite Dark");
+                    checked: !root.follows-system && Theme.family == 2 && Theme.dark == true;
+                    activated => { root.set-look(2, true); root.choose-theme(2, true); }
                 }
                 MenuItem {
                     title: @tr("System theme");
