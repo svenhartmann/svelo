@@ -494,30 +494,6 @@ fn brace_block<'a>(src: &'a str, needle: &str) -> &'a str {
     &src[open + 1..matching_brace(src, open)]
 }
 
-/// Slice strictly inside the `{ ... }` block immediately enclosing byte offset `target`.
-fn enclosing_block(src: &str, target: usize) -> &str {
-    let bytes = src.as_bytes();
-    let mut opens = Vec::new();
-    let mut in_str = false;
-    let mut i = 0;
-    while i < target {
-        match bytes[i] {
-            b'\\' if in_str => i += 1,
-            b'"' => in_str = !in_str,
-            b'{' if !in_str => opens.push(i),
-            b'}' if !in_str => {
-                opens.pop();
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    let open = opens
-        .pop()
-        .unwrap_or_else(|| panic!("no enclosing `{{ ... }}` for offset {target}"));
-    &src[open + 1..matching_brace(src, open)]
-}
-
 /// Top-level `prop: <expr>;` inside a component/block body (ignoring child blocks).
 fn top_level_prop(body: &str, prop: &str) -> Option<String> {
     let prefix = format!("{prop}:");

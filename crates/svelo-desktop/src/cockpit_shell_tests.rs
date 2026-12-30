@@ -415,7 +415,7 @@ fn app_body_left_rail_guard_projects_menu_and_export_crop_wiring() {
         "app.slint must expose HeaderTelemetry on AppWindow"
     );
 
-    let menu = brace_block(&app, "ProjectsMenu");
+    let menu = brace_block(&app, "ProjectsMenu {");
     let mc: String = menu.chars().filter(|c| !c.is_whitespace()).collect();
     assert!(
         menu.contains("menu-x:") && menu.contains("menu-y:") && !mc.contains("menu-y:38px+50px"),
