@@ -115,7 +115,16 @@ pub(super) fn ordered<'a>(
     known.chain(rest).map(|(k, v)| (k.as_str(), v)).collect()
 }
 
-/// `exportMarkdownCell`: escape Markdown and HTML, keep line breaks.
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// `exportMarkdownCell`: escape Markdown and HTML, keep line breaks, and strip
+/// C0/C1/DEL/BiDi control characters so untrusted values cannot inject lines or
+/// misleading display sequences.
 pub(super) fn cell(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.replace("\r\n", "\n").chars() {
@@ -123,10 +132,11 @@ pub(super) fn cell(text: &str) -> String {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
-            '\n' => out.push_str("<br>"),
+            '\n' | '\r' | '\u{0085}' | '\u{2028}' | '\u{2029}' => out.push_str("<br>"),
             '|' | '`' | '\\' | '[' | ']' | '*' | '_' | '!' | '~' | '#' => {
                 out.push_str(&format!("&#{};", c as u32))
             }
+            c if c.is_control() || is_bidi_control(c) => {}
             c => out.push(c),
         }
     }
@@ -179,5 +189,33 @@ mod tests {
         assert_eq!(cell("a|b_c <x>\nnext"), "a&#124;b&#95;c &lt;x&gt;<br>next");
         assert_eq!(text(&serde_json::json!(2.0)), "2");
         assert_eq!(text(&serde_json::json!(2.5)), "2.5");
+    }
+
+    #[test]
+    fn cells_strip_control_ansi_bidi_and_normalize_line_separators() {
+        let raw = "ok\rline2\u{0085}line3\u{2028}line4\u{2029}line5\x1b[31m\u{0000}\u{007f}\u{202e}rl\u{2066}lri\u{200f}\u{061c}end";
+        let escaped = cell(raw);
+        assert!(!escaped.contains('\r'), "bare CR leaked: {escaped:?}");
+        assert!(!escaped.contains('\x1b'), "ANSI ESC leaked: {escaped:?}");
+        assert!(!escaped.contains('\u{0000}'), "NUL leaked: {escaped:?}");
+        assert!(!escaped.contains('\u{007f}'), "DEL leaked: {escaped:?}");
+        assert!(
+            !escaped.contains('\u{202e}')
+                && !escaped.contains('\u{2066}')
+                && !escaped.contains('\u{200f}')
+                && !escaped.contains('\u{061c}'),
+            "BiDi control leaked: {escaped:?}"
+        );
+        assert!(
+            !escaped.contains('\u{0085}')
+                && !escaped.contains('\u{2028}')
+                && !escaped.contains('\u{2029}'),
+            "Unicode line separator leaked: {escaped:?}"
+        );
+        assert_eq!(
+            escaped,
+            "ok<br>line2<br>line3<br>line4<br>line5&#91;31mrllriend"
+        );
+        assert_eq!(vcell(&serde_json::json!("a\rb\u{202e}c")), "a<br>bc");
     }
 }
