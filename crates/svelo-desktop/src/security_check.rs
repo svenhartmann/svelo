@@ -179,12 +179,17 @@ fn scan() -> SecurityModel {
     }
 }
 
-/// The status line's button above the closed panel, if any: a run of a
+/// The status line's button above the KPI cards, if any: a run of a
 /// small button's height.
 fn status_button(buf: &[PremultipliedRgbaColor], panel_top: usize) -> Option<(usize, usize)> {
-    runs(buf, PANEL_X)
-        .into_iter()
-        .find(|&(a, b)| b < panel_top && (20..=34).contains(&(b - a + 1)))
+    let all = runs(buf, PANEL_X);
+    let (stat_top, _) = all
+        .iter()
+        .copied()
+        .find(|&(a, b)| b < panel_top && b - a + 1 > 40)
+        .expect("KPI cards above panel");
+    all.into_iter()
+        .find(|&(a, b)| b < stat_top && (20..=34).contains(&(b - a + 1)))
 }
 
 /// A stale scan asks for a fresh one: the status line's button opens the
