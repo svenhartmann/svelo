@@ -639,16 +639,17 @@ export component AppWindow inherits Window {
             // content -> width, avoiding ADR 0002 layout loops).
             // Level 0 shows title, full sub-projects chip, all 4 measured
             // pills, split, search, graph toggles, command trigger, theme,
-            // and About. Level 1 compacts chip/pills; level 2 moves actions
-            // into the overflow "More" menu.
+            // and About. Level 1 compacts chip/pills and switches the command
+            // trigger to icon-only; level 2 moves actions into the "More" menu.
             property <length> gap: 10px;
             property <length> button: Theme.control-h + self.gap;
             property <length> chip: root.sub-projects.length > 0 ? m-count.min-width + self.gap : 0;
             property <length> chip-text: root.sub-projects.length > 0 ? m-chip.min-width - m-count.min-width : 0;
+            property <length> cmd-width: m-cmd.min-width + self.gap;
             property <length> full: 28px + 22px + 18px + min(title.preferred-width, 180px)
-                + self.chip + self.chip-text + 420px + 200px + 6 * self.button;
+                + self.chip + self.chip-text + 420px + 200px + 5 * self.button + self.cmd-width;
             property <length> icons: 28px + 22px + 18px + min(title.preferred-width, 180px)
-                + self.chip + 210px + 150px + 5 * self.button;
+                + self.chip + 210px + 150px + 6 * self.button;
             out property <length> tight: 28px + 22px + 18px
                 + (root.sub-projects.length > 0 ? m-count.min-width + 8px : 0)
                 + 100px + 3 * (Theme.control-h + 8px) + 3 * 8px;
@@ -676,6 +677,11 @@ export component AppWindow inherits Window {
                 height: 0;
                 m-chip := Button { compact: true; icon: Icons.package; text: @tr("{0} build unit" | "{0} build units" % root.sub-projects.length, Fmt.int(root.sub-projects.length)); }
                 m-count := Button { compact: true; icon: Icons.package; text: Fmt.int(root.sub-projects.length); }
+                m-cmd := Button {
+                    compact: true;
+                    icon: Theme.platform == 0 ? Icons.command : "";
+                    text: Theme.platform == 0 ? "K" : "Ctrl+K";
+                }
             }
             // Placed with an explicit size, so the header's own size never
             // depends on what the level shows.
@@ -791,12 +797,14 @@ export component AppWindow inherits Window {
                     pressed-state: root.show-details;
                     clicked => { root.show-details = !root.show-details; }
                 }
-                if header.level == 0: Button {
+                if header.level < 2: Button {
                     y: (parent.height - self.height) / 2;
-                    compact: true;
-                    icon: Icons.command;
-                    text: Theme.platform == 0 ? "⌘K" : "Ctrl+K";
-                    tip: @tr("Command palette");
+                    compact: header.level == 0;
+                    icon: header.level == 0 && Theme.platform != 0 ? "" : Icons.command;
+                    text: header.level == 0 ? (Theme.platform == 0 ? "K" : "Ctrl+K") : "";
+                    tip: Theme.platform == 0
+                        ? @tr("Command palette") + " · ⌘K"
+                        : @tr("Command palette") + " · Ctrl+K";
                     clicked => { root.open-command-palette(); }
                 }
                 if header.level < 2: Button {
