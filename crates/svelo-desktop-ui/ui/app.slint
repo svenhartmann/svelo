@@ -569,9 +569,9 @@ export component AppWindow inherits Window {
             // Graph's two toggles count in every view, so a button's label
             // does not change with the view.
             // The view bar at a tab padding, from its bold labels (not from
-            // `tabs`, whose padding follows the level): 9 tabs, 2 dividers.
+            // `tabs`, whose padding follows the level): 13 tabs, 3 dividers.
             pure function bar(pad: length) -> length {
-                return m-labels.preferred-width + 9 * pad + 8px + 10 * 2px + 2 * 9px;
+                return m-labels.preferred-width + 13 * pad + 8px + 15 * 2px + 3 * 9px;
             }
             property <length> gap: 14px;
             property <length> button: Theme.control-h + self.gap;
@@ -662,7 +662,7 @@ export component AppWindow inherits Window {
                     border-radius: Theme.radius;
                     border-width: 1px;
                     border-color: Theme.border;
-                    background: Theme.bg;
+                    background: Theme.panel-2;
                     tabs := HorizontalLayout {
                         padding: 4px;
                         spacing: 2px;
@@ -673,6 +673,7 @@ export component AppWindow inherits Window {
                         ViewBarTab { pad: header.tab-pad; view: "graph"; active: root.tab == "graph"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
                         ViewBarTab { pad: header.tab-pad; view: "dsm"; active: root.tab == "dsm"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
                         ViewBarTab { pad: header.tab-pad; view: "calls"; active: root.tab == "calls"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
+                        Rectangle { width: 9px; Divider { } }
                         ViewBarTab { pad: header.tab-pad; view: "services"; active: root.tab == "services"; empty-reason: root.empty-reason("services"); navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
                         ViewBarTab { pad: header.tab-pad; view: "database"; active: root.tab == "database"; empty-reason: root.empty-reason("database"); navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
                         ViewBarTab { pad: header.tab-pad; view: "runtime"; active: root.tab == "runtime"; empty-reason: root.empty-reason("runtime"); navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
