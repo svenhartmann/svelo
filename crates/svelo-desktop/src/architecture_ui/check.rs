@@ -1052,3 +1052,309 @@ fn architecture_view_renders_narrow_and_wide_across_all_platforms() {
         }
     }
 }
+
+const R3_WIDE_H: usize = 2400;
+
+fn right_border_wh(buf: &[PremultipliedRgbaColor], w: usize, h: usize) -> (usize, usize) {
+    let x = w - PAD - 1;
+    let bg = buf[(h - 2) * w + w - 2];
+    let line = |y: usize| {
+        let p = &buf[y * w + x];
+        !same(p, &bg) && !same(p, &buf[y * w + x - 1])
+    };
+    let mut best = (0, 0);
+    let mut start = 0;
+    for y in 1..h {
+        if !line(y) || !same(&buf[(y - 1) * w + x], &buf[y * w + x]) {
+            start = y;
+        } else if y - start > best.1 - best.0 {
+            best = (start, y);
+        }
+    }
+    best
+}
+
+fn encloses_its_blocks_wh(
+    buf: &[PremultipliedRgbaColor],
+    w: usize,
+    h: usize,
+    bottom: usize,
+    left_x: usize,
+    ctx: &str,
+) {
+    assert!(
+        bottom + 27 < h,
+        "{ctx}: panel bottom {bottom} too close to viewport height {h}"
+    );
+    let bg = buf[(h - 2) * w + w - 2];
+    let ink = (bottom + 15..bottom + 27)
+        .flat_map(|y| (left_x..w - PAD - 2).map(move |x| (x, y)))
+        .find(|&(x, y)| !same(&buf[y * w + x], &bg));
+    assert_eq!(
+        ink, None,
+        "{ctx}: shadow or content bled below panel bottom at {bottom}"
+    );
+}
+
+fn r3_goals_findings_model() -> ArchitectureModel {
+    let goal = ArcGoal {
+        name: "Maintainable and fault-tolerant core services across bounded modules".into(),
+        priority: "P0".into(),
+        attribute: "Performance efficiency".into(),
+        sub_attribute: "Resource utilization".into(),
+        scope: "crates/svelo-engine/src/quality_goals/**".into(),
+        scenario: LONG.into(),
+        enforce: true,
+        status: "findings".into(),
+        threshold_breaches: rows(vec![ArcGoalBreach {
+            metric: "max_p95_latency_ms".into(),
+            actual: "420.5".into(),
+            limit: "250".into(),
+            message: LONG.into(),
+        }]),
+        kpis: rows(vec![
+            SharedString::from("hotspot_profiles.bus_factor_1_hotspots: 3"),
+            SharedString::from("testability_signals.production_modules: 42"),
+            SharedString::from("propagation_cost_max: 0.25"),
+            SharedString::from("coverage.coverage_percent: 82.5"),
+        ]),
+        kpi_items: rows(vec![
+            ArcGoalKpi {
+                label: "Bus factor 1 hotspots".into(),
+                value: "3".into(),
+            },
+            ArcGoalKpi {
+                label: "Production modules".into(),
+                value: "42".into(),
+            },
+            ArcGoalKpi {
+                label: "Propagation cost max".into(),
+                value: "0.25".into(),
+            },
+            ArcGoalKpi {
+                label: "Coverage percent".into(),
+                value: "82.5".into(),
+            },
+        ]),
+        evidence_sources: rows(vec![
+            SharedString::from("✓ Static analysis"),
+            SharedString::from("✓ Testability signals"),
+            SharedString::from("– Runtime profile"),
+            SharedString::from("– Dependency advisories"),
+            SharedString::from("– Hotspot profiles"),
+            SharedString::from("✓ Coverage"),
+        ]),
+        source_items: rows(vec![
+            ArcGoalSource {
+                label: "Static analysis".into(),
+                present: true,
+            },
+            ArcGoalSource {
+                label: "Testability signals".into(),
+                present: true,
+            },
+            ArcGoalSource {
+                label: "Runtime profile".into(),
+                present: false,
+            },
+            ArcGoalSource {
+                label: "Dependency advisories".into(),
+                present: false,
+            },
+            ArcGoalSource {
+                label: "Hotspot profiles".into(),
+                present: false,
+            },
+            ArcGoalSource {
+                label: "Coverage".into(),
+                present: true,
+            },
+        ]),
+        gaps: rows(vec![SharedString::from(LONG)]),
+        findings: rows(vec![ArcGoalFinding {
+            id: "layer-violation-core-domain".into(),
+            severity: "error".into(),
+            message: LONG.into(),
+            file: "crates/svelo-engine/src/quality_goals.rs".into(),
+            line: 42,
+            location: "crates/svelo-engine/src/quality_goals.rs:42".into(),
+        }]),
+    };
+    ArchitectureModel {
+        state: 1,
+        chapters: model().chapters,
+        goals_view: true,
+        goals: ArcGoals {
+            configured: true,
+            goals_count: 1,
+            no_findings_count: 0,
+            findings_count: 1,
+            unassessed_count: 0,
+            goals: rows(vec![goal]),
+        },
+        ..Default::default()
+    }
+}
+
+fn r3_goals_no_findings_model() -> ArchitectureModel {
+    let goal = ArcGoal {
+        name: "Modular layered core".into(),
+        priority: "P1".into(),
+        attribute: "Maintainability".into(),
+        sub_attribute: "Modularity".into(),
+        status: "no_findings".into(),
+        kpis: rows(vec![
+            SharedString::from("propagation_cost_max: 0.14"),
+            SharedString::from("testability_signals.production_modules: 28"),
+        ]),
+        kpi_items: rows(vec![
+            ArcGoalKpi {
+                label: "Propagation cost max".into(),
+                value: "0.14".into(),
+            },
+            ArcGoalKpi {
+                label: "Production modules".into(),
+                value: "28".into(),
+            },
+        ]),
+        evidence_sources: rows(vec![
+            SharedString::from("✓ Static analysis"),
+            SharedString::from("✓ Testability signals"),
+            SharedString::from("– Mutation"),
+        ]),
+        source_items: rows(vec![
+            ArcGoalSource {
+                label: "Static analysis".into(),
+                present: true,
+            },
+            ArcGoalSource {
+                label: "Testability signals".into(),
+                present: true,
+            },
+            ArcGoalSource {
+                label: "Mutation".into(),
+                present: false,
+            },
+        ]),
+        ..Default::default()
+    };
+    ArchitectureModel {
+        state: 1,
+        chapters: model().chapters,
+        goals_view: true,
+        goals: ArcGoals {
+            configured: true,
+            goals_count: 1,
+            no_findings_count: 1,
+            findings_count: 0,
+            unassessed_count: 0,
+            goals: rows(vec![goal]),
+        },
+        ..Default::default()
+    }
+}
+
+fn r3_adr_enforced_model() -> ArchitectureModel {
+    let enforced = ArcAdr {
+        id: "ADR-0003".into(),
+        title: "Quality goals report absence of findings without claiming pass".into(),
+        decision_status: "accepted".into(),
+        status: "enforced".into(),
+        adr_file: "docs/adr/0003-quality-goals.md".into(),
+        guards: rows(vec![ArcAdrGuard {
+            guard: "layer:core".into(),
+            status: "enforced".into(),
+            reason: "All edges respect declared layers".into(),
+            file: SharedString::new(),
+            line: 1,
+            location: SharedString::new(),
+        }]),
+    };
+    let paper = ArcAdr {
+        id: "ADR-0009".into(),
+        title: "Prefer portable vector rendering across operating systems".into(),
+        decision_status: "accepted".into(),
+        status: "paper_adr".into(),
+        adr_file: SharedString::new(),
+        guards: rows(Vec::new()),
+    };
+    ArchitectureModel {
+        state: 1,
+        chapters: model().chapters,
+        adr_view: true,
+        adr: ArcAdrReport {
+            configured: true,
+            total: 2,
+            enforced: 1,
+            drifted: 0,
+            paper_adr: 1,
+            unmeasured: 0,
+            superseded: 0,
+            decisions: rows(vec![enforced, paper]),
+        },
+        ..Default::default()
+    }
+}
+
+// SPEC: R3
+#[test]
+fn goals_and_adr_panels_render_narrow_and_wide_without_shadow_bleed() {
+    let window = software_window(W, H);
+    let page = Page::new().expect("component");
+    page.show().expect("shown");
+    let data = page.global::<ArchitectureData>();
+
+    for (platform, name) in [(0, "macos"), (1, "windows"), (2, "linux")] {
+        page.global::<Theme>().set_platform(platform);
+
+        window.set_size(PhysicalSize::new(W as u32, H as u32));
+        page.set_page_w(W as f32);
+        page.set_page_h(H as f32);
+        for (label, m, min_h) in [
+            ("goals-findings", r3_goals_findings_model(), 600),
+            ("goals-no-findings", r3_goals_no_findings_model(), 350),
+            ("adr-drifted", adr_model(), 600),
+            ("adr-enforced", r3_adr_enforced_model(), 350),
+        ] {
+            data.set_model(m);
+            let buf = frame_wh(&window, W, H);
+            let ctx = format!("{name} narrow {label}");
+            fits_wh(&buf, W, H, &ctx);
+            let (top, bottom) = right_border_wh(&buf, W, H);
+            assert!(
+                bottom - top > min_h,
+                "{ctx}: panel right border rows {top}..{bottom} (min {min_h})"
+            );
+            encloses_its_blocks_wh(&buf, W, H, bottom, 90, &ctx);
+        }
+
+        window.set_size(PhysicalSize::new(WIDE_W as u32, R3_WIDE_H as u32));
+        page.set_page_w(WIDE_W as f32);
+        page.set_page_h(R3_WIDE_H as f32);
+        for (label, m, min_h) in [
+            ("goals-findings", r3_goals_findings_model(), 400),
+            ("goals-no-findings", r3_goals_no_findings_model(), 300),
+            ("adr-drifted", adr_model(), 300),
+            ("adr-enforced", r3_adr_enforced_model(), 300),
+        ] {
+            data.set_model(m);
+            let buf = frame_wh(&window, WIDE_W, R3_WIDE_H);
+            let ctx = format!("{name} wide {label}");
+            assert!(
+                (page.get_view_w() - WIDE_W as f32).abs() < 1.0,
+                "{ctx}: view width"
+            );
+            fits_wh(&buf, WIDE_W, R3_WIDE_H, &ctx);
+            assert!(
+                region_has_ink(&buf, WIDE_W, R3_WIDE_H, 300..WIDE_W - PAD - 20, 20..600),
+                "{ctx}: wide panel drew no content"
+            );
+            let (top, bottom) = right_border_wh(&buf, WIDE_W, R3_WIDE_H);
+            assert!(
+                bottom - top > min_h,
+                "{ctx}: wide panel right border rows {top}..{bottom} (min {min_h})"
+            );
+            encloses_its_blocks_wh(&buf, WIDE_W, R3_WIDE_H, bottom, 290, &ctx);
+        }
+    }
+}

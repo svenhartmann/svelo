@@ -569,4 +569,271 @@ mod tests {
             "missing German translations: {missing:?}"
         );
     }
+
+    fn strip_slint_comments(src: &str) -> String {
+        let mut out = String::with_capacity(src.len());
+        let mut chars = src.chars().peekable();
+        let mut in_str = false;
+        while let Some(c) = chars.next() {
+            if in_str {
+                out.push(c);
+                if c == '\\' {
+                    if let Some(esc) = chars.next() {
+                        out.push(esc);
+                    }
+                } else if c == '"' {
+                    in_str = false;
+                }
+                continue;
+            }
+            if c == '"' {
+                in_str = true;
+                out.push(c);
+            } else if c == '/' && chars.peek() == Some(&'/') {
+                for next in chars.by_ref() {
+                    if next == '\n' {
+                        out.push('\n');
+                        break;
+                    }
+                }
+            } else if c == '/' && chars.peek() == Some(&'*') {
+                chars.next();
+                while let Some(next) = chars.next() {
+                    if next == '*' && chars.peek() == Some(&'/') {
+                        chars.next();
+                        break;
+                    }
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    fn compact(s: &str) -> String {
+        s.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn matching_brace(src: &str, open: usize) -> usize {
+        let bytes = src.as_bytes();
+        let mut depth = 0usize;
+        let mut in_str = false;
+        let mut i = open;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' if in_str => i += 1,
+                b'"' => in_str = !in_str,
+                b'{' if !in_str => depth += 1,
+                b'}' if !in_str => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return i;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        panic!("unclosed `{{` at byte {open}");
+    }
+
+    fn brace_block<'a>(src: &'a str, needle: &str) -> &'a str {
+        let at = src
+            .find(needle)
+            .unwrap_or_else(|| panic!("missing `{needle}` in architecture_adr.slint"));
+        let open = src[at..]
+            .find('{')
+            .map(|i| at + i)
+            .unwrap_or_else(|| panic!("missing `{{` after `{needle}`"));
+        &src[open + 1..matching_brace(src, open)]
+    }
+
+    fn top_level_prop(body: &str, prop: &str) -> Option<String> {
+        let prefix = format!("{prop}:");
+        let bytes = body.as_bytes();
+        let mut depth = 0usize;
+        let mut in_str = false;
+        let mut start = 0usize;
+        let mut i = 0usize;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' if in_str => i += 1,
+                b'"' => in_str = !in_str,
+                b'{' if !in_str => depth += 1,
+                b'}' if !in_str => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        start = i + 1;
+                    }
+                }
+                b';' if !in_str && depth == 0 => {
+                    let stmt = body[start..i].trim();
+                    if let Some(rest) = stmt.strip_prefix(&prefix) {
+                        return Some(rest.trim().to_string());
+                    }
+                    start = i + 1;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        None
+    }
+
+    fn rectangle_blocks(src: &str) -> Vec<&str> {
+        let mut out = Vec::new();
+        let mut pos = 0usize;
+        while let Some(rel) = src[pos..].find("Rectangle") {
+            let start = pos + rel;
+            let before_ok = start == 0
+                || (!src.as_bytes()[start - 1].is_ascii_alphanumeric()
+                    && src.as_bytes()[start - 1] != b'_');
+            let after = start + "Rectangle".len();
+            let rest = &src[after..];
+            let trimmed = rest.trim_start();
+            if before_ok && trimmed.starts_with('{') {
+                let open = after + (rest.len() - trimmed.len());
+                let close = matching_brace(src, open);
+                out.push(&src[open + 1..close]);
+                pos = open + 1;
+            } else {
+                pos = after;
+            }
+        }
+        out
+    }
+
+    fn is_nonzero_px(val: &str) -> bool {
+        let c = compact(val);
+        !c.is_empty() && c != "0" && c != "0px" && c.contains("px")
+    }
+
+    fn is_absent_or_zero_px(prop: Option<String>) -> bool {
+        match prop {
+            None => true,
+            Some(v) => {
+                let c = compact(&v);
+                c == "0" || c == "0px"
+            }
+        }
+    }
+
+    fn is_absent_or_transparent(prop: Option<String>) -> bool {
+        match prop {
+            None => true,
+            Some(v) => v.trim() == "transparent",
+        }
+    }
+
+    fn has_accent_strip(body: &str, dim_prop: &str, bg_needles: &[&str]) -> bool {
+        rectangle_blocks(body).into_iter().any(|rect| {
+            let dim_ok = top_level_prop(rect, dim_prop).is_some_and(|v| compact(&v) == "3px");
+            let bg_ok = top_level_prop(rect, "background").is_some_and(|bg| {
+                let t = bg.trim();
+                !t.is_empty()
+                    && t != "transparent"
+                    && (bg_needles.is_empty() || bg_needles.iter().any(|n| t.contains(n)))
+            });
+            dim_ok && bg_ok
+        })
+    }
+
+    // SPEC: R3
+    #[test]
+    fn adr_slint_elevates_summary_cards_styles_guards_and_keeps_outer_panel_shadow_free() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let raw = fs::read_to_string(root.join("../svelo-desktop-ui/ui/architecture_adr.slint"))
+            .expect("architecture_adr.slint must exist");
+        let src = strip_slint_comments(&raw);
+
+        let pill = brace_block(&src, "component SummaryPill inherits Rectangle");
+        assert_eq!(
+            top_level_prop(pill, "background").as_deref(),
+            Some("Theme.panel"),
+            "ADR SummaryPill must elevate onto Theme.panel"
+        );
+        let pill_blur = top_level_prop(pill, "drop-shadow-blur")
+            .expect("ADR SummaryPill must set drop-shadow-blur");
+        assert!(
+            is_nonzero_px(&pill_blur),
+            "ADR SummaryPill drop-shadow-blur must be non-zero px, got: {pill_blur}"
+        );
+        let pill_shadow = top_level_prop(pill, "drop-shadow-color")
+            .expect("ADR SummaryPill must set drop-shadow-color");
+        assert!(
+            pill_shadow.contains("Theme.card-shadow"),
+            "ADR SummaryPill must use Theme.card-shadow, got: {pill_shadow}"
+        );
+        assert!(
+            pill.contains("Theme.font-display"),
+            "ADR SummaryPill must render its value with Theme.font-display"
+        );
+        assert!(
+            has_accent_strip(pill, "height", &["tint"]),
+            "ADR SummaryPill must render a 3px top accent strip using tint"
+        );
+
+        let card = brace_block(&src, "component AdrCard inherits Rectangle");
+        assert_eq!(
+            top_level_prop(card, "background").as_deref(),
+            Some("Theme.panel"),
+            "AdrCard must elevate onto Theme.panel"
+        );
+        assert_eq!(
+            top_level_prop(card, "border-radius").as_deref(),
+            Some("Theme.radius"),
+            "AdrCard must use Theme.radius"
+        );
+        let card_blur =
+            top_level_prop(card, "drop-shadow-blur").expect("AdrCard must set drop-shadow-blur");
+        assert!(
+            is_nonzero_px(&card_blur),
+            "AdrCard drop-shadow-blur must be non-zero px, got: {card_blur}"
+        );
+        let card_shadow =
+            top_level_prop(card, "drop-shadow-color").expect("AdrCard must set drop-shadow-color");
+        assert!(
+            card_shadow.contains("Theme.card-shadow"),
+            "AdrCard must use Theme.card-shadow, got: {card_shadow}"
+        );
+        assert!(
+            has_accent_strip(card, "width", &[]),
+            "AdrCard must render a 3px left status accent bar"
+        );
+        for token in [
+            "Theme.success",
+            "Theme.danger",
+            "Theme.warning",
+            "Theme.border",
+        ] {
+            assert!(
+                card.contains(token),
+                "AdrCard missing status accent token `{token}`"
+            );
+        }
+
+        let guard_box = brace_block(&src, "component GuardBox inherits Rectangle");
+        assert_eq!(
+            top_level_prop(guard_box, "background").as_deref(),
+            Some("Theme.panel-2"),
+            "GuardBox must sit on Theme.panel-2 inside elevated AdrCard"
+        );
+        for token in ["Badge", "Theme.mono-family", "@tr(\"Open file\")"] {
+            assert!(
+                guard_box.contains(token),
+                "GuardBox missing required token `{token}`"
+            );
+        }
+
+        let panel = brace_block(&src, "export component AdrPanel inherits Rectangle");
+        assert!(
+            is_absent_or_zero_px(top_level_prop(panel, "drop-shadow-blur")),
+            "outer AdrPanel must not set outward drop-shadow-blur"
+        );
+        assert!(
+            is_absent_or_transparent(top_level_prop(panel, "drop-shadow-color")),
+            "outer AdrPanel must not set outward drop-shadow-color"
+        );
+    }
 }
