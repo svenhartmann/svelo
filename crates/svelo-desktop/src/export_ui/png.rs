@@ -82,4 +82,60 @@ mod tests {
         let clipped = physical((745.0, 120.0, 900.0, 900.0), 2.0, 2960, 1840);
         assert_eq!((clipped.width, clipped.height), (1470, 1600));
     }
+
+    // SPEC: R2
+    #[test]
+    fn pane_area_crops_left_rail_for_single_and_split_panes() {
+        let single = Body {
+            width: 1480.0,
+            height: 920.0,
+            left: 56.0,
+            top: 84.0,
+            split: false,
+            ratio: 0.5,
+        };
+        assert_eq!(pane_area(single, 0), (56.0, 84.0, 1424.0, 836.0));
+        let r = physical(pane_area(single, 0), 2.0, 2960, 1840);
+        assert_eq!((r.x, r.y, r.width, r.height), (112, 168, 2848, 1672));
+
+        let split = Body {
+            split: true,
+            ..single
+        };
+        assert_eq!(pane_area(split, 0), (56.0, 84.0, 712.0, 836.0));
+        assert_eq!(pane_area(split, 1), (773.0, 84.0, 707.0, 836.0));
+        assert_eq!(
+            pane_area(
+                Body {
+                    ratio: 0.1,
+                    ..split
+                },
+                0
+            ),
+            (56.0, 84.0, 380.0, 836.0)
+        );
+        assert_eq!(
+            pane_area(
+                Body {
+                    ratio: 0.95,
+                    ..split
+                },
+                1
+            ),
+            (1100.0, 84.0, 380.0, 836.0)
+        );
+
+        let empty_start = Body {
+            left: 0.0,
+            ..single
+        };
+        assert_eq!(pane_area(empty_start, 0), (0.0, 84.0, 1480.0, 836.0));
+
+        let narrow = Body {
+            width: 40.0,
+            left: 56.0,
+            ..single
+        };
+        assert_eq!(pane_area(narrow, 0).2, 0.0);
+    }
 }
