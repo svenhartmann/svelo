@@ -377,3 +377,133 @@ fn heat_row(r: state::HeatRow) -> QualityHeatRow {
         })),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use slint::Model;
+    use svelo_engine::analysis::{
+        RULE_UNTESTED_MODULE, TESTABILITY_LIMITATION, TestabilityFinding, TestabilityReport,
+    };
+    use svelo_engine::core::{QualitySubAttribute, Severity};
+
+    use super::card::{Card, MetricItem};
+    use super::testability::{finding_card, summary_card};
+    use super::{adopt_card, card_model};
+    use crate::tab_support::Texts;
+    use crate::ui::QualityMetric;
+
+    // SPEC: R4
+    #[test]
+    fn card_model_and_adopt_card_map_and_sync_metric_items_and_badges() {
+        let first_card = Card {
+            key: "k1".into(),
+            title: "Rule".into(),
+            full: "Rule".into(),
+            badge: "warning".into(),
+            badge_variant: "warning".into(),
+            metrics: vec!["WMC: 11".into()],
+            metric_items: vec![
+                MetricItem {
+                    label: "Production modules".into(),
+                    value: "8".into(),
+                },
+                MetricItem {
+                    label: "Modules with tests".into(),
+                    value: "4".into(),
+                },
+            ],
+            ..Card::default()
+        };
+        let first = card_model(first_card);
+        assert_eq!(first.badge, "warning");
+        assert_eq!(first.badge_variant, "warning");
+        let legacy: Vec<String> = first.metrics.iter().map(|s| s.to_string()).collect();
+        assert_eq!(legacy, vec!["WMC: 11"]);
+        let mapped: Vec<QualityMetric> = first.metric_items.iter().collect();
+        assert_eq!(
+            mapped,
+            vec![
+                QualityMetric {
+                    label: "Production modules".into(),
+                    value: "8".into(),
+                },
+                QualityMetric {
+                    label: "Modules with tests".into(),
+                    value: "4".into(),
+                },
+            ]
+        );
+
+        let updated_card = Card {
+            key: "k1".into(),
+            title: "Rule".into(),
+            full: "Rule".into(),
+            badge: "error".into(),
+            badge_variant: "danger".into(),
+            metric_items: vec![
+                MetricItem {
+                    label: "Production modules".into(),
+                    value: "9".into(),
+                },
+                MetricItem {
+                    label: "Modules with tests".into(),
+                    value: "6".into(),
+                },
+            ],
+            ..Card::default()
+        };
+        let mut second = card_model(updated_card);
+        adopt_card(&first, &mut second);
+        assert_eq!(
+            second.metric_items, first.metric_items,
+            "adopt_card must sync metric_items in place"
+        );
+        let synced: Vec<QualityMetric> = second.metric_items.iter().collect();
+        assert_eq!(
+            synced,
+            vec![
+                QualityMetric {
+                    label: "Production modules".into(),
+                    value: "9".into(),
+                },
+                QualityMetric {
+                    label: "Modules with tests".into(),
+                    value: "6".into(),
+                },
+            ]
+        );
+        assert_eq!(second.badge, "error");
+        assert_eq!(second.badge_variant, "danger");
+
+        let report = TestabilityReport {
+            production_modules: 6,
+            modules_with_tests: 3,
+            untested_high_fan_in: 1,
+            high_concrete_fan_out: 2,
+            limitation: TESTABILITY_LIMITATION.into(),
+            findings: Vec::new(),
+        };
+        let summary = card_model(summary_card(&Texts::default(), &BTreeSet::new(), &report));
+        assert_eq!(summary.metric_items.row_count(), 4);
+        assert_eq!(summary.badge, "");
+        assert_eq!(summary.badge_variant, "");
+
+        let finding = TestabilityFinding {
+            id: "f1".into(),
+            rule: RULE_UNTESTED_MODULE.into(),
+            node: "a/untested.rs".into(),
+            severity: Severity::Error,
+            sub_attribute: QualitySubAttribute::Testability,
+            message: "untested".into(),
+            fingerprint: "fp1".into(),
+        };
+        let mapped_finding =
+            card_model(finding_card(&Texts::default(), &BTreeSet::new(), &finding));
+        assert_eq!(mapped_finding.title, RULE_UNTESTED_MODULE);
+        assert_eq!(mapped_finding.badge, "error");
+        assert_eq!(mapped_finding.badge_variant, "danger");
+        assert_eq!(mapped_finding.metric_items.row_count(), 0);
+    }
+}

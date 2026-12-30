@@ -235,4 +235,202 @@ mod tests {
             "Original analysis.\n\nClasses × metrics.\n\nCoverage\none\ntwo\n\nsvelo quality import"
         );
     }
+
+    fn strip_slint_comments(src: &str) -> String {
+        let mut out = String::with_capacity(src.len());
+        for line in src.lines() {
+            let (mut in_str, mut esc) = (false, false);
+            let mut chars = line.chars().peekable();
+            while let Some(c) = chars.next() {
+                if in_str {
+                    out.push(c);
+                    if esc {
+                        esc = false;
+                    } else if c == '\\' {
+                        esc = true;
+                    } else if c == '"' {
+                        in_str = false;
+                    }
+                    continue;
+                }
+                if c == '/' && chars.peek() == Some(&'/') {
+                    break;
+                }
+                in_str = c == '"';
+                out.push(c);
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    fn extract_slint_block<'a>(src: &'a str, header: &str) -> &'a str {
+        let start = src
+            .find(header)
+            .unwrap_or_else(|| panic!("missing `{header}` in slint source"));
+        let open = src[start..]
+            .find('{')
+            .map(|i| start + i)
+            .unwrap_or_else(|| panic!("missing opening `{{` for `{header}`"));
+        let (mut depth, mut in_str, mut esc) = (0usize, false, false);
+        for (rel, ch) in src[open..].char_indices() {
+            if in_str {
+                if esc {
+                    esc = false;
+                } else if ch == '\\' {
+                    esc = true;
+                } else if ch == '"' {
+                    in_str = false;
+                }
+                continue;
+            }
+            match ch {
+                '"' => in_str = true,
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return &src[start..open + rel + ch.len_utf8()];
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("unterminated block for `{header}`");
+    }
+
+    fn contains_ident(src: &str, needle: &str) -> bool {
+        let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+        let bytes = src.as_bytes();
+        src.match_indices(needle).any(|(pos, _)| {
+            let before_ok = pos == 0 || !is_ident(bytes[pos - 1]);
+            let end = pos + needle.len();
+            let after_ok = end == bytes.len() || !is_ident(bytes[end]);
+            before_ok && after_ok
+        })
+    }
+
+    // SPEC: R4
+    #[test]
+    fn card_metric_items_and_badges_default_empty_and_keep_plain_text() {
+        let empty = Card::default();
+        assert!(empty.metric_items.is_empty());
+        assert!(empty.badge.is_empty());
+        assert!(empty.badge_variant.is_empty());
+        assert!(empty.metrics.is_empty());
+
+        let lang = Texts::default();
+        let nodes = BTreeSet::new();
+        let mut b = Builder::new(&lang, &nodes, "Static testability summary");
+        assert!(b.card.metric_items.is_empty());
+        assert!(b.card.badge.is_empty());
+        assert!(b.card.badge_variant.is_empty());
+
+        let first = MetricItem {
+            label: "Production modules".into(),
+            value: "12".into(),
+        };
+        let second = MetricItem {
+            label: "Modules with tests".into(),
+            value: "9".into(),
+        };
+        b.card.metric_items = vec![first.clone(), second.clone()];
+        b.card.badge = "warning".into();
+        b.card.badge_variant = "warning".into();
+        b.card.metrics = vec!["WMC: 11".into()];
+        b.push(Kind::Metrics, "").push(Kind::Text, "Body.");
+        let card = b.done();
+
+        assert_eq!(card.metric_items, vec![first, second]);
+        assert_eq!(card.badge, "warning");
+        assert_eq!(card.badge_variant, "warning");
+        assert_eq!(card.metrics, vec!["WMC: 11"]);
+        assert_eq!(card.plain_text(), "Body.");
+    }
+
+    // SPEC: R4
+    #[test]
+    fn quality_cards_and_start_kpis_slint_expose_r4_metrics_badges_and_elevation() {
+        let ui_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../svelo-desktop-ui/ui");
+        let qc_raw =
+            std::fs::read_to_string(ui_dir.join("quality_cards.slint")).expect("quality_cards");
+        let qc = strip_slint_comments(&qc_raw);
+
+        let metric_struct: String = extract_slint_block(&qc, "export struct QualityMetric")
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        assert!(
+            metric_struct.contains("label:string") && metric_struct.contains("value:string"),
+            "QualityMetric must declare label and value strings: {metric_struct}"
+        );
+
+        let card_struct: String = extract_slint_block(&qc, "export struct QualityCard")
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        for field in [
+            "metrics:[string]",
+            "metric-items:[QualityMetric]",
+            "badge:string",
+            "badge-variant:string",
+        ] {
+            assert!(
+                card_struct.contains(field),
+                "QualityCard missing `{field}` in: {card_struct}"
+            );
+        }
+
+        let card_view = extract_slint_block(&qc, "export component QualityCardView");
+        for needle in [
+            "Theme.card-shadow",
+            "drop-shadow-blur",
+            "Theme.radius",
+            "card.badge",
+            "card.badge-variant",
+            "card.metric-items",
+            "card.metrics",
+        ] {
+            assert!(
+                card_view.contains(needle),
+                "QualityCardView must reference `{needle}`"
+            );
+        }
+        assert!(
+            contains_ident(card_view, "Badge"),
+            "QualityCardView must render Badge when card.badge is non-empty"
+        );
+        for token in [
+            "Theme.panel-2",
+            "Theme.radius-sm",
+            "3px",
+            "\"danger\"",
+            "\"warning\"",
+            "\"accent\"",
+            "\"success\"",
+        ] {
+            assert!(
+                qc.contains(token),
+                "quality_cards.slint missing R4 styling token `{token}`"
+            );
+        }
+
+        let start_raw =
+            std::fs::read_to_string(ui_dir.join("start_kpis.slint")).expect("start_kpis");
+        let start = strip_slint_comments(&start_raw);
+        let kpi_card = extract_slint_block(&start, "component KpiCard");
+        assert!(
+            contains_ident(kpi_card, "Theme.panel"),
+            "KpiCard must elevate onto Theme.panel (not only Theme.panel-2)"
+        );
+        assert!(
+            kpi_card.contains("Theme.card-shadow") && kpi_card.contains("drop-shadow-blur"),
+            "KpiCard must apply Theme.card-shadow and drop-shadow-blur"
+        );
+        assert!(
+            kpi_card.contains("3px"),
+            "KpiCard must render a 3px accent strip on the health card"
+        );
+    }
 }
