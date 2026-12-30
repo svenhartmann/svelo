@@ -13,6 +13,8 @@ const MIN_PANE: f32 = 380.0;
 pub struct Body {
     pub width: f32,
     pub height: f32,
+    /// The body's left edge (right of the Left Icon-Rail; `0` on EmptyStart).
+    pub left: f32,
     /// The body's top edge (below documents, header and bars).
     pub top: f32,
     pub split: bool,
@@ -22,17 +24,24 @@ pub struct Body {
 
 /// `pane`'s rectangle as `x, y, width, height` in logical pixels.
 pub fn pane_area(b: Body, pane: usize) -> (f32, f32, f32, f32) {
+    let origin_x = b.left.max(0.0);
+    let avail_w = (b.width - origin_x).max(0.0);
     let height = (b.height - b.top).max(0.0);
     if !b.split {
-        return (0.0, b.top, b.width, height);
+        return (origin_x, b.top, avail_w, height);
     }
-    let left = (b.width * b.ratio)
-        .min(b.width - MIN_PANE - GAP)
-        .max(MIN_PANE);
+    let left_w = (avail_w * b.ratio)
+        .min((avail_w - MIN_PANE - GAP).max(0.0))
+        .max(MIN_PANE.min(avail_w));
     if pane == 0 {
-        (0.0, b.top, left, height)
+        (origin_x, b.top, left_w, height)
     } else {
-        (left + GAP, b.top, (b.width - left - GAP).max(0.0), height)
+        (
+            origin_x + left_w + GAP,
+            b.top,
+            (avail_w - left_w - GAP).max(0.0),
+            height,
+        )
     }
 }
 
@@ -57,6 +66,7 @@ mod tests {
         Body {
             width: 1480.0,
             height: 920.0,
+            left: 0.0,
             top: 120.0,
             split,
             ratio,

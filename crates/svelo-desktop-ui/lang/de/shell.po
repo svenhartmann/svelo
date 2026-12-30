@@ -117,3 +117,27 @@ msgstr "Nicht erneut analysiert: Bitte zuerst die ungespeicherten Änderungen sp
 
 msgid "Analyzing again; the views update when it is done."
 msgstr "Wird erneut analysiert; die Ansichten aktualisieren sich danach."
+
+msgid "Command palette"
+msgstr "Befehlspalette"
+
+msgid "Score"
+msgstr "Score"
+
+msgid "Decoupling"
+msgstr "Entkopplung"
+
+msgid "LOC"
+msgstr "LOC"
+
+msgid "Open architecture score on Start"
+msgstr "Architektur-Score auf Start öffnen"
+
+msgid "Open decoupling level on Start"
+msgstr "Entkopplungsgrad auf Start öffnen"
+
+msgid "Open cycles in Graph"
+msgstr "Zyklen im Graph öffnen"
+
+msgid "Open lines of code on Start"
+msgstr "Codezeilen auf Start öffnen"
