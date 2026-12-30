@@ -494,30 +494,6 @@ fn brace_block<'a>(src: &'a str, needle: &str) -> &'a str {
     &src[open + 1..matching_brace(src, open)]
 }
 
-/// Slice strictly inside the `{ ... }` block immediately enclosing byte offset `target`.
-fn enclosing_block(src: &str, target: usize) -> &str {
-    let bytes = src.as_bytes();
-    let mut opens = Vec::new();
-    let mut in_str = false;
-    let mut i = 0;
-    while i < target {
-        match bytes[i] {
-            b'\\' if in_str => i += 1,
-            b'"' => in_str = !in_str,
-            b'{' if !in_str => opens.push(i),
-            b'}' if !in_str => {
-                opens.pop();
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    let open = opens
-        .pop()
-        .unwrap_or_else(|| panic!("no enclosing `{{ ... }}` for offset {target}"));
-    &src[open + 1..matching_brace(src, open)]
-}
-
 /// Top-level `prop: <expr>;` inside a component/block body (ignoring child blocks).
 fn top_level_prop(body: &str, prop: &str) -> Option<String> {
     let prefix = format!("{prop}:");
@@ -593,81 +569,58 @@ fn first_string_literal(s: &str) -> Option<String> {
     Some(rest[..close].to_string())
 }
 
-/// Parse top-level `ViewBarTab` groups and `Divider` count inside `tabs := HorizontalLayout`.
-fn parse_view_bar_groups(tabs_body: &str) -> (Vec<Vec<String>>, usize) {
-    let bytes = tabs_body.as_bytes();
-    let mut groups: Vec<Vec<String>> = Vec::new();
-    let mut current: Vec<String> = Vec::new();
-    let mut dividers = 0usize;
-    let mut start = 0usize;
-    let mut in_str = false;
-    let mut i = 0usize;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' if in_str => i += 1,
-            b'"' => in_str = !in_str,
-            b';' if !in_str => start = i + 1,
-            b'{' if !in_str => {
-                let head = tabs_body[start..i].trim();
-                let close = matching_brace(tabs_body, i);
-                let inner = &tabs_body[i + 1..close];
-                if head.ends_with("ViewBarTab") {
-                    let view = top_level_prop(inner, "view")
-                        .and_then(|v| first_string_literal(&v))
-                        .unwrap_or_else(|| panic!("ViewBarTab missing view property:\n{inner}"));
-                    current.push(view);
-                } else if head.ends_with("Divider") || inner.contains("Divider") {
-                    dividers += 1;
-                    groups.push(std::mem::take(&mut current));
-                }
-                i = close;
-                start = close + 1;
+/// Parse 4 logical view groups and separator count inside `cockpit_rail.slint`.
+fn parse_rail_groups(body: &str) -> (Vec<Vec<String>>, usize) {
+    let (mut groups, mut current, mut dividers, mut pending) =
+        (Vec::new(), Vec::new(), 0usize, false);
+    let mut rest = body;
+    while let Some((line, tail)) = rest
+        .split_once('\n')
+        .or((!rest.is_empty()).then_some((rest, "")))
+    {
+        let c = compact(line);
+        let mut found = Vec::new();
+        let next_rest = if c.contains("for") && line.contains("in [") {
+            let b = rest.find('[').unwrap_or(0);
+            let e = rest[b..].find(']').map_or(rest.len(), |n| b + n + 1);
+            let mut slice = &rest[b..e];
+            while let Some(open) = slice.find('"') {
+                let after = &slice[open + 1..];
+                let Some(close) = after.find('"') else { break };
+                found.push(after[..close].to_string());
+                slice = &after[close + 1..];
             }
-            _ => {}
-        }
-        i += 1;
-    }
-    groups.push(current);
-    (groups, dividers)
-}
-
-/// Evaluate `header.bar(pad)` into `(has_m_labels, pad_coeff, fixed_px)`.
-fn eval_bar_expr(bar_body: &str) -> (bool, u32, u32) {
-    let trimmed = bar_body.trim();
-    let trimmed = trimmed.strip_prefix("return").unwrap_or(trimmed).trim();
-    let trimmed = trimmed.strip_suffix(';').unwrap_or(trimmed);
-    let expr = compact(trimmed);
-    let (mut has_labels, mut pad_coeff, mut fixed_px) = (false, 0u32, 0u32);
-    for term in expr.split('+') {
-        if term == "m-labels.preferred-width" {
-            has_labels = true;
-            continue;
-        }
-        let factors: Vec<&str> = term.split('*').collect();
-        if factors.contains(&"pad") {
-            let coeff: u32 = factors
-                .iter()
-                .filter(|&&f| f != "pad")
-                .map(|f| {
-                    f.parse::<u32>()
-                        .unwrap_or_else(|_| panic!("bad pad factor `{f}` in `{expr}`"))
-                })
-                .product();
-            pad_coeff += coeff;
+            rest.get(e..).unwrap_or("")
         } else {
-            let prod: u32 = factors
-                .iter()
-                .map(|f| {
-                    let digits = f.strip_suffix("px").unwrap_or(f);
-                    digits
-                        .parse::<u32>()
-                        .unwrap_or_else(|_| panic!("bad px factor `{f}` in `{expr}`"))
-                })
-                .product();
-            fixed_px += prod;
+            if let Some((_, after)) = line.split_once("view:") {
+                found.extend(first_string_literal(after));
+            }
+            tail
+        };
+        let is_div = line.contains("Divider")
+            || line.contains("Separator")
+            || ((c.contains("height:1px") || c.contains("height:2px")) && !c.contains("width:1px"));
+        let mut added = false;
+        for v in found {
+            if crate::panes::VIEWS.contains(&v.as_str()) {
+                if pending && !current.is_empty() {
+                    groups.push(std::mem::take(&mut current));
+                    dividers += 1;
+                    pending = false;
+                }
+                current.push(v);
+                added = true;
+            }
         }
+        if !added && !current.is_empty() && is_div {
+            pending = true;
+        }
+        rest = next_rest;
     }
-    (has_labels, pad_coeff, fixed_px)
+    if !current.is_empty() {
+        groups.push(current);
+    }
+    (groups, dividers)
 }
 
 /// True if `needle` inside `block` sits under an enclosing header matching `guard` (compact).
@@ -768,12 +721,29 @@ fn assert_elevated_tab(rel: &str, component_header: &str) {
 
 // SPEC: R2
 #[test]
-fn top_view_bar_groups_width_math_and_track_background() {
-    let src = strip_comments(&ui_file("ui/app.slint"));
-    let header = brace_block(&src, "header := Rectangle");
+fn mission_control_rail_and_telemetry_header_replace_top_view_bar() {
+    let app = strip_comments(&ui_file("ui/app.slint"));
+    let header = brace_block(&app, "header := Rectangle");
+    assert!(
+        !header.contains("ViewBarTab")
+            && !header.contains("pure function bar(")
+            && !header.contains("tabs := HorizontalLayout"),
+        "app.slint header must replace the legacy 13-tab view bar"
+    );
+    let h_prop = top_level_prop(header, "height").expect("header height");
+    let h_px: u32 = h_prop
+        .trim()
+        .strip_suffix("px")
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("expected literal px header height, got: {h_prop}"));
+    assert!(
+        (42..=46).contains(&h_px),
+        "telemetry header height must be 42px..=46px, got {h_px}px"
+    );
 
-    let tabs = brace_block(header, "tabs := HorizontalLayout");
-    let (groups, dividers) = parse_view_bar_groups(tabs);
+    let rail = strip_comments(&ui_file("ui/cockpit_rail.slint"));
+    let exported = brace_block(&rail, "export component");
+    let (groups, dividers) = parse_rail_groups(exported);
     let expected: Vec<Vec<&str>> = vec![
         vec!["start", "architecture"],
         vec!["graph", "dsm", "calls"],
@@ -788,42 +758,21 @@ fn top_view_bar_groups_width_math_and_track_background() {
         .collect();
     assert_eq!(
         dividers, 3,
-        "app.slint tabs must have 3 Divider separators for 4 logical groups, got {dividers}: {got:?}"
+        "cockpit_rail.slint must have 3 separators for 4 logical groups, got {dividers}: {got:?}"
     );
     assert_eq!(
         got, expected,
-        "app.slint view bar must define the 4 logical groups"
+        "cockpit_rail.slint must define the 4 logical groups"
     );
-
-    let bar = brace_block(header, "pure function bar(");
-    let bar_c = compact(bar);
-    assert!(
-        bar_c.contains("13*pad"),
-        "header.bar(pad) must multiply pad by 13 tabs, got: {}",
-        bar.trim()
-    );
-    let (has_labels, pad_coeff, fixed_px) = eval_bar_expr(bar);
-    assert!(
-        has_labels,
-        "header.bar(pad) must include m-labels.preferred-width"
-    );
-    assert_eq!(pad_coeff, 13, "header.bar(pad) pad coefficient must be 13");
-    let expected_px = 8 + 15 * 2 + 3 * 9;
     assert_eq!(
-        fixed_px,
-        expected_px,
-        "header.bar(pad) fixed width must match padding (8px) + 15 gaps (15*2px) + 3 dividers (3*9px) = {expected_px}px, got {fixed_px}px in: {}",
-        bar.trim()
+        top_level_prop(exported, "width").as_deref(),
+        Some("56px"),
+        "cockpit_rail.slint exported rail must be 56px wide"
     );
-
-    let tabs_pos = header
-        .find("tabs := HorizontalLayout")
-        .expect("tabs layout in header");
-    let track = enclosing_block(header, tabs_pos);
-    let track_bg = top_level_prop(track, "background").expect("tab track background");
-    assert_eq!(
-        track_bg, "Theme.panel-2",
-        "app.slint view bar track must use Theme.panel-2 as background"
+    let rail_bg = top_level_prop(exported, "background").expect("rail background");
+    assert!(
+        rail_bg == "Theme.panel" || rail_bg == "Theme.panel-2",
+        "cockpit_rail.slint surface must use Theme.panel or Theme.panel-2, got {rail_bg}"
     );
 }
 

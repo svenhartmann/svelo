@@ -1,8 +1,8 @@
-// Panes of a document (ADR 0002 decision 6): the view bar's tabs with a
-// context menu, and the tab strip above each pane. The layout comes from
-// src/panes_ui.rs; the panes themselves are placed in app.slint.
+// Panes of a document (ADR 0002 decision 6): shared view metadata and the
+// tab strip above each pane. The layout comes from src/panes_ui.rs; the
+// panes themselves are placed in app.slint.
 import { Theme } from "theme.slint";
-import { Icon, Icons, Button, Tab, TipArea } from "widgets.slint";
+import { Icon, Icons, Button, TipArea } from "widgets.slint";
 
 // One view tab: an instance of a view kind and the label of the node it
 // is about ("" for none).
@@ -48,41 +48,6 @@ export global Views {
         if view == "compare" { return @tr("Compare"); }
         if view == "impact" { return @tr("Impact"); }
         return view;
-    }
-}
-
-// A view bar entry; right-click opens it in a new tab or beside.
-export component ViewBarTab inherits Rectangle {
-    in property <string> view;
-    in property <bool> active;
-    // Why the view has nothing to show for the project; dims the tab.
-    in property <string> empty-reason;
-    in property <length> pad: 24px;
-    callback navigate(string);
-    callback open-tab(string);
-    callback open-side(string);
-    width: tab.width;
-    height: tab.height;
-    menu := ContextMenuArea {
-        Menu {
-            MenuItem {
-                title: @tr("Open in new tab");
-                activated => { root.open-tab(root.view); }
-            }
-            MenuItem {
-                title: @tr("Open to the side");
-                activated => { root.open-side(root.view); }
-            }
-        }
-        tab := Tab {
-            text: Views.label(root.view);
-            active: root.active;
-            pad: root.pad;
-            dim: root.empty-reason != "";
-            tip: root.empty-reason;
-            clicked => { root.navigate(root.view); }
-            context-menu(x, y) => { menu.show({ x: x, y: y }); }
-        }
     }
 }
 

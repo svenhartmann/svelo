@@ -370,6 +370,7 @@ fn image(ui: &AppWindow, pane: usize) -> Result<Vec<u8>, Failure> {
     let body = png::Body {
         width,
         height,
+        left: ui.get_body_left(),
         top: menu + ui.get_body_top(),
         split: panes_ui::layout().is_split(),
         ratio: ui.get_pane_ratio(),

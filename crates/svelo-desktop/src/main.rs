@@ -17,6 +17,8 @@ mod bench;
 mod busy;
 mod calls_ui;
 #[cfg(test)]
+mod cockpit_shell_tests;
+#[cfg(test)]
 mod cockpit_theme_tests;
 mod compare;
 mod compare_ui;

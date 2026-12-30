@@ -13,6 +13,8 @@ const MIN_PANE: f32 = 380.0;
 pub struct Body {
     pub width: f32,
     pub height: f32,
+    /// The body's left edge (right of the Left Icon-Rail; `0` on EmptyStart).
+    pub left: f32,
     /// The body's top edge (below documents, header and bars).
     pub top: f32,
     pub split: bool,
@@ -22,17 +24,24 @@ pub struct Body {
 
 /// `pane`'s rectangle as `x, y, width, height` in logical pixels.
 pub fn pane_area(b: Body, pane: usize) -> (f32, f32, f32, f32) {
+    let origin_x = b.left.max(0.0);
+    let avail_w = (b.width - origin_x).max(0.0);
     let height = (b.height - b.top).max(0.0);
     if !b.split {
-        return (0.0, b.top, b.width, height);
+        return (origin_x, b.top, avail_w, height);
     }
-    let left = (b.width * b.ratio)
-        .min(b.width - MIN_PANE - GAP)
-        .max(MIN_PANE);
+    let left_w = (avail_w * b.ratio)
+        .min((avail_w - MIN_PANE - GAP).max(0.0))
+        .max(MIN_PANE.min(avail_w));
     if pane == 0 {
-        (0.0, b.top, left, height)
+        (origin_x, b.top, left_w, height)
     } else {
-        (left + GAP, b.top, (b.width - left - GAP).max(0.0), height)
+        (
+            origin_x + left_w + GAP,
+            b.top,
+            (avail_w - left_w - GAP).max(0.0),
+            height,
+        )
     }
 }
 
@@ -57,6 +66,7 @@ mod tests {
         Body {
             width: 1480.0,
             height: 920.0,
+            left: 0.0,
             top: 120.0,
             split,
             ratio,
@@ -81,5 +91,61 @@ mod tests {
         assert_eq!((r.x, r.y, r.width, r.height), (1490, 240, 1470, 1600));
         let clipped = physical((745.0, 120.0, 900.0, 900.0), 2.0, 2960, 1840);
         assert_eq!((clipped.width, clipped.height), (1470, 1600));
+    }
+
+    // SPEC: R2
+    #[test]
+    fn pane_area_crops_left_rail_for_single_and_split_panes() {
+        let single = Body {
+            width: 1480.0,
+            height: 920.0,
+            left: 56.0,
+            top: 84.0,
+            split: false,
+            ratio: 0.5,
+        };
+        assert_eq!(pane_area(single, 0), (56.0, 84.0, 1424.0, 836.0));
+        let r = physical(pane_area(single, 0), 2.0, 2960, 1840);
+        assert_eq!((r.x, r.y, r.width, r.height), (112, 168, 2848, 1672));
+
+        let split = Body {
+            split: true,
+            ..single
+        };
+        assert_eq!(pane_area(split, 0), (56.0, 84.0, 712.0, 836.0));
+        assert_eq!(pane_area(split, 1), (773.0, 84.0, 707.0, 836.0));
+        assert_eq!(
+            pane_area(
+                Body {
+                    ratio: 0.1,
+                    ..split
+                },
+                0
+            ),
+            (56.0, 84.0, 380.0, 836.0)
+        );
+        assert_eq!(
+            pane_area(
+                Body {
+                    ratio: 0.95,
+                    ..split
+                },
+                1
+            ),
+            (1100.0, 84.0, 380.0, 836.0)
+        );
+
+        let empty_start = Body {
+            left: 0.0,
+            ..single
+        };
+        assert_eq!(pane_area(empty_start, 0), (0.0, 84.0, 1480.0, 836.0));
+
+        let narrow = Body {
+            width: 40.0,
+            left: 56.0,
+            ..single
+        };
+        assert_eq!(pane_area(narrow, 0).2, 0.0);
     }
 }
