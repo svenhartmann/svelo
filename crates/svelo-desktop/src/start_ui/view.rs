@@ -136,7 +136,7 @@ pub fn push(ui: &AppWindow, s: &StartState) {
     bento::fill(
         &mut m,
         &old,
-        &s.ev.graph,
+        &s.bento_dsm,
         &s.glance,
         &project,
         texts.locale(),

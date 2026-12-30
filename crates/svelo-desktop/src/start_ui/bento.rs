@@ -6,6 +6,9 @@
 //! - Architecture Trend Area Chart (closed area + stroke + endpoint + delta) from
 //!   `Glance::history`, falling back to the Git history CTA when `< 2` snapshots exist.
 
+use std::borrow::Cow;
+use std::collections::{BTreeSet, HashSet};
+
 use slint::SharedString;
 use svelo_engine::core::{Graph, ReviewKpis};
 
@@ -149,22 +152,40 @@ pub fn build_gauge(kpis: Option<&ReviewKpis>, locale: Locale) -> MultiRingGauge 
     }
 }
 
-struct PackageStats {
+/// Source of a [`DsmMiniature`] for [`fill`]: either a precomputed cache
+/// (zero-cost on every 60fps `view::push` frame) or a [`Graph`] (built on
+/// demand in unit tests).
+pub trait BentoDsm {
+    fn as_dsm(&self, project: &str) -> Cow<'_, DsmMiniature>;
+}
+
+impl BentoDsm for DsmMiniature {
+    fn as_dsm(&self, _project: &str) -> Cow<'_, DsmMiniature> {
+        Cow::Borrowed(self)
+    }
+}
+
+impl BentoDsm for Graph {
+    fn as_dsm(&self, project: &str) -> Cow<'_, DsmMiniature> {
+        let tree = Tree::from_graph(self);
+        Cow::Owned(build_dsm(&tree, None, project))
+    }
+}
+
+struct PackageGraph {
     incoming: Vec<usize>,
     outgoing: Vec<usize>,
-    back_edges: usize,
     edges: Vec<(usize, usize)>,
 }
 
-/// Full-matrix package degrees, upper-triangle back-edge count, and directed package edges.
-fn package_stats(matrix: &Matrix, pkg_cols: &[(usize, usize, &str)]) -> PackageStats {
+/// Full-matrix package degrees and distinct directed cross-package edges `(from, to)`.
+fn package_graph(matrix: &Matrix, pkg_cols: &[(usize, usize, &str)]) -> PackageGraph {
     let n = pkg_cols.len();
     let mut pkg_pos = vec![None; matrix.columns.len()];
     for (pos, &(col_idx, _, _)) in pkg_cols.iter().enumerate() {
         pkg_pos[col_idx] = Some(pos);
     }
     let (mut incoming, mut outgoing) = (vec![0usize; n], vec![0usize; n]);
-    let mut back_edges = 0usize;
     let mut edges = Vec::new();
     for (r, &(_, node_idx, _)) in pkg_cols.iter().enumerate() {
         let Some(row) = matrix.cells.get(&node_idx) else {
@@ -180,31 +201,90 @@ fn package_stats(matrix: &Matrix, pkg_cols: &[(usize, usize, &str)]) -> PackageS
                 outgoing[r] += 1;
                 incoming[c] += 1;
                 edges.push((r, c));
-                if r < c {
-                    back_edges += 1;
-                }
             }
         }
     }
-    PackageStats {
+    PackageGraph {
         incoming,
         outgoing,
-        back_edges,
         edges,
     }
 }
 
+/// Partition packages into strongly connected components (members sorted by
+/// name ascending) and map each package index to its SCC id.
+fn package_sccs(
+    pkg_cols: &[(usize, usize, &str)],
+    edges: &[(usize, usize)],
+) -> (Vec<Vec<usize>>, Vec<usize>) {
+    let n = pkg_cols.len();
+    let groups: Vec<Vec<usize>> = crate::tree_order::scc(n, edges.iter().copied())
+        .into_iter()
+        .map(|mut members| {
+            members.sort_by(|&a, &b| pkg_cols[a].2.cmp(pkg_cols[b].2).then(a.cmp(&b)));
+            members
+        })
+        .collect();
+    let mut comp = vec![0usize; n];
+    for (cid, members) in groups.iter().enumerate() {
+        for &m in members {
+            comp[m] = cid;
+        }
+    }
+    (groups, comp)
+}
+
+/// Deterministic reverse-topological SCC order (dependencies before dependents,
+/// alphabetical tie-break) so every clean acyclic dependency lands in the lower
+/// triangle (`r > c`) and only intra-cycle feedback edges land above (`r < c`).
+fn topo_order(
+    pkg_cols: &[(usize, usize, &str)],
+    groups: &[Vec<usize>],
+    comp: &[usize],
+    edges: &[(usize, usize)],
+) -> Vec<usize> {
+    let g_count = groups.len();
+    let mut out_deps = vec![0usize; g_count];
+    let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); g_count];
+    let mut seen = HashSet::with_capacity(edges.len());
+    for &(u, v) in edges {
+        let (gu, gv) = (comp[u], comp[v]);
+        if gu != gv && seen.insert((gv, gu)) {
+            out_deps[gu] += 1;
+            dependents[gv].push(gu);
+        }
+    }
+    let key = |g: usize| (pkg_cols[groups[g][0]].2, groups[g][0], g);
+    let mut ready: BTreeSet<(&str, usize, usize)> = (0..g_count)
+        .filter(|&g| out_deps[g] == 0)
+        .map(key)
+        .collect();
+    let mut order = Vec::with_capacity(pkg_cols.len());
+    while let Some((_, _, g)) = ready.pop_first() {
+        order.extend_from_slice(&groups[g]);
+        for &dep in &dependents[g] {
+            out_deps[dep] -= 1;
+            if out_deps[dep] == 0 {
+                ready.insert(key(dep));
+            }
+        }
+    }
+    order
+}
+
 /// Choose all packages if `<= 8`, else Top 8 by `(incident desc, outgoing desc, name asc)`
-/// while keeping their original matrix ordering so upper/lower triangle semantics stay intact.
+/// while keeping their full-matrix topological SCC ordering (`pos_of`).
 fn select_packages(
     pkg_cols: &[(usize, usize, &str)],
+    order: &[usize],
+    pos_of: &[usize],
     incoming: &[usize],
     outgoing: &[usize],
 ) -> Vec<usize> {
-    let mut indices: Vec<usize> = (0..pkg_cols.len()).collect();
-    if indices.len() <= DSM_MAX_PACKAGES {
-        return indices;
+    if order.len() <= DSM_MAX_PACKAGES {
+        return order.to_vec();
     }
+    let mut indices: Vec<usize> = (0..pkg_cols.len()).collect();
     indices.sort_by(|&a, &b| {
         let inc_a = incoming[a] + outgoing[a];
         let inc_b = incoming[b] + outgoing[b];
@@ -214,19 +294,8 @@ fn select_packages(
             .then_with(|| pkg_cols[a].2.cmp(pkg_cols[b].2))
     });
     indices.truncate(DSM_MAX_PACKAGES);
-    indices.sort_unstable();
+    indices.sort_by_key(|&i| pos_of[i]);
     indices
-}
-
-/// Map each package index to its strongly connected component id.
-fn package_sccs(n: usize, edges: Vec<(usize, usize)>) -> Vec<usize> {
-    let mut comp = vec![0usize; n];
-    for (cid, members) in crate::tree_order::scc(n, edges).into_iter().enumerate() {
-        for m in members {
-            comp[m] = cid;
-        }
-    }
-    comp
 }
 
 /// Build the `K × K` miniature cells with normalized intensity and cycle markers.
@@ -301,9 +370,19 @@ pub fn build_dsm(tree: &Tree, scope: Option<usize>, project: &str) -> DsmMiniatu
             cells: Vec::new(),
         };
     }
-    let stats = package_stats(&matrix, &pkg_cols);
-    let scc = package_sccs(total_packages, stats.edges);
-    let selected = select_packages(&pkg_cols, &stats.incoming, &stats.outgoing);
+    let graph = package_graph(&matrix, &pkg_cols);
+    let (groups, scc) = package_sccs(&pkg_cols, &graph.edges);
+    let order = topo_order(&pkg_cols, &groups, &scc, &graph.edges);
+    let mut pos_of = vec![0usize; total_packages];
+    for (pos, &orig) in order.iter().enumerate() {
+        pos_of[orig] = pos;
+    }
+    let back_edges = graph
+        .edges
+        .iter()
+        .filter(|&&(u, v)| pos_of[u] < pos_of[v])
+        .count();
+    let selected = select_packages(&pkg_cols, &order, &pos_of, &graph.incoming, &graph.outgoing);
     let packages = selected
         .iter()
         .map(|&i| pkg_cols[i].2.to_string())
@@ -311,12 +390,18 @@ pub fn build_dsm(tree: &Tree, scope: Option<usize>, project: &str) -> DsmMiniatu
     let cells = build_cells(&matrix, &pkg_cols, &selected, &scc);
     DsmMiniature {
         total_packages,
-        back_edges: stats.back_edges,
+        back_edges,
         cycle_groups,
         truncated: total_packages > DSM_MAX_PACKAGES,
         packages,
         cells,
     }
+}
+
+/// Build the overview [`DsmMiniature`] once from a [`Graph`] (worker-thread cache path).
+pub fn build_dsm_for_graph(graph: &Graph) -> DsmMiniature {
+    let tree = Tree::from_graph(graph);
+    build_dsm(&tree, None, "")
 }
 
 /// Build the closed area path, stroke path, endpoint, and delta from score snapshots.
@@ -378,18 +463,16 @@ pub fn build_trend(points: &[Point], locale: Locale) -> TrendArea {
     }
 }
 
-/// Populate `m.bento` for both `Mode::Services` and `Mode::Architecture`.
-pub fn fill(
+/// Populate `m.bento` for both `Mode::Services` and `Mode::Architecture`
+/// using a precomputed [`DsmMiniature`] (zero per-frame matrix rebuilds).
+pub fn fill_with_dsm(
     m: &mut StartModel,
     old: &StartModel,
-    graph: &Graph,
+    dsm: &DsmMiniature,
     glance: &Glance,
-    project: &str,
     locale: Locale,
 ) {
     let gauge = build_gauge(glance.kpis.as_ref(), locale);
-    let tree = Tree::from_graph(graph);
-    let dsm = build_dsm(&tree, None, project);
     let trend = build_trend(&glance.history, locale);
     m.bento = StartBentoData {
         shown: true,
@@ -437,4 +520,18 @@ pub fn fill(
         history_running: glance.history_running,
         history_status: glance.history_status.as_str().into(),
     };
+}
+
+/// Populate `m.bento` for both `Mode::Services` and `Mode::Architecture`.
+/// Accepts a cached [`DsmMiniature`] (used by `view::push`) or a [`Graph`] (tests).
+pub fn fill(
+    m: &mut StartModel,
+    old: &StartModel,
+    dsm: &impl BentoDsm,
+    glance: &Glance,
+    project: &str,
+    locale: Locale,
+) {
+    let dsm = dsm.as_dsm(project);
+    fill_with_dsm(m, old, &dsm, glance, locale);
 }
