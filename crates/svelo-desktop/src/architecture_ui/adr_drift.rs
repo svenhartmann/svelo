@@ -198,7 +198,9 @@ mod tests {
     use super::build_model;
     use crate::ui::{ArcAdr, ArcAdrGuard, ArcAdrReport};
 
-    fn report_with(items: &[(&str, FindingKind, Option<(&str, u32)>)]) -> Report {
+    type FindingSpec<'a> = (&'a str, FindingKind, Option<(&'a str, u32)>);
+
+    fn report_with(items: &[FindingSpec<'_>]) -> Report {
         let findings = items
             .iter()
             .map(|&(id, kind, ev)| Finding {
