@@ -600,11 +600,20 @@ msgstr "Die statische Testbarkeit wird aus den gescannten Quellen berechnet; es 
 msgid "Static testability summary"
 msgstr "Statische Testbarkeit — Übersicht"
 
-msgid "Production modules: {{total}} · Modules with tests: {{tested}}"
-msgstr "Produktionsmodule: {{total}} · Module mit Tests: {{tested}}"
+msgid "Production modules"
+msgstr "Produktionsmodule"
 
-msgid "Untested high fan-in: {{untested}} · High concrete fan-out: {{coupled}}"
-msgstr "Ungetestet (hoher Fan-in): {{untested}} · Hoher konkreter Fan-out: {{coupled}}"
+msgid "Modules with tests"
+msgstr "Module mit Tests"
+
+msgid "Untested high fan-in"
+msgstr "Ungetestet (hoher Fan-in)"
+
+msgid "High concrete fan-out"
+msgstr "Hoher konkreter Fan-out"
+
+msgid "Static test association ({{tested}} / {{total}})"
+msgstr "Statische Testzuordnung ({{tested}} / {{total}})"
 
 msgid "Static test-file association heuristics do not replace measured test coverage."
 msgstr "Statische Heuristiken zur Testdatei-Zuordnung ersetzen keine gemessene Testabdeckung."
