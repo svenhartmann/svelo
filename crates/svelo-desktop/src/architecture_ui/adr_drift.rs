@@ -1,0 +1,388 @@
+//! Architecture tab, "ADR drift" page (R4).
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::fs;
+    use std::path::Path;
+
+    use slint::Model;
+    use svelo_engine::core::{
+        ADR_DRIFT_SCHEMA_VERSION, AdrAssessment, AdrDriftReport, AdrDriftStatus, AdrDriftSummary,
+        AdrGuardAssessment, AdrGuardKind, AdrGuardStatus, ArchitectureDecision, Config, Finding,
+        FindingKind, Ref, Report, Severity, Status, Summary,
+    };
+
+    use super::build_model;
+    use crate::ui::{ArcAdr, ArcAdrGuard, ArcAdrReport};
+
+    fn report_with(items: &[(&str, FindingKind, Option<(&str, u32)>)]) -> Report {
+        let findings = items
+            .iter()
+            .map(|&(id, kind, ev)| Finding {
+                kind,
+                id: id.into(),
+                severity: Severity::Error,
+                message: Some("violation".into()),
+                evidence: ev
+                    .map(|(f, l)| Ref {
+                        file: f.into(),
+                        line: l,
+                        raw: "use".into(),
+                    })
+                    .into_iter()
+                    .collect(),
+                nodes: Vec::new(),
+                edge_count: 1,
+                cycles_sampled: 0,
+                sampling: None,
+                suggested_cuts: Vec::new(),
+            })
+            .collect();
+        Report {
+            schema_version: 1,
+            summary: Summary {
+                nodes: 0,
+                edges: 0,
+                sccs: 0,
+                largest_scc: 0,
+                layer_violations: 0,
+                status: Status::Pass,
+                ccd: 0,
+                acd: 0.0,
+                nccd: 0.0,
+            },
+            config: BTreeMap::new(),
+            findings,
+            metrics: BTreeMap::new(),
+            semantic: None,
+            review_kpis: None,
+        }
+    }
+
+    fn drift_report(decisions: Vec<AdrAssessment>) -> AdrDriftReport {
+        let mut summary = AdrDriftSummary {
+            total: decisions.len(),
+            ..Default::default()
+        };
+        for d in &decisions {
+            match d.status {
+                AdrDriftStatus::Enforced => summary.enforced += 1,
+                AdrDriftStatus::Drifted => summary.drifted += 1,
+                AdrDriftStatus::PaperAdr => summary.paper_adr += 1,
+                AdrDriftStatus::Unmeasured => summary.unmeasured += 1,
+                AdrDriftStatus::Superseded => summary.superseded += 1,
+            }
+        }
+        AdrDriftReport {
+            schema_version: ADR_DRIFT_SCHEMA_VERSION,
+            summary,
+            decisions,
+        }
+    }
+
+    fn tr_texts(slint: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for rest in slint.split("@tr(\"").skip(1) {
+            let mut s = String::new();
+            let mut chars = rest.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '"' => break,
+                    '\\' => s.extend(chars.next()),
+                    c => s.push(c),
+                }
+            }
+            if !s.is_empty() && !chars.as_str().trim_start().starts_with("=>") {
+                out.push(s);
+            }
+        }
+        out
+    }
+
+    // SPEC: R4
+    #[test]
+    fn empty_adr_drift_report_sets_unconfigured_and_zero_counts() {
+        let drift = drift_report(Vec::new());
+        let rep = report_with(&[]);
+        let m: ArcAdrReport = build_model(Path::new("."), &Config::default(), &drift, &rep);
+        assert!(!m.configured);
+        assert_eq!(m.total, 0);
+        assert_eq!(m.enforced, 0);
+        assert_eq!(m.drifted, 0);
+        assert_eq!(m.paper_adr, 0);
+        assert_eq!(m.unmeasured, 0);
+        assert_eq!(m.superseded, 0);
+        assert_eq!(m.decisions.row_count(), 0);
+    }
+
+    // SPEC: R4
+    #[test]
+    fn all_five_adr_drift_statuses_and_summary_counts_are_mapped() {
+        use AdrDriftStatus as DS;
+        let buckets = [
+            ("accepted", DS::Enforced, "enforced", 1usize),
+            ("accepted", DS::Drifted, "drifted", 2),
+            ("proposed", DS::PaperAdr, "paper_adr", 3),
+            ("accepted", DS::Unmeasured, "unmeasured", 4),
+            ("superseded", DS::Superseded, "superseded", 5),
+        ];
+        let mut decisions = Vec::new();
+        let mut expected = Vec::new();
+        for (dec_status, status, label, count) in buckets {
+            for i in 0..count {
+                decisions.push(AdrAssessment {
+                    id: format!("ADR-{label}-{i}"),
+                    title: format!("Title {label} {i}"),
+                    decision_status: dec_status.into(),
+                    status,
+                    guards: Vec::new(),
+                });
+                expected.push(label);
+            }
+        }
+        let drift = drift_report(decisions);
+        let rep = report_with(&[]);
+        let m = build_model(Path::new("."), &Config::default(), &drift, &rep);
+        assert!(m.configured);
+        assert_eq!(
+            [
+                m.total,
+                m.enforced,
+                m.drifted,
+                m.paper_adr,
+                m.unmeasured,
+                m.superseded
+            ],
+            [15, 1, 2, 3, 4, 5]
+        );
+        let statuses: Vec<String> = m.decisions.iter().map(|d| d.status.into()).collect();
+        assert_eq!(statuses, expected);
+        let first: ArcAdr = m.decisions.row_data(0).expect("adr 0");
+        assert_eq!(first.id, "ADR-enforced-0");
+        assert_eq!(first.title, "Title enforced 0");
+        assert_eq!(first.decision_status, "accepted");
+        let last: ArcAdr = m.decisions.row_data(14).expect("adr 14");
+        assert_eq!(last.decision_status, "superseded");
+    }
+
+    // SPEC: R4
+    #[test]
+    fn all_four_guard_statuses_preserve_guard_reason_and_status() {
+        use AdrGuardKind as GK;
+        use AdrGuardStatus as GS;
+        let specs = [
+            ("layer:domain", GK::Layer, GS::Enforced, None, "enforced"),
+            (
+                "dep:no-ui",
+                GK::DependencyRule,
+                GS::Violated,
+                Some("2 hits"),
+                "violated",
+            ),
+            (
+                "rule:wmc",
+                GK::FitnessRule,
+                GS::Unmeasured,
+                Some("no data"),
+                "unmeasured",
+            ),
+            (
+                "cypher:x",
+                GK::CypherRule,
+                GS::MissingRule,
+                Some("missing"),
+                "missing_rule",
+            ),
+        ];
+        let guards = specs
+            .iter()
+            .map(|&(guard, kind, status, reason, _)| AdrGuardAssessment {
+                guard: guard.into(),
+                kind,
+                target: guard.split_once(':').unwrap().1.into(),
+                status,
+                finding_ids: Vec::new(),
+                reason: reason.map(str::to_string),
+            })
+            .collect();
+        let drift = drift_report(vec![AdrAssessment {
+            id: "ADR-0010".into(),
+            title: "Guard states".into(),
+            decision_status: "accepted".into(),
+            status: AdrDriftStatus::Drifted,
+            guards,
+        }]);
+        let rep = report_with(&[]);
+        let m = build_model(Path::new("."), &Config::default(), &drift, &rep);
+        let adr: ArcAdr = m.decisions.row_data(0).expect("adr 0");
+        assert_eq!(adr.guards.row_count(), specs.len());
+        for (idx, (guard, _, _, reason, expected_status)) in specs.into_iter().enumerate() {
+            let g: ArcAdrGuard = adr.guards.row_data(idx).expect("guard");
+            assert_eq!(g.guard, guard);
+            assert_eq!(g.status, expected_status);
+            assert_eq!(g.reason, reason.unwrap_or(""));
+        }
+    }
+
+    // SPEC: R4
+    #[test]
+    fn guard_finding_join_populates_locations_and_falls_back_when_absent() {
+        use FindingKind as FK;
+        let report = report_with(&[
+            (
+                "layer-1",
+                FK::LayerViolation,
+                Some(("src/domain/order.rs", 42)),
+            ),
+            ("dep-0", FK::DependencyRule, Some(("src/ui/view.rs", 0))),
+            ("scc-1", FK::Cycle, None),
+        ]);
+        let g_specs: [(&str, &[&str]); 4] = [
+            ("layer:domain", &["layer-1"]),
+            ("dep:no-ui", &["scc-1", "dep-0"]),
+            ("rule:cycles", &["scc-1"]),
+            ("rule:unknown", &["missing-finding"]),
+        ];
+        let guards = g_specs
+            .into_iter()
+            .map(|(guard, ids)| AdrGuardAssessment {
+                guard: guard.into(),
+                kind: AdrGuardKind::Layer,
+                target: "domain".into(),
+                status: AdrGuardStatus::Violated,
+                finding_ids: ids.iter().map(|s| (*s).into()).collect(),
+                reason: Some("1 violation".into()),
+            })
+            .collect();
+        let drift = drift_report(vec![AdrAssessment {
+            id: "ADR-0020".into(),
+            title: "Join".into(),
+            decision_status: "accepted".into(),
+            status: AdrDriftStatus::Drifted,
+            guards,
+        }]);
+        let m = build_model(Path::new("."), &Config::default(), &drift, &report);
+        let adr: ArcAdr = m.decisions.row_data(0).expect("adr 0");
+        let g0 = adr.guards.row_data(0).expect("g0");
+        assert_eq!(g0.file, "src/domain/order.rs");
+        assert_eq!(g0.line, 42);
+        assert_eq!(g0.location, "src/domain/order.rs:42");
+        let g1 = adr.guards.row_data(1).expect("g1");
+        assert_eq!(g1.file, "src/ui/view.rs");
+        assert_eq!(g1.line, 1);
+        assert_eq!(g1.location, "src/ui/view.rs:1");
+        for idx in [2, 3] {
+            let g = adr.guards.row_data(idx).expect("empty guard");
+            assert!(g.file.is_empty() && g.location.is_empty());
+        }
+    }
+
+    // SPEC: R4
+    #[test]
+    fn adr_links_resolve_safe_repo_files_and_reject_escapes() {
+        let outer = tempfile::tempdir().expect("temp dir");
+        let secret = outer.path().join("secret.md");
+        fs::write(&secret, "# secret\n").expect("secret");
+        let root = outer.path().join("repo");
+        fs::create_dir_all(root.join("docs/adr")).expect("adr dir");
+        let valid_abs = root.join("docs/adr/0001-test.md");
+        fs::write(&valid_abs, "# ADR-0001: Test\n").expect("valid");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            symlink(&secret, root.join("docs/adr/escape.md")).expect("link");
+            symlink(outer.path(), root.join("docs/linked")).expect("dir link");
+        }
+        let s_abs = secret.to_string_lossy().into_owned();
+        let v_abs = valid_abs.to_string_lossy().into_owned();
+        let ok_rel = "docs/adr/0001-test.md";
+        let up_rel = "docs/adr/../adr/0001-test.md";
+        let cases: [(&str, &[&str]); 7] = [
+            ("ADR-0001", &["https://example.com/1", ok_rel]),
+            ("ADR-0002", &["../secret.md", up_rel]),
+            ("ADR-0003", &["/etc/passwd", &s_abs, &v_abs]),
+            ("ADR-0004", &["docs/adr/missing.md"]),
+            ("ADR-0005", &["docs/adr"]),
+            ("ADR-0006", &["docs/adr/escape.md"]),
+            ("ADR-0007", &["docs/linked/secret.md"]),
+        ];
+        let mut cfg = Config::default();
+        let mut decisions = Vec::new();
+        for (id, links) in cases {
+            let links = links.iter().map(|s| (*s).into()).collect();
+            cfg.architecture.decisions.push(ArchitectureDecision {
+                id: id.into(),
+                links,
+                ..Default::default()
+            });
+            decisions.push(AdrAssessment {
+                id: id.into(),
+                title: id.into(),
+                decision_status: "accepted".into(),
+                status: AdrDriftStatus::PaperAdr,
+                guards: Vec::new(),
+            });
+        }
+        let m = build_model(&root, &cfg, &drift_report(decisions), &report_with(&[]));
+        assert_eq!(m.decisions.row_data(0).expect("adr 0").adr_file, ok_rel);
+        for idx in 1..7 {
+            let row = m.decisions.row_data(idx).expect("rejected");
+            assert!(row.adr_file.is_empty(), "{} got {:?}", row.id, row.adr_file);
+        }
+    }
+
+    // SPEC: R4
+    #[test]
+    fn adr_slint_wiring_and_german_translations() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let ui = root.join("../svelo-desktop-ui/ui");
+        let adr_slint = fs::read_to_string(ui.join("architecture_adr.slint"))
+            .expect("architecture_adr.slint must exist");
+        let view_slint = fs::read_to_string(ui.join("architecture_view.slint"))
+            .expect("architecture_view.slint must exist");
+        let state_rs = fs::read_to_string(root.join("src/architecture_ui/state.rs"))
+            .expect("architecture_ui/state.rs must exist");
+        let decls = [
+            "export component AdrPanel",
+            "export struct ArcAdrReport",
+            "export struct ArcAdr",
+            "export struct ArcAdrGuard",
+        ];
+        for decl in decls {
+            assert!(adr_slint.contains(decl), "missing `{decl}`");
+        }
+        assert!(view_slint.contains("architecture_adr.slint"));
+        assert!(view_slint.contains("open-adr"));
+        assert!(view_slint.contains("@tr(\"ADR drift\")"));
+        assert!(state_rs.contains("SVELO_DESKTOP_ARC_ADR"));
+
+        let mut texts = tr_texts(&adr_slint);
+        assert!(texts.len() >= 10, "too few @tr strings");
+        let required = [
+            "Enforced",
+            "Drifted",
+            "Paper ADRs",
+            "Unmeasured",
+            "Superseded",
+            "Violated",
+            "Missing rule",
+            "Configure ADRs in Settings",
+            "Open ADR",
+            "Open file",
+        ];
+        for label in required {
+            assert!(texts.iter().any(|t| t == label), "missing @tr({label:?})");
+        }
+        texts.push("ADR drift".into());
+        let po = crate::tab_support::texts_check::po_de();
+        let missing: Vec<_> = texts
+            .iter()
+            .filter(|t| po.get(t.as_str()).is_none_or(|g| g.is_empty()))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "missing German translations: {missing:?}"
+        );
+    }
+}

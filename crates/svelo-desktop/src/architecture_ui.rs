@@ -6,6 +6,7 @@
 //! [`documents`]), built by [`state::build_from`] and shown by [`push`]
 //! as one `ArchitectureModel` value.
 
+mod adr_drift;
 mod blocks;
 mod catalogue;
 #[cfg(test)]
