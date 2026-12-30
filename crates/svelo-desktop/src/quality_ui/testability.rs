@@ -494,4 +494,57 @@ mod tests {
                 .expect("quality.po");
         assert!(quality_po.contains("msgid \"Testability\""));
     }
+
+    // SPEC: R5
+    #[test]
+    fn finding_card_sanitizes_display_strings_while_keeping_raw_locate_node() {
+        let raw_node = "a/bad\nline\r\u{0085}\u{2028}\u{2029}\u{202e}rs.exe";
+        let finding = sample_finding(
+            "testability-rule\n\r\u{202e}spoof",
+            raw_node,
+            "forged\nline\r\x1b[31m\u{0085}\u{2028}\u{2029}\u{202e}msg",
+        );
+        let nodes = BTreeSet::from([raw_node.to_string()]);
+        let card = finding_card(&Texts::default(), &nodes, &finding);
+
+        let forbidden = [
+            '\n', '\r', '\x1b', '\u{0085}', '\u{2028}', '\u{2029}', '\u{202e}',
+        ];
+        for (label, text) in [("title", &card.title), ("full", &card.full)] {
+            for ch in forbidden {
+                assert!(
+                    !text.contains(ch),
+                    "raw U+{:04X} leaked into card.{label}: {text:?}",
+                    ch as u32
+                );
+            }
+        }
+        let text_item = card
+            .items
+            .iter()
+            .find(|i| i.kind == Kind::Text)
+            .expect("message item");
+        let path_item = card
+            .items
+            .iter()
+            .find(|i| i.kind == Kind::Path)
+            .expect("path item");
+        for (label, text) in [("message", &text_item.text), ("path", &path_item.text)] {
+            for ch in forbidden {
+                assert!(
+                    !text.contains(ch),
+                    "raw U+{:04X} leaked into {label}: {text:?}",
+                    ch as u32
+                );
+            }
+        }
+        assert!(text_item.text.contains("\\u{202e}") && text_item.text.contains("\\u{a}"));
+        assert!(path_item.text.contains("\\u{202e}") && path_item.text.contains("\\u{d}"));
+        let locate = card
+            .items
+            .iter()
+            .find(|i| i.kind == Kind::Locate)
+            .expect("locate button must match raw graph node");
+        assert_eq!(locate.node, raw_node);
+    }
 }

@@ -1350,4 +1350,158 @@ mod tests {
         assert!(ts >= MIN_SMALL_SECS, "line-length small={ts}s");
         assert!(tl / ts < 3.5, "line-length ratio={:.2}", tl / ts);
     }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_bounds_adversarial_source_roots() {
+        let rep = empty_report();
+        let (dir, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (r, o) = (dir.path(), outside.path());
+        let inline = "pub fn f() {}\n#[cfg(test)]\nmod t { #[test] fn ok() {} }\n";
+        write_file(r, "crates/demo/src/real.rs", inline);
+        write_file(o, "demo/src/sym_target.rs", inline);
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(o, r.join("sym_root")).unwrap();
+
+        let mut dup_cfg = Config::default();
+        dup_cfg.project.source_roots = std::iter::repeat_n("missing_dup".to_string(), 2_000)
+            .chain(["sym_root".into(), "./crates/".into()])
+            .collect();
+        let mut gb = GraphBuilder::new();
+        gb.ensure_path("demo/src/real.rs", Some("rust"));
+        gb.ensure_path("demo/src/sym_target.rs", Some("rust"));
+        let g = gb.build(r.to_string_lossy().into_owned());
+        let dup_out = analyze_testability_project(r, &dup_cfg, &g, &rep);
+        assert_eq!(dup_out.modules_with_tests, 1);
+
+        let cap_dir = tempfile::tempdir().unwrap();
+        for i in 0..40 {
+            fs::create_dir_all(cap_dir.path().join(format!("r_{i:02}"))).unwrap();
+        }
+        write_file(cap_dir.path(), "r_00/demo/src/early.rs", inline);
+        write_file(cap_dir.path(), "r_39/demo/src/late.rs", inline);
+        let mut cap_cfg = Config::default();
+        cap_cfg.project.source_roots = (0..40).map(|i| format!("r_{i:02}")).collect();
+        let mut cap_gb = GraphBuilder::new();
+        cap_gb.ensure_path("demo/src/early.rs", Some("rust"));
+        cap_gb.ensure_path("demo/src/late.rs", Some("rust"));
+        let cap_g = cap_gb.build(cap_dir.path().to_string_lossy().into_owned());
+        let cap_out = analyze_testability_project(cap_dir.path(), &cap_cfg, &cap_g, &rep);
+        assert_eq!(
+            cap_out.modules_with_tests, 1,
+            "source_roots above cap must not be scanned"
+        );
+
+        let scale_dir = tempfile::tempdir().unwrap();
+        let pad = "// padding comment line for adversarial source_roots scaling\n".repeat(1_500);
+        let mut sb = GraphBuilder::new();
+        for i in 0..5 {
+            write_file(
+                scale_dir.path(),
+                &format!("crates/demo/src/real_{i}.rs"),
+                &format!("{pad}{inline}"),
+            );
+            sb.ensure_path(&format!("demo/src/real_{i}.rs"), Some("rust"));
+        }
+        for i in 0..40 {
+            sb.ensure_path(&format!("demo/src/miss_{i:02}.rs"), Some("rust"));
+        }
+        let sg = sb.build(scale_dir.path().to_string_lossy().into_owned());
+        let mut small_cfg = Config::default();
+        small_cfg.project.source_roots = vec!["missing_0".into(), "crates".into()];
+        let mut large_cfg = Config::default();
+        large_cfg.project.source_roots = std::iter::repeat_n("missing_dup".to_string(), 200)
+            .chain(std::iter::once("crates".into()))
+            .chain((0..200).map(|i| format!("missing_{i}")))
+            .collect();
+        assert_eq!(
+            analyze_testability_project(scale_dir.path(), &small_cfg, &sg, &rep).modules_with_tests,
+            5
+        );
+        assert_eq!(
+            analyze_testability_project(scale_dir.path(), &large_cfg, &sg, &rep).modules_with_tests,
+            5
+        );
+        let run = |cfg: &Config| {
+            for _ in 0..15 {
+                std::hint::black_box(
+                    analyze_testability_project(scale_dir.path(), cfg, &sg, &rep)
+                        .modules_with_tests,
+                );
+            }
+        };
+        let (ts, tl) = fastest_pair(3, || run(&small_cfg), || run(&large_cfg));
+        assert!(ts >= MIN_SMALL_SECS, "source-roots small={ts}s");
+        assert!(
+            tl / ts < 3.5,
+            "adversarial source_roots ratio={:.2} (ts={ts:.4}s, tl={tl:.4}s)",
+            tl / ts
+        );
+    }
+
+    // SPEC: R5
+    #[test]
+    fn analyze_testability_project_enforces_file_probe_and_disk_duplicate_budgets() {
+        let rep = empty_report();
+        let inline = "pub fn f() {}\n#[cfg(test)]\nmod t { #[test] fn ok() {} }\n";
+
+        // 32 existing roots × 300 missing .rs nodes = 9,900 probes > probe budget.
+        let d1 = tempfile::tempdir().unwrap();
+        for i in 0..32 {
+            fs::create_dir_all(d1.path().join(format!("d_{i:02}"))).unwrap();
+        }
+        write_file(d1.path(), "z/late/src/probe_tail.rs", inline);
+        let mut g1 = GraphBuilder::new();
+        for i in 0..300 {
+            g1.ensure_path(&format!("m/n_{i:03}/src/x.rs"), Some("rust"));
+        }
+        g1.ensure_path("z/late/src/probe_tail.rs", Some("rust"));
+        let mut cfg1 = Config::default();
+        cfg1.project.source_roots = (0..32).map(|i| format!("d_{i:02}")).collect();
+        let out1 = analyze_testability_project(
+            d1.path(),
+            &cfg1,
+            &g1.build(d1.path().to_string_lossy().into_owned()),
+            &rep,
+        );
+        assert_eq!(
+            out1.modules_with_tests, 0,
+            "missing-file probe budget must stop scanning before z/late/src/probe_tail.rs"
+        );
+
+        // Colliding disk-test candidates (`a` + `c_i/tests` == `a/c_i/tests`) must still
+        // charge MAX_DISK_TESTS_ENTRIES before `visited.insert(...)`.
+        let d2 = tempfile::tempdir().unwrap();
+        fs::create_dir_all(d2.path().join("a")).unwrap();
+        write_file(d2.path(), "z/late/src/target.rs", "pub fn target() {}\n");
+        write_file(
+            d2.path(),
+            "z/late/tests/target.rs",
+            "#[test]\nfn covers() {}\n",
+        );
+        let build_colliding = |pairs: usize| {
+            let mut gb = GraphBuilder::new();
+            for i in 0..pairs {
+                gb.ensure_path(&format!("a/c_{i:04}/src/x.rs"), Some("rust"));
+                gb.ensure_path(&format!("c_{i:04}/src/x.rs"), Some("rust"));
+            }
+            gb.ensure_path("z/late/src/target.rs", Some("rust"));
+            gb.build(d2.path().to_string_lossy().into_owned())
+        };
+        let mut cfg2 = Config::default();
+        cfg2.project.source_roots = vec!["a".into()];
+        cfg2.project.exclude = vec!["**/tests/**".into()];
+        assert_eq!(
+            analyze_testability_project(d2.path(), &cfg2, &build_colliding(100), &rep)
+                .modules_with_tests,
+            1,
+            "under budget, z/late/tests/target.rs must be discovered"
+        );
+        assert_eq!(
+            analyze_testability_project(d2.path(), &cfg2, &build_colliding(1_200), &rep)
+                .modules_with_tests,
+            0,
+            "duplicate disk-test candidates must consume budget before visited.insert"
+        );
+    }
 }
