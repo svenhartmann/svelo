@@ -100,9 +100,13 @@ component ViewTabChip inherits Rectangle {
     height: 26px;
     width: row.preferred-width;
     border-radius: 6px;
-    background: active ? Theme.bg : touch.has-hover ? Theme.panel : transparent;
+    background: active ? Theme.panel : touch.has-hover ? Theme.text.with-alpha(0.06) : transparent;
     border-width: active ? 1px : 0px;
     border-color: Theme.border;
+    drop-shadow-blur: active ? 4px : 0px;
+    drop-shadow-offset-y: active ? 1px : 0px;
+    drop-shadow-color: active ? Theme.card-shadow : transparent;
+    animate background { duration: 100ms; }
     menu := ContextMenuArea {
         Menu {
             Menu {

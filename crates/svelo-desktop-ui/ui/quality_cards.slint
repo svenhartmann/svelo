@@ -2,7 +2,7 @@
 // .engineering-card and .class-heatmap). Texts come from Rust
 // (src/quality_ui/), already in the window's language.
 import { Theme } from "theme.slint";
-import { Button, Disclosure } from "widgets.slint";
+import { Badge, Button, Disclosure } from "widgets.slint";
 
 // kind: see `Kind` in src/quality_ui/card.rs.
 export struct QualityLine {
@@ -19,6 +19,11 @@ export struct QualityItem {
     lines: [QualityLine],
 }
 
+export struct QualityMetric {
+    label: string,
+    value: string,
+}
+
 export struct QualityGroup {
     index: int,
     label: string,
@@ -30,10 +35,13 @@ export struct QualityCard {
     key: string,
     title: string,
     full: string,
+    badge: string,
+    badge-variant: string,
     action: string,
     pressed: bool,
     items: [QualityItem],
     metrics: [string],
+    metric-items: [QualityMetric],
     groups: [QualityGroup],
     more-groups: bool,
 }
@@ -117,6 +125,60 @@ component DetailsView inherits VerticalLayout {
     }
 }
 
+// One structured 2-line KPI tile (`QualityMetric`) for `Kind::Metrics`.
+component MetricTile inherits Rectangle {
+    in property <QualityMetric> item;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.panel-2;
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        spacing: 2px;
+        alignment: center;
+        Text {
+            text: root.item.label;
+            color: Theme.muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.item.value;
+            color: Theme.text;
+            font-size: Theme.font-section;
+            font-weight: Theme.weight-strong;
+            overflow: elide;
+        }
+    }
+}
+
+// Legacy string metric chip (`QualityCard.metrics`) for `quality_ui/cards.rs`.
+component MetricChip inherits Rectangle {
+    in property <string> text;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.panel-2;
+    clip: true;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            font-weight: Theme.weight-strong;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
 export component QualityCardView inherits Rectangle {
     in property <QualityCard> card;
     // Cohesion cards sit in a list with dividers instead of a frame.
@@ -126,24 +188,63 @@ export component QualityCardView inherits Rectangle {
     callback action(string);
     callback group(int);
     callback more-groups();
+    property <bool> has-accent: !root.flat && (
+        root.card.badge-variant == "danger"
+        || root.card.badge-variant == "warning"
+        || root.card.badge-variant == "accent"
+        || root.card.badge-variant == "success"
+    );
+    property <color> accent-color: root.card.badge-variant == "danger" ? Theme.danger
+        : root.card.badge-variant == "warning" ? Theme.warning
+        : root.card.badge-variant == "success" ? Theme.success
+        : root.card.badge-variant == "accent" ? Theme.accent
+        : transparent;
+    property <int> metric-cols: max(1, root.width < 440px ? 1
+        : root.width < 760px ? min(2, root.card.metric-items.length)
+        : min(4, root.card.metric-items.length));
+    property <int> chip-cols: max(1, root.width < 380px ? min(2, root.card.metrics.length)
+        : root.width < 580px ? min(3, root.card.metrics.length)
+        : root.card.metrics.length);
     background: flat ? transparent : Theme.panel;
-    border-radius: flat ? 0 : 9px;
+    border-radius: flat ? 0 : Theme.radius;
     border-width: flat ? 0 : 1px;
     border-color: Theme.border;
+    drop-shadow-blur: flat ? 0px : 6px;
+    drop-shadow-offset-y: flat ? 0px : 1px;
+    drop-shadow-color: flat ? transparent : Theme.card-shadow;
+    clip: !flat;
+    if root.has-accent: Rectangle {
+        x: 1px;
+        y: Theme.radius;
+        width: 3px;
+        height: max(0px, parent.height - 2 * Theme.radius);
+        border-radius: 1.5px;
+        background: root.accent-color;
+    }
     VerticalLayout {
-        padding: root.flat ? 0 : 12px;
+        padding-left: root.flat ? 0 : (root.has-accent ? 15px : 12px);
+        padding-right: root.flat ? 0 : 12px;
         padding-top: 12px;
         padding-bottom: 12px;
-        spacing: 6px;
+        spacing: 8px;
         HorizontalLayout {
-            spacing: 12px;
+            spacing: 10px;
             title := Text {
                 text: root.card.title;
                 color: Theme.text;
                 font-size: Theme.font-body;
                 font-weight: Theme.weight-strong;
                 wrap: word-wrap;
+                vertical-alignment: center;
                 horizontal-stretch: 1;
+            }
+            if root.card.badge != "": VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Badge {
+                    text: root.card.badge;
+                    variant: root.card.badge-variant != "" ? root.card.badge-variant : "neutral";
+                }
             }
             if root.card.action != "": Button {
                 text: root.card.action;
@@ -163,20 +264,44 @@ export component QualityCardView inherits Rectangle {
                 height: 8px;
                 border-radius: 4px;
                 background: Theme.panel-2;
+                clip: true;
                 Rectangle {
                     x: 0;
-                    width: parent.width * item.value;
+                    width: parent.width * max(0.0, min(1.0, item.value));
+                    height: parent.height;
                     border-radius: 4px;
                     background: Theme.accent;
                 }
             }
-            if item.kind == 10: HorizontalLayout {
-                spacing: 12px;
-                for m in root.card.metrics: Text {
+            if item.kind == 10 && root.card.metric-items.length > 0: Rectangle {
+                property <length> gap: 8px;
+                property <length> tile-h: root.metric-cols == 2 ? 62px : 56px;
+                property <int> rows: ceil(root.card.metric-items.length / root.metric-cols);
+                height: self.rows * self.tile-h + max(0, self.rows - 1) * self.gap;
+                for m[i] in root.card.metric-items: MetricTile {
+                    property <int> line: floor(i / root.metric-cols);
+                    property <int> in-row: min(root.metric-cols, root.card.metric-items.length - self.line * root.metric-cols);
+                    property <length> w: max(0px, (parent.width - (self.in-row - 1) * parent.gap) / self.in-row);
+                    x: mod(i, root.metric-cols) * (self.w + parent.gap);
+                    y: self.line * (parent.tile-h + parent.gap);
+                    width: self.w;
+                    height: parent.tile-h;
+                    item: m;
+                }
+            }
+            if item.kind == 10 && root.card.metric-items.length == 0 && root.card.metrics.length > 0: Rectangle {
+                property <length> gap: 6px;
+                property <length> chip-h: Theme.control-h-sm + 4px;
+                property <int> rows: ceil(root.card.metrics.length / root.chip-cols);
+                height: self.rows * self.chip-h + max(0, self.rows - 1) * self.gap;
+                for m[i] in root.card.metrics: MetricChip {
+                    property <int> line: floor(i / root.chip-cols);
+                    property <length> w: max(0px, (parent.width - (root.chip-cols - 1) * parent.gap) / root.chip-cols);
+                    x: mod(i, root.chip-cols) * (self.w + parent.gap);
+                    y: self.line * (parent.chip-h + parent.gap);
+                    width: self.w;
+                    height: parent.chip-h;
                     text: m;
-                    color: Theme.text;
-                    font-size: Theme.font-small;
-                    font-weight: Theme.weight-strong;
                 }
             }
             if item.kind == 11: VerticalLayout {

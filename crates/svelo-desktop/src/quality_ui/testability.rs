@@ -6,7 +6,7 @@ use svelo_engine::analysis::{TestabilityFinding, TestabilityReport};
 use svelo_engine::core::Severity;
 use svelo_engine::core::display::one_line;
 
-use super::card::{Builder, Card, Kind};
+use super::card::{Builder, Card, Kind, MetricItem};
 use super::rows::{Scope, matches};
 use crate::tab_support::Texts;
 
@@ -33,32 +33,48 @@ pub fn rows<'a>(
         .collect()
 }
 
-/// KPI summary card with the real counts from [`TestabilityReport`] and its
-/// epistemic limitation note (never a synthetic score).
+/// KPI summary card with the real counts from [`TestabilityReport`], its
+/// clamped static test-association bar, and its epistemic limitation note
+/// (never a synthetic score).
 pub fn summary_card(lang: &Texts, nodes: &BTreeSet<String>, report: &TestabilityReport) -> Card {
     let mut b = Builder::new(lang, nodes, lang.t("Static testability summary"));
     b.card.key = "testability-summary".into();
-    b.push(
-        Kind::Text,
-        lang.f(
-            "Production modules: {total} · Modules with tests: {tested}",
-            &[
-                ("total", report.production_modules.to_string()),
-                ("tested", report.modules_with_tests.to_string()),
-            ],
-        ),
-    )
-    .push(
-        Kind::Text,
-        lang.f(
-            "Untested high fan-in: {untested} · High concrete fan-out: {coupled}",
-            &[
-                ("untested", report.untested_high_fan_in.to_string()),
-                ("coupled", report.high_concrete_fan_out.to_string()),
-            ],
-        ),
-    )
-    .push(Kind::Small, one_line(lang.t(&report.limitation)));
+    b.card.metric_items = vec![
+        MetricItem {
+            label: lang.t("Production modules").into(),
+            value: report.production_modules.to_string(),
+        },
+        MetricItem {
+            label: lang.t("Modules with tests").into(),
+            value: report.modules_with_tests.to_string(),
+        },
+        MetricItem {
+            label: lang.t("Untested high fan-in").into(),
+            value: report.untested_high_fan_in.to_string(),
+        },
+        MetricItem {
+            label: lang.t("High concrete fan-out").into(),
+            value: report.high_concrete_fan_out.to_string(),
+        },
+    ];
+    let share = if report.production_modules == 0 {
+        0.0
+    } else {
+        (report.modules_with_tests as f64 / report.production_modules.max(1) as f64).clamp(0.0, 1.0)
+    };
+    b.push(Kind::Metrics, "")
+        .push(
+            Kind::Muted,
+            lang.f(
+                "Static test association ({tested} / {total})",
+                &[
+                    ("tested", report.modules_with_tests.to_string()),
+                    ("total", report.production_modules.to_string()),
+                ],
+            ),
+        )
+        .bar(share)
+        .push(Kind::Small, one_line(lang.t(&report.limitation)));
     b.done()
 }
 
@@ -70,16 +86,21 @@ fn severity_label(lang: &Texts, severity: Severity) -> &str {
     }
 }
 
-/// One static testability finding card with rule, severity, message, path and
-/// optional graph-locate action.
+fn severity_variant(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error => "danger",
+        Severity::Warning => "warning",
+        Severity::Info => "accent",
+    }
+}
+
+/// One static testability finding card with clean rule title, severity badge,
+/// message, path and optional graph-locate action.
 pub fn finding_card(lang: &Texts, nodes: &BTreeSet<String>, finding: &TestabilityFinding) -> Card {
-    let level = severity_label(lang, finding.severity);
-    let mut b = Builder::new(
-        lang,
-        nodes,
-        format!("{} · {level}", one_line(&finding.rule)),
-    );
+    let mut b = Builder::new(lang, nodes, one_line(&finding.rule));
     b.card.key = finding.id.clone();
+    b.card.badge = severity_label(lang, finding.severity).into();
+    b.card.badge_variant = severity_variant(finding.severity).into();
     b.push(Kind::Text, one_line(&finding.message))
         .push(Kind::Path, one_line(&finding.node))
         .locate(Some(&finding.node));
@@ -174,7 +195,15 @@ mod tests {
 
     fn card_text(card: &Card) -> String {
         let mut parts = vec![card.title.clone()];
+        if !card.badge.is_empty() {
+            parts.push(card.badge.clone());
+        }
         parts.extend(card.metrics.iter().cloned());
+        parts.extend(
+            card.metric_items
+                .iter()
+                .map(|m| format!("{}: {}", m.label, m.value)),
+        );
         let plain = card.plain_text();
         if !plain.is_empty() {
             parts.push(plain);
@@ -551,5 +580,179 @@ mod tests {
             .find(|i| i.kind == Kind::Locate)
             .expect("locate button must match raw graph node");
         assert_eq!(locate.node, raw_node);
+    }
+
+    // SPEC: R4
+    #[test]
+    fn summary_card_builds_four_metric_items_clamped_bar_and_german_labels() {
+        use crate::quality_ui::card::MetricItem;
+
+        let report = |prod, tested, untested, coupled| TestabilityReport {
+            production_modules: prod,
+            modules_with_tests: tested,
+            untested_high_fan_in: untested,
+            high_concrete_fan_out: coupled,
+            limitation: TESTABILITY_LIMITATION.into(),
+            findings: Vec::new(),
+        };
+        let nodes = BTreeSet::new();
+        let normal = report(8, 4, 2, 1);
+        let en = summary_card(&Texts::default(), &nodes, &normal);
+
+        assert_eq!(
+            en.metric_items,
+            vec![
+                MetricItem {
+                    label: "Production modules".into(),
+                    value: "8".into(),
+                },
+                MetricItem {
+                    label: "Modules with tests".into(),
+                    value: "4".into(),
+                },
+                MetricItem {
+                    label: "Untested high fan-in".into(),
+                    value: "2".into(),
+                },
+                MetricItem {
+                    label: "High concrete fan-out".into(),
+                    value: "1".into(),
+                },
+            ]
+        );
+        assert!(
+            en.items.iter().any(|i| i.kind == Kind::Metrics),
+            "summary_card must emit Kind::Metrics"
+        );
+        let bar = en
+            .items
+            .iter()
+            .find(|i| i.kind == Kind::Bar)
+            .expect("summary_card must emit Kind::Bar");
+        assert!(
+            (bar.value - 0.5).abs() < 1e-6,
+            "expected 4/8 = 0.5, got {}",
+            bar.value
+        );
+        assert!(
+            en.items
+                .iter()
+                .any(|i| i.kind == Kind::Small && i.text == TESTABILITY_LIMITATION),
+            "summary_card must preserve Kind::Small limitation note"
+        );
+        let plain = en.plain_text();
+        assert!(
+            !plain.contains('%') && !plain.to_lowercase().contains("score"),
+            "summary_card must not invent a percentage or score:\n{plain}"
+        );
+
+        let over = summary_card(&Texts::default(), &nodes, &report(4, 10, 0, 0));
+        let over_bar = over
+            .items
+            .iter()
+            .find(|i| i.kind == Kind::Bar)
+            .expect("over-counted Kind::Bar");
+        assert!(
+            (over_bar.value - 1.0).abs() < 1e-6,
+            "expected 10/4 clamped to 1.0, got {}",
+            over_bar.value
+        );
+
+        let zero = summary_card(&Texts::default(), &nodes, &report(0, 0, 0, 0));
+        let zero_bar = zero
+            .items
+            .iter()
+            .find(|i| i.kind == Kind::Bar)
+            .expect("zero/zero Kind::Bar");
+        assert!(
+            zero_bar.value.is_finite() && zero_bar.value.abs() < 1e-6,
+            "expected 0/0 clamped to 0.0, got {}",
+            zero_bar.value
+        );
+
+        let de = summary_card(&Texts::german(), &nodes, &normal);
+        let po = texts_check::po_de();
+        let quality_po = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../svelo-desktop-ui/lang/de/quality.po"),
+        )
+        .expect("quality.po");
+        let expected_keys = [
+            "Production modules",
+            "Modules with tests",
+            "Untested high fan-in",
+            "High concrete fan-out",
+        ];
+        assert_eq!(de.metric_items.len(), 4);
+        for (i, key) in expected_keys.iter().enumerate() {
+            let translated = po
+                .get(*key)
+                .unwrap_or_else(|| panic!("missing German translation for {key:?}"));
+            assert!(
+                !translated.is_empty() && translated != *key,
+                "untranslated German msgstr for {key:?}: {translated:?}"
+            );
+            assert!(
+                quality_po.contains(&format!("msgid \"{key}\"")),
+                "lang/de/quality.po must contain msgid \"{key}\""
+            );
+            assert_eq!(de.metric_items[i].label, *translated);
+            assert_eq!(de.metric_items[i].value, en.metric_items[i].value);
+        }
+        assert!(de.items.iter().any(|i| i.kind == Kind::Metrics));
+        assert!(
+            de.items
+                .iter()
+                .any(|i| i.kind == Kind::Bar && (i.value - 0.5).abs() < 1e-6)
+        );
+        let de_lim = de
+            .items
+            .iter()
+            .find(|i| i.kind == Kind::Small)
+            .expect("German limitation note");
+        assert!(!de_lim.text.is_empty() && de_lim.text != TESTABILITY_LIMITATION);
+    }
+
+    // SPEC: R4
+    #[test]
+    fn finding_card_uses_clean_rule_title_and_localized_severity_badge() {
+        let nodes = BTreeSet::from(["a/untested.rs".to_string()]);
+        let cases = [
+            (Severity::Error, "error", "Fehler", "danger"),
+            (Severity::Warning, "warning", "Warnung", "warning"),
+            (Severity::Info, "note", "Hinweis", "accent"),
+        ];
+        for (severity, en_badge, de_badge, expected_variant) in cases {
+            let mut finding = sample_finding(
+                RULE_UNTESTED_MODULE,
+                "a/untested.rs",
+                "Production module 'a/untested.rs' has fan-in 4 with no associated test file.",
+            );
+            finding.severity = severity;
+
+            let en = finding_card(&Texts::default(), &nodes, &finding);
+            assert_eq!(en.title, RULE_UNTESTED_MODULE);
+            assert!(
+                !en.title.contains(" · "),
+                "severity must not be duplicated in EN title: {:?}",
+                en.title
+            );
+            assert_eq!(en.badge, en_badge);
+            assert_eq!(en.badge_variant, expected_variant);
+            assert!(
+                en.items
+                    .iter()
+                    .any(|i| i.kind == Kind::Locate && i.node == "a/untested.rs")
+            );
+
+            let de = finding_card(&Texts::german(), &nodes, &finding);
+            assert_eq!(de.title, RULE_UNTESTED_MODULE);
+            assert!(
+                !de.title.contains(" · "),
+                "severity must not be duplicated in DE title: {:?}",
+                de.title
+            );
+            assert_eq!(de.badge, de_badge);
+            assert_eq!(de.badge_variant, expected_variant);
+        }
     }
 }

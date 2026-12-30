@@ -53,14 +53,18 @@ pub enum Theme {
     Light,
     SolarizedLight,
     SolarizedDark,
+    GraphiteLight,
+    GraphiteDark,
 }
 
 impl Theme {
-    const NAMED: [(Theme, &'static str, i32, bool); 4] = [
+    const NAMED: [(Theme, &'static str, i32, bool); 6] = [
         (Theme::Dark, "dark", 0, true),
         (Theme::Light, "light", 0, false),
         (Theme::SolarizedLight, "solarized-light", 1, false),
         (Theme::SolarizedDark, "solarized-dark", 1, true),
+        (Theme::GraphiteLight, "graphite-light", 2, false),
+        (Theme::GraphiteDark, "graphite-dark", 2, true),
     ];
 
     /// The name in the settings file and `SVELO_DESKTOP_THEME`.
@@ -841,5 +845,28 @@ tab = "start"
         assert_eq!(roots, [Path::new("/w/shop")]);
         let (roots, _) = startup_roots(Vec::new(), &s, Some("/".into()), |_| true);
         assert!(roots.is_empty());
+    }
+
+    // SPEC: R1
+    #[test]
+    fn graphite_themes_round_trip_through_parse_look_and_toml() {
+        for (theme, expected_name, expected_look) in [
+            (Theme::GraphiteLight, "graphite-light", (2, false)),
+            (Theme::GraphiteDark, "graphite-dark", (2, true)),
+        ] {
+            assert_eq!(Theme::parse(expected_name), Some(theme));
+            assert_eq!(theme.name(), Some(expected_name));
+            assert_eq!(theme.look(), Some(expected_look));
+            assert_eq!(Theme::from_look(expected_look.0, expected_look.1), theme);
+
+            let (mut doc, mut s) = parse("").expect("valid");
+            s.theme = theme;
+            let out = render(&mut doc, &s);
+            assert!(
+                out.contains(&format!("theme = \"{expected_name}\"")),
+                "expected theme = \"{expected_name}\" in:\n{out}"
+            );
+            assert_eq!(parse(&out).expect("valid").1.theme, theme, "{out}");
+        }
     }
 }

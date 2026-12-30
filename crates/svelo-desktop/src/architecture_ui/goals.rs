@@ -5,12 +5,12 @@ use std::path::Path;
 
 use slint::SharedString;
 use svelo_engine::core::{
-    ArchitectureGoal, Config, Finding, GoalAssessment, GoalStatus, GoalThresholdBreach, Graph,
-    QualitySubAttribute, Report, Severity,
+    ArchitectureGoal, Config, Finding, GoalAssessment, GoalEvidenceSource, GoalKpi, GoalStatus,
+    GoalThresholdBreach, Graph, QualitySubAttribute, Report, Severity,
 };
 
 use crate::tab_support::model;
-use crate::ui::{ArcGoal, ArcGoalBreach, ArcGoalFinding, ArcGoals};
+use crate::ui::{ArcGoal, ArcGoalBreach, ArcGoalFinding, ArcGoalKpi, ArcGoalSource, ArcGoals};
 
 /// Run ISO/IEC 25010 quality goal assessment on the worker thread (pure `Send`).
 pub(super) fn evaluate(
@@ -106,19 +106,6 @@ fn goal_row(
         .iter()
         .map(breach_row)
         .collect();
-    let kpis: Vec<SharedString> = assessment
-        .kpis
-        .iter()
-        .map(|k| format!("{}: {}", k.name, format_number(k.value)).into())
-        .collect();
-    let sources: Vec<SharedString> = assessment
-        .evidence_sources
-        .iter()
-        .map(|e| {
-            let mark = if e.present { "✓" } else { "–" };
-            format!("{mark} {}", humanize_snake(e.source.as_str())).into()
-        })
-        .collect();
     let gaps: Vec<SharedString> = assessment.gaps.iter().map(|g| g.as_str().into()).collect();
     let findings: Vec<ArcGoalFinding> = assessment
         .findings
@@ -141,11 +128,57 @@ fn goal_row(
         enforce: cfg_goal.is_some_and(|g| g.enforce),
         status: assessment.status.as_str().into(),
         threshold_breaches: model(breaches),
-        kpis: model(kpis),
-        evidence_sources: model(sources),
+        kpis: model(legacy_kpis(&assessment.kpis)),
+        kpi_items: model(kpi_items(&assessment.kpis)),
+        evidence_sources: model(legacy_sources(&assessment.evidence_sources)),
+        source_items: model(source_items(&assessment.evidence_sources)),
         gaps: model(gaps),
         findings: model(findings),
     }
+}
+
+fn legacy_kpis(kpis: &[GoalKpi]) -> Vec<SharedString> {
+    kpis.iter()
+        .map(|k| format!("{}: {}", k.name, format_number(k.value)).into())
+        .collect()
+}
+
+fn legacy_sources(sources: &[GoalEvidenceSource]) -> Vec<SharedString> {
+    sources
+        .iter()
+        .map(|e| {
+            let mark = if e.present { "✓" } else { "–" };
+            format!("{mark} {}", humanize_snake(e.source.as_str())).into()
+        })
+        .collect()
+}
+
+fn kpi_items(kpis: &[GoalKpi]) -> Vec<ArcGoalKpi> {
+    kpis.iter()
+        .map(|k| ArcGoalKpi {
+            label: humanize_kpi_label(&k.name).into(),
+            value: format_number(k.value).into(),
+        })
+        .collect()
+}
+
+fn source_items(sources: &[GoalEvidenceSource]) -> Vec<ArcGoalSource> {
+    sources
+        .iter()
+        .map(|e| ArcGoalSource {
+            label: humanize_snake(e.source.as_str()).into(),
+            present: e.present,
+        })
+        .collect()
+}
+
+fn humanize_kpi_label(name: &str) -> String {
+    let tail = name
+        .rsplit_once('.')
+        .map(|(_, suffix)| suffix)
+        .filter(|suffix| !suffix.is_empty())
+        .unwrap_or(name);
+    humanize_snake(tail)
 }
 
 fn breach_row(b: &GoalThresholdBreach) -> ArcGoalBreach {
@@ -645,6 +678,493 @@ mod tests {
         assert!(
             missing.is_empty(),
             "missing German translations: {missing:?}"
+        );
+    }
+
+    fn strip_slint_comments(src: &str) -> String {
+        let mut out = String::with_capacity(src.len());
+        let mut chars = src.chars().peekable();
+        let mut in_str = false;
+        while let Some(c) = chars.next() {
+            if in_str {
+                out.push(c);
+                if c == '\\' {
+                    if let Some(esc) = chars.next() {
+                        out.push(esc);
+                    }
+                } else if c == '"' {
+                    in_str = false;
+                }
+                continue;
+            }
+            if c == '"' {
+                in_str = true;
+                out.push(c);
+            } else if c == '/' && chars.peek() == Some(&'/') {
+                for next in chars.by_ref() {
+                    if next == '\n' {
+                        out.push('\n');
+                        break;
+                    }
+                }
+            } else if c == '/' && chars.peek() == Some(&'*') {
+                chars.next();
+                while let Some(next) = chars.next() {
+                    if next == '*' && chars.peek() == Some(&'/') {
+                        chars.next();
+                        break;
+                    }
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    fn compact(s: &str) -> String {
+        s.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn matching_brace(src: &str, open: usize) -> usize {
+        let bytes = src.as_bytes();
+        let mut depth = 0usize;
+        let mut in_str = false;
+        let mut i = open;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' if in_str => i += 1,
+                b'"' => in_str = !in_str,
+                b'{' if !in_str => depth += 1,
+                b'}' if !in_str => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return i;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        panic!("unclosed `{{` at byte {open}");
+    }
+
+    fn brace_block<'a>(src: &'a str, needle: &str) -> &'a str {
+        let at = src
+            .find(needle)
+            .unwrap_or_else(|| panic!("missing `{needle}` in architecture_goals.slint"));
+        let open = src[at..]
+            .find('{')
+            .map(|i| at + i)
+            .unwrap_or_else(|| panic!("missing `{{` after `{needle}`"));
+        &src[open + 1..matching_brace(src, open)]
+    }
+
+    fn top_level_prop(body: &str, prop: &str) -> Option<String> {
+        let prefix = format!("{prop}:");
+        let bytes = body.as_bytes();
+        let mut depth = 0usize;
+        let mut in_str = false;
+        let mut start = 0usize;
+        let mut i = 0usize;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' if in_str => i += 1,
+                b'"' => in_str = !in_str,
+                b'{' if !in_str => depth += 1,
+                b'}' if !in_str => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        start = i + 1;
+                    }
+                }
+                b';' if !in_str && depth == 0 => {
+                    let stmt = body[start..i].trim();
+                    if let Some(rest) = stmt.strip_prefix(&prefix) {
+                        return Some(rest.trim().to_string());
+                    }
+                    start = i + 1;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        None
+    }
+
+    fn rectangle_blocks(src: &str) -> Vec<&str> {
+        let mut out = Vec::new();
+        let mut pos = 0usize;
+        while let Some(rel) = src[pos..].find("Rectangle") {
+            let start = pos + rel;
+            let before_ok = start == 0
+                || (!src.as_bytes()[start - 1].is_ascii_alphanumeric()
+                    && src.as_bytes()[start - 1] != b'_');
+            let after = start + "Rectangle".len();
+            let rest = &src[after..];
+            let trimmed = rest.trim_start();
+            if before_ok && trimmed.starts_with('{') {
+                let open = after + (rest.len() - trimmed.len());
+                let close = matching_brace(src, open);
+                out.push(&src[open + 1..close]);
+                pos = open + 1;
+            } else {
+                pos = after;
+            }
+        }
+        out
+    }
+
+    fn is_nonzero_px(val: &str) -> bool {
+        let c = compact(val);
+        !c.is_empty() && c != "0" && c != "0px" && c.contains("px")
+    }
+
+    fn is_absent_or_zero_px(prop: Option<String>) -> bool {
+        match prop {
+            None => true,
+            Some(v) => {
+                let c = compact(&v);
+                c == "0" || c == "0px"
+            }
+        }
+    }
+
+    fn is_absent_or_transparent(prop: Option<String>) -> bool {
+        match prop {
+            None => true,
+            Some(v) => v.trim() == "transparent",
+        }
+    }
+
+    fn has_accent_strip(body: &str, dim_prop: &str, bg_needles: &[&str]) -> bool {
+        rectangle_blocks(body).into_iter().any(|rect| {
+            let dim_ok = top_level_prop(rect, dim_prop).is_some_and(|v| compact(&v) == "3px");
+            let bg_ok = top_level_prop(rect, "background").is_some_and(|bg| {
+                let t = bg.trim();
+                !t.is_empty()
+                    && t != "transparent"
+                    && (bg_needles.is_empty() || bg_needles.iter().any(|n| t.contains(n)))
+            });
+            dim_ok && bg_ok
+        })
+    }
+
+    // SPEC: R3
+    #[test]
+    fn kpi_items_humanize_names_and_keep_legacy_kpis() {
+        use crate::ui::ArcGoalKpi;
+
+        let mut cfg = Config::default();
+        cfg.architecture.goals.push(ArchitectureGoal {
+            name: "Maintainable modules".into(),
+            attribute: Some(QualityAttribute::Maintainability),
+            ..Default::default()
+        });
+        let mut a = sample_assessment("Maintainable modules", GoalStatus::NoFindings);
+        a.attribute = Some(QualityAttribute::Maintainability);
+        a.kpis = vec![
+            GoalKpi {
+                name: "hotspot_profiles.bus_factor_1_hotspots".into(),
+                value: 3.0,
+            },
+            GoalKpi {
+                name: "testability_signals.production_modules".into(),
+                value: 42.0,
+            },
+            GoalKpi {
+                name: "propagation_cost_max".into(),
+                value: 0.25,
+            },
+            GoalKpi {
+                name: "review.tangledness".into(),
+                value: 0.0,
+            },
+            GoalKpi {
+                name: "coverage.line_coverage".into(),
+                value: f64::NAN,
+            },
+        ];
+
+        let m = build_model(&cfg, &[a], &empty_report(Vec::new()));
+        let g: ArcGoal = m.goals.row_data(0).expect("goal 0");
+        let items: Vec<ArcGoalKpi> = g.kpi_items.iter().collect();
+        assert_eq!(
+            items,
+            vec![
+                ArcGoalKpi {
+                    label: "Bus factor 1 hotspots".into(),
+                    value: "3".into(),
+                },
+                ArcGoalKpi {
+                    label: "Production modules".into(),
+                    value: "42".into(),
+                },
+                ArcGoalKpi {
+                    label: "Propagation cost max".into(),
+                    value: "0.25".into(),
+                },
+                ArcGoalKpi {
+                    label: "Tangledness".into(),
+                    value: "0".into(),
+                },
+                ArcGoalKpi {
+                    label: "Line coverage".into(),
+                    value: "—".into(),
+                },
+            ]
+        );
+
+        let legacy: Vec<String> = g.kpis.iter().map(|s| s.to_string()).collect();
+        assert_eq!(
+            legacy,
+            vec![
+                "hotspot_profiles.bus_factor_1_hotspots: 3",
+                "testability_signals.production_modules: 42",
+                "propagation_cost_max: 0.25",
+                "review.tangledness: 0",
+                "coverage.line_coverage: —",
+            ]
+        );
+
+        let empty = sample_assessment("Empty", GoalStatus::Unclassified);
+        let empty_m = build_model(&Config::default(), &[empty], &empty_report(Vec::new()));
+        assert_eq!(
+            empty_m
+                .goals
+                .row_data(0)
+                .expect("empty goal")
+                .kpi_items
+                .row_count(),
+            0
+        );
+    }
+
+    // SPEC: R3
+    #[test]
+    fn source_items_map_presence_and_clean_labels_while_keeping_legacy_sources() {
+        use crate::ui::ArcGoalSource;
+
+        let mut cfg = Config::default();
+        cfg.architecture.goals.push(ArchitectureGoal {
+            name: "Evidence coverage".into(),
+            attribute: Some(QualityAttribute::Reliability),
+            ..Default::default()
+        });
+        let mut a = sample_assessment("Evidence coverage", GoalStatus::NoFindings);
+        a.attribute = Some(QualityAttribute::Reliability);
+        a.evidence_sources = vec![
+            GoalEvidenceSource {
+                source: EvidenceSource::StaticAnalysis,
+                present: true,
+            },
+            GoalEvidenceSource {
+                source: EvidenceSource::TestabilitySignals,
+                present: true,
+            },
+            GoalEvidenceSource {
+                source: EvidenceSource::RuntimeProfile,
+                present: false,
+            },
+            GoalEvidenceSource {
+                source: EvidenceSource::HotspotProfiles,
+                present: false,
+            },
+        ];
+
+        let m = build_model(&cfg, &[a], &empty_report(Vec::new()));
+        let g: ArcGoal = m.goals.row_data(0).expect("goal 0");
+        let sources: Vec<ArcGoalSource> = g.source_items.iter().collect();
+        assert_eq!(
+            sources,
+            vec![
+                ArcGoalSource {
+                    label: "Static analysis".into(),
+                    present: true,
+                },
+                ArcGoalSource {
+                    label: "Testability signals".into(),
+                    present: true,
+                },
+                ArcGoalSource {
+                    label: "Runtime profile".into(),
+                    present: false,
+                },
+                ArcGoalSource {
+                    label: "Hotspot profiles".into(),
+                    present: false,
+                },
+            ]
+        );
+        for item in &sources {
+            assert!(
+                !item.label.contains('✓') && !item.label.contains('–') && !item.label.contains('_'),
+                "source_items label must omit status glyph and snake_case: {:?}",
+                item.label
+            );
+        }
+
+        let legacy: Vec<String> = g.evidence_sources.iter().map(|s| s.to_string()).collect();
+        assert_eq!(
+            legacy,
+            vec![
+                "✓ Static analysis",
+                "✓ Testability signals",
+                "– Runtime profile",
+                "– Hotspot profiles",
+            ]
+        );
+
+        let empty = sample_assessment("Empty", GoalStatus::Unclassified);
+        let empty_m = build_model(&Config::default(), &[empty], &empty_report(Vec::new()));
+        assert_eq!(
+            empty_m
+                .goals
+                .row_data(0)
+                .expect("empty goal")
+                .source_items
+                .row_count(),
+            0
+        );
+    }
+
+    // SPEC: R3
+    #[test]
+    fn goals_slint_declares_r3_structs_elevated_cards_and_keeps_outer_panel_shadow_free() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let raw =
+            std::fs::read_to_string(root.join("../svelo-desktop-ui/ui/architecture_goals.slint"))
+                .expect("architecture_goals.slint must exist");
+        let src = strip_slint_comments(&raw);
+
+        let kpi_struct = compact(brace_block(&src, "export struct ArcGoalKpi"));
+        assert!(
+            kpi_struct.contains("label:string") && kpi_struct.contains("value:string"),
+            "ArcGoalKpi must declare label and value strings: {kpi_struct}"
+        );
+
+        let source_struct = compact(brace_block(&src, "export struct ArcGoalSource"));
+        assert!(
+            source_struct.contains("label:string") && source_struct.contains("present:bool"),
+            "ArcGoalSource must declare label string and present bool: {source_struct}"
+        );
+
+        let goal_struct = compact(brace_block(&src, "export struct ArcGoal {"));
+        for field in [
+            "kpi-items:[ArcGoalKpi]",
+            "source-items:[ArcGoalSource]",
+            "kpis:[string]",
+            "evidence-sources:[string]",
+        ] {
+            assert!(
+                goal_struct.contains(field),
+                "ArcGoal missing `{field}` in: {goal_struct}"
+            );
+        }
+
+        let pill = brace_block(&src, "component SummaryPill inherits Rectangle");
+        assert_eq!(
+            top_level_prop(pill, "background").as_deref(),
+            Some("Theme.panel"),
+            "Goals SummaryPill must elevate onto Theme.panel"
+        );
+        let pill_blur = top_level_prop(pill, "drop-shadow-blur")
+            .expect("Goals SummaryPill must set drop-shadow-blur");
+        assert!(
+            is_nonzero_px(&pill_blur),
+            "Goals SummaryPill drop-shadow-blur must be non-zero px, got: {pill_blur}"
+        );
+        let pill_shadow = top_level_prop(pill, "drop-shadow-color")
+            .expect("Goals SummaryPill must set drop-shadow-color");
+        assert!(
+            pill_shadow.contains("Theme.card-shadow"),
+            "Goals SummaryPill must use Theme.card-shadow, got: {pill_shadow}"
+        );
+        assert!(
+            pill.contains("Theme.font-display"),
+            "Goals SummaryPill must render its value with Theme.font-display"
+        );
+        assert!(
+            has_accent_strip(pill, "height", &["tint"]),
+            "Goals SummaryPill must render a 3px top accent strip using tint"
+        );
+
+        let card = brace_block(&src, "component GoalCard inherits Rectangle");
+        assert_eq!(
+            top_level_prop(card, "background").as_deref(),
+            Some("Theme.panel"),
+            "GoalCard must elevate onto Theme.panel"
+        );
+        assert_eq!(
+            top_level_prop(card, "border-radius").as_deref(),
+            Some("Theme.radius"),
+            "GoalCard must use Theme.radius"
+        );
+        let card_blur =
+            top_level_prop(card, "drop-shadow-blur").expect("GoalCard must set drop-shadow-blur");
+        assert!(
+            is_nonzero_px(&card_blur),
+            "GoalCard drop-shadow-blur must be non-zero px, got: {card_blur}"
+        );
+        let card_shadow =
+            top_level_prop(card, "drop-shadow-color").expect("GoalCard must set drop-shadow-color");
+        assert!(
+            card_shadow.contains("Theme.card-shadow"),
+            "GoalCard must use Theme.card-shadow, got: {card_shadow}"
+        );
+        assert!(
+            has_accent_strip(card, "width", &[]),
+            "GoalCard must render a 3px left status accent bar"
+        );
+        for token in [
+            "Theme.accent",
+            "Theme.danger",
+            "Theme.warning",
+            "Theme.border",
+            "kpi-items",
+            "source-items",
+        ] {
+            assert!(
+                card.contains(token),
+                "GoalCard missing required R3 token `{token}`"
+            );
+        }
+        for token in [
+            "Theme.panel-2",
+            "Theme.radius-sm",
+            "Theme.muted",
+            "Theme.mono-family",
+            "Theme.success",
+            ".present",
+            "✓",
+            "–",
+        ] {
+            assert!(
+                src.contains(token),
+                "architecture_goals.slint missing R3 chip/pill styling token `{token}`"
+            );
+        }
+        assert!(
+            card.contains("@tr(\"No findings\")")
+                && card.contains("Absence of findings does not prove the absence of defects."),
+            "GoalCard must keep ADR 0003 No findings label and disclaimer"
+        );
+        for t in tr_texts(&src) {
+            let lower = t.to_ascii_lowercase();
+            assert!(
+                lower != "pass" && !lower.contains("goal met"),
+                "ADR 0003 forbids Pass / Goal met in architecture_goals.slint: {t:?}"
+            );
+        }
+
+        let panel = brace_block(&src, "export component GoalsPanel inherits Rectangle");
+        assert!(
+            is_absent_or_zero_px(top_level_prop(panel, "drop-shadow-blur")),
+            "outer GoalsPanel must not set outward drop-shadow-blur"
+        );
+        assert!(
+            is_absent_or_transparent(top_level_prop(panel, "drop-shadow-color")),
+            "outer GoalsPanel must not set outward drop-shadow-color"
         );
     }
 }

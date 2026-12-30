@@ -90,10 +90,25 @@ component KpiCard inherits Rectangle {
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: link && tip.has-hover ? Theme.accent : Theme.border;
-    background: health ? Theme.accent.with-alpha(0.14) : link && tip.has-hover ? Theme.accent.with-alpha(0.08) : Theme.panel-2;
+    background: health ? Theme.accent.mix(Theme.panel, 0.06)
+        : link && tip.has-hover ? Theme.accent.mix(Theme.panel, 0.08)
+        : Theme.panel;
+    drop-shadow-blur: 6px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.card-shadow;
     clip: true;
+    animate background, border-color { duration: 120ms; }
+    if root.health: Rectangle {
+        x: Theme.radius;
+        y: 1px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 3px;
+        border-radius: 1.5px;
+        background: root.card.level == 0 ? Theme.accent : StartKpiTexts.level-color(root.card.level);
+    }
     VerticalLayout {
         padding: 14px;
+        padding-top: root.health ? 16px : 14px;
         padding-right: root.health ? 80px : 14px;
         spacing: 3px;
         alignment: start;
@@ -128,7 +143,7 @@ component KpiCard inherits Rectangle {
     // The score ring (the web's conic `--score-angle`).
     if root.health: Rectangle {
         x: parent.width - self.width - 14px;
-        y: 14px;
+        y: 16px;
         width: 56px;
         height: 56px;
         Path {
@@ -416,6 +431,37 @@ component Zones inherits VerticalLayout {
     }
 }
 
+component RoleChip inherits Rectangle {
+    in property <color> tone;
+    in property <string> text;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: root.tone.with-alpha(0.32);
+    background: root.tone.with-alpha(0.12);
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        spacing: 5px;
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            background: root.tone;
+        }
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.font-caption;
+            font-weight: Theme.weight-medium;
+            vertical-alignment: center;
+        }
+    }
+}
+
 // Core-Periphery structural distribution (MacCormack / Baldwin-Clark).
 component CorePeripheryProfile inherits VerticalLayout {
     in property <StartGlance> g;
@@ -447,45 +493,52 @@ component CorePeripheryProfile inherits VerticalLayout {
             wrap: word-wrap;
         }
         if root.share-sum > 0: Rectangle {
-            height: 12px;
-            border-radius: 6px;
+            height: 14px;
+            border-radius: 7px;
             border-width: 1px;
             border-color: Theme.border;
             background: Theme.panel-2;
-            clip: true;
-            Rectangle { x: 0px; y: 0px; width: parent.width * root.w0; height: parent.height; background: Theme.cycle; }
-            Rectangle { x: parent.width * root.w0; y: 0px; width: parent.width * root.w1; height: parent.height; background: Theme.accent; }
-            Rectangle { x: parent.width * (root.w0 + root.w1); y: 0px; width: parent.width * root.w2; height: parent.height; background: Theme.outgoing; }
-            Rectangle { x: parent.width * (root.w0 + root.w1 + root.w2); y: 0px; width: parent.width * root.w3; height: parent.height; background: Theme.success; }
-            Rectangle { x: parent.width * (root.w0 + root.w1 + root.w2 + root.w3); y: 0px; width: parent.width * root.w4; height: parent.height; background: Theme.muted; }
+            Rectangle {
+                x: 2px;
+                y: 2px;
+                width: max(0px, parent.width - 4px);
+                height: parent.height - 4px;
+                border-radius: 5px;
+                clip: true;
+                Rectangle { x: 0px; y: 0px; width: parent.width * root.w0; height: parent.height; background: Theme.cycle; }
+                Rectangle { x: parent.width * root.w0; y: 0px; width: parent.width * root.w1; height: parent.height; background: Theme.accent; }
+                Rectangle { x: parent.width * (root.w0 + root.w1); y: 0px; width: parent.width * root.w2; height: parent.height; background: Theme.outgoing; }
+                Rectangle { x: parent.width * (root.w0 + root.w1 + root.w2); y: 0px; width: parent.width * root.w3; height: parent.height; background: Theme.success; }
+                Rectangle { x: parent.width * (root.w0 + root.w1 + root.w2 + root.w3); y: 0px; width: parent.width * root.w4; height: parent.height; background: Theme.muted; }
+            }
             TipArea {
                 tip: @tr("MacCormack / Baldwin-Clark core-periphery roles across the module graph: Core (cyclic or high in/out reach), Shared (high fan-in), Control (high fan-out), Periphery, and Isolated.");
                 pin-on-click: false;
             }
         }
         if !root.narrow: HorizontalLayout {
-            spacing: 12px;
+            spacing: 8px;
             alignment: start;
-            ZoneKey { tone: Theme.cycle; text: @tr("Core") + " (" + g.cp-core + ")"; }
-            ZoneKey { tone: Theme.accent; text: @tr("Shared") + " (" + g.cp-shared + ")"; }
-            ZoneKey { tone: Theme.outgoing; text: @tr("Control") + " (" + g.cp-control + ")"; }
-            ZoneKey { tone: Theme.success; text: @tr("Periphery") + " (" + g.cp-periphery + ")"; }
-            ZoneKey { tone: Theme.muted; text: @tr("Isolated") + " (" + g.cp-isolated + ")"; }
+            RoleChip { tone: Theme.cycle; text: @tr("Core") + " (" + g.cp-core + ")"; }
+            RoleChip { tone: Theme.accent; text: @tr("Shared") + " (" + g.cp-shared + ")"; }
+            RoleChip { tone: Theme.outgoing; text: @tr("Control") + " (" + g.cp-control + ")"; }
+            RoleChip { tone: Theme.success; text: @tr("Periphery") + " (" + g.cp-periphery + ")"; }
+            RoleChip { tone: Theme.muted; text: @tr("Isolated") + " (" + g.cp-isolated + ")"; }
         }
         if root.narrow: VerticalLayout {
-            spacing: 4px;
+            spacing: 6px;
             HorizontalLayout {
-                spacing: 12px;
+                spacing: 6px;
                 alignment: start;
-                ZoneKey { tone: Theme.cycle; text: @tr("Core") + " (" + g.cp-core + ")"; }
-                ZoneKey { tone: Theme.accent; text: @tr("Shared") + " (" + g.cp-shared + ")"; }
-                ZoneKey { tone: Theme.outgoing; text: @tr("Control") + " (" + g.cp-control + ")"; }
+                RoleChip { tone: Theme.cycle; text: @tr("Core") + " (" + g.cp-core + ")"; }
+                RoleChip { tone: Theme.accent; text: @tr("Shared") + " (" + g.cp-shared + ")"; }
+                RoleChip { tone: Theme.outgoing; text: @tr("Control") + " (" + g.cp-control + ")"; }
             }
             HorizontalLayout {
-                spacing: 12px;
+                spacing: 6px;
                 alignment: start;
-                ZoneKey { tone: Theme.success; text: @tr("Periphery") + " (" + g.cp-periphery + ")"; }
-                ZoneKey { tone: Theme.muted; text: @tr("Isolated") + " (" + g.cp-isolated + ")"; }
+                RoleChip { tone: Theme.success; text: @tr("Periphery") + " (" + g.cp-periphery + ")"; }
+                RoleChip { tone: Theme.muted; text: @tr("Isolated") + " (" + g.cp-isolated + ")"; }
             }
         }
     }
@@ -579,7 +632,7 @@ export component StartKpis inherits VerticalLayout {
                     ScoreHistory { g: root.g; horizontal-stretch: 1; }
                 }
                 Rectangle { height: 1px; background: Theme.border; }
-                CorePeripheryProfile { g: root.g; narrow: root.width < 640px; }
+                CorePeripheryProfile { g: root.g; narrow: root.width < 700px; }
             }
         }
     }

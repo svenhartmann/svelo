@@ -38,16 +38,32 @@ component SummaryPill inherits Rectangle {
     in property <string> label;
     in property <string> value;
     in property <color> tint: Theme.text;
-    background: Theme.panel-2;
-    border-radius: 8px;
+    background: Theme.panel;
+    border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.border;
+    drop-shadow-blur: 6px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.card-shadow;
+    clip: true;
     horizontal-stretch: 1;
     preferred-width: 0px;
-    height: body.preferred-height;
+    preferred-height: body.preferred-height;
+    min-height: body.preferred-height;
+    Rectangle {
+        x: Theme.radius;
+        y: 1px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 3px;
+        border-radius: 1.5px;
+        background: root.tint;
+    }
     body := VerticalLayout {
         width: parent.width;
-        padding: 10px;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 13px;
+        padding-bottom: 10px;
         spacing: 2px;
         Text {
             text: root.label;
@@ -58,7 +74,7 @@ component SummaryPill inherits Rectangle {
         Text {
             text: root.value;
             color: root.tint;
-            font-size: Theme.font-section;
+            font-size: Theme.font-display;
             font-weight: Theme.weight-strong;
         }
     }
@@ -82,17 +98,20 @@ component GuardBox inherits Rectangle {
         return "warning";
     }
 
-    background: Theme.panel;
+    background: Theme.panel-2;
     border-radius: Theme.radius-sm;
     border-width: 1px;
-    border-color: (root.guard.status == "violated" || root.guard.status == "missing_rule") ? Theme.danger
-        : root.guard.status == "unmeasured" ? Theme.warning : Theme.border;
+    border-color: (root.guard.status == "violated" || root.guard.status == "missing_rule") ? Theme.danger.with-alpha(0.38)
+        : root.guard.status == "unmeasured" ? Theme.warning.with-alpha(0.38) : Theme.border;
     height: body.preferred-height;
 
     body := VerticalLayout {
         width: parent.width;
-        padding: 8px;
-        spacing: 4px;
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 5px;
 
         if !root.narrow: HorizontalLayout {
             spacing: 6px;
@@ -196,23 +215,43 @@ component AdrCard inherits Rectangle {
         return "neutral";
     }
 
+    pure function status-accent(s: string) -> color {
+        if s == "enforced" { return Theme.success; }
+        if s == "drifted" { return Theme.danger; }
+        if s == "paper_adr" || s == "unmeasured" { return Theme.warning; }
+        return Theme.border;
+    }
+
     property <string> heading: root.decision.id != "" && root.decision.title != ""
         ? root.decision.id + " — " + root.decision.title
         : (root.decision.title != "" ? root.decision.title : root.decision.id);
 
-    background: Theme.panel-2;
-    border-radius: 8px;
+    background: Theme.panel;
+    border-radius: Theme.radius;
     border-width: 1px;
-    border-color: root.decision.status == "drifted" ? Theme.danger
-        : root.decision.status == "enforced" ? Theme.success
-        : (root.decision.status == "paper_adr" || root.decision.status == "unmeasured") ? Theme.warning
-        : Theme.border;
+    border-color: Theme.border;
+    drop-shadow-blur: 6px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.card-shadow;
+    clip: true;
     height: body.preferred-height;
+
+    Rectangle {
+        x: 1px;
+        y: Theme.radius;
+        width: 3px;
+        height: max(0px, parent.height - 2 * Theme.radius);
+        border-radius: 1.5px;
+        background: root.status-accent(root.decision.status);
+    }
 
     body := VerticalLayout {
         width: parent.width;
-        padding: 12px;
-        spacing: 8px;
+        padding-left: 16px;
+        padding-right: 14px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 10px;
 
         if !root.narrow: Fit {
             HorizontalLayout {

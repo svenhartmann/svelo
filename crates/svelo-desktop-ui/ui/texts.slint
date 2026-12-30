@@ -393,8 +393,11 @@ export global Templates {
         { key: "No production modules in this scope.", text: @tr("No production modules in this scope.") },
         { key: "Static testability is computed from the scanned sources; there is nothing to import.", text: @tr("Static testability is computed from the scanned sources; there is nothing to import.") },
         { key: "Static testability summary", text: @tr("Static testability summary") },
-        { key: "Production modules: {total} · Modules with tests: {tested}", text: @tr("Production modules: {{total}} · Modules with tests: {{tested}}") },
-        { key: "Untested high fan-in: {untested} · High concrete fan-out: {coupled}", text: @tr("Untested high fan-in: {{untested}} · High concrete fan-out: {{coupled}}") },
+        { key: "Production modules", text: @tr("Production modules") },
+        { key: "Modules with tests", text: @tr("Modules with tests") },
+        { key: "Untested high fan-in", text: @tr("Untested high fan-in") },
+        { key: "High concrete fan-out", text: @tr("High concrete fan-out") },
+        { key: "Static test association ({tested} / {total})", text: @tr("Static test association ({{tested}} / {{total}})") },
         { key: "Static test-file association heuristics do not replace measured test coverage.", text: @tr("Static test-file association heuristics do not replace measured test coverage.") },
         // The call analyzers' fixed coverage notes (CallAnalyzer::NOTES).
         { key: "Declarations, complexity and Halstead per function come from syntax. Traits count as abstract; structs, enums and unions as concrete. Implemented traits (impl Trait for Type) and supertraits resolve from syntax within the crate; traits of std, core and alloc are external, other crates' traits, prelude names and blanket impls stay unresolved. Rust has no implementation inheritance: DIT/NOC are not applicable. Files with item macro invocations or syntax errors keep their types unknown, and macro bodies that are not expressions stay opaque.", text: @tr("Declarations, complexity and Halstead per function come from syntax. Traits count as abstract; structs, enums and unions as concrete. Implemented traits (impl Trait for Type) and supertraits resolve from syntax within the crate; traits of std, core and alloc are external, other crates' traits, prelude names and blanket impls stay unresolved. Rust has no implementation inheritance: DIT/NOC are not applicable. Files with item macro invocations or syntax errors keep their types unknown, and macro bodies that are not expressions stay opaque.") },
