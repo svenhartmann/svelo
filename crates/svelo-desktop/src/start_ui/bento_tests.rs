@@ -937,3 +937,197 @@ fn start_state_caches_bento_dsm_and_view_push_reuses_it() {
             && !body.contains("Matrix::build")
     );
 }
+
+// SPEC: R3
+#[test]
+fn multi_ring_gauge_keeps_inner_hole_clear_for_five_char_score() {
+    let g = bento::build_gauge(Some(&sample_kpis()), Locale::En);
+    let outer = parse_arc(&g.score.path);
+    let mid = parse_arc(&g.decoupling.path);
+    let inner = parse_arc(&g.propagation.path);
+    assert!(
+        inner.r >= 28.0 && outer.r <= 46.5,
+        "radii must yield a wide inner hole without clipping: outer={} inner={}",
+        outer.r,
+        inner.r
+    );
+    assert!(
+        outer.r - mid.r >= 8.0 && mid.r - inner.r >= 7.0,
+        "rings must stay cleanly separated: outer={} mid={} inner={}",
+        outer.r,
+        mid.r,
+        inner.r
+    );
+    // In a 104px gauge box with 4px inner stroke, Slint fits into (104 - 4) = 100px:
+    // inner hole diameter = 2 * (inner.r - 2.0) must leave generous room for "100.0".
+    let hole_px = 2.0 * (inner.r * (104.0 - 4.0) / 100.0 - 2.0);
+    assert!(
+        hole_px >= 52.0,
+        "inner hole {hole_px:.1}px is too narrow for 5-char score 100.0"
+    );
+
+    let slint = std::fs::read_to_string(ui_path("../svelo-desktop-ui/ui/start_bento.slint"))
+        .expect("start_bento.slint");
+    let gauge_start = slint
+        .find("component GaugeBentoCard")
+        .expect("GaugeBentoCard");
+    let gauge_end = slint.find("component DsmBentoCard").expect("DsmBentoCard");
+    let gauge = &slint[gauge_start..gauge_end];
+    assert!(
+        gauge.contains("width: 104px;") && gauge.contains("height: 104px;"),
+        "GaugeBentoCard must use a 104px x 104px gauge box"
+    );
+    for r in [outer.r, mid.r, inner.r] {
+        let frag = format!("A {} {}", r as i32, r as i32);
+        assert!(
+            gauge.contains(&frag),
+            "GaugeBentoCard track must match Rust ring radius `{frag}`"
+        );
+    }
+    let score_pos = gauge.find("b.score-value : \"—\"").expect("center score");
+    let score_block = &gauge[score_pos..score_pos + 260];
+    assert!(
+        score_block.contains("Theme.font-caption"),
+        "center score must use Theme.font-caption for clear inner-ring margin"
+    );
+}
+
+// SPEC: R3
+#[test]
+fn trend_area_chart_renders_endpoint_dot_and_area_in_aligned_viewbox() {
+    let p = |timestamp: u64, score: f64| Point { timestamp, score };
+    let empty = bento::build_trend(&[p(0, 70.0)], Locale::En);
+    assert!(empty.dot_path.is_empty(), "< 2 snapshots must omit dot");
+
+    for (label, series) in [
+        ("mixed", vec![p(0, 50.0), p(86_400, 70.0), p(172_800, 60.0)]),
+        ("peak-end", vec![p(0, 40.0), p(86_400, 100.0)]),
+        ("low-end", vec![p(0, 100.0), p(86_400, 40.0)]),
+    ] {
+        let t = bento::build_trend(&series, Locale::En);
+        let line = parse_points(&t.line_path);
+        let area = parse_points(&t.area_path);
+        let last = *line.last().expect("last point");
+        assert!(
+            (area[line.len()].0 - last.0).abs() < 1e-3
+                && (area[line.len() + 1].0 - line[0].0).abs() < 1e-3,
+            "{label}: area baseline x-span must align flush with line endpoints"
+        );
+
+        let dot = parse_arc(&t.dot_path);
+        assert_eq!(dot.arcs, 2, "{label}: endpoint dot must be a full circle");
+        assert!(
+            (dot.cx - last.0).abs() < 0.15 && (dot.cy - last.1).abs() < 0.15,
+            "{label}: dot ({}, {}) must sit on final vertex ({}, {})",
+            dot.cx,
+            dot.cy,
+            last.0,
+            last.1
+        );
+        assert!(
+            dot.r >= 2.5
+                && dot.cx + dot.r <= 250.0
+                && dot.cx - dot.r >= 0.0
+                && dot.cy - dot.r >= 0.0
+                && dot.cy + dot.r <= 48.0,
+            "{label}: dot ({}, {}, r={}) must stay inside 250x48 viewbox",
+            dot.cx,
+            dot.cy,
+            dot.r
+        );
+    }
+
+    let mut m = StartModel::default();
+    let mut g = Glance::new(Some(sample_kpis()), &[], &[]);
+    g.history = vec![p(0, 62.5), p(86_400, 72.5)];
+    bento::fill(
+        &mut m,
+        &StartModel::default(),
+        &DsmMiniature::default(),
+        &g,
+        "demo",
+        Locale::En,
+    );
+    assert!(
+        !m.bento.trend_dot.is_empty(),
+        "bento::fill must populate trend_dot"
+    );
+
+    let slint = std::fs::read_to_string(ui_path("../svelo-desktop-ui/ui/start_bento.slint"))
+        .expect("start_bento.slint");
+    let trend = &slint[slint
+        .find("component TrendBentoCard")
+        .expect("TrendBentoCard")..];
+    assert!(
+        trend.contains("commands: b.trend-dot;"),
+        "TrendBentoCard must draw endpoint dot as a viewbox SVG Path"
+    );
+    assert!(
+        !trend.contains("b.trend-end-x / 250.0"),
+        "TrendBentoCard must not position the dot with container percentages"
+    );
+    assert_eq!(
+        trend.matches("viewbox-width: 250;").count(),
+        3,
+        "area, line, and dot must all share viewbox-width: 250"
+    );
+    assert_eq!(
+        trend.matches("stroke-width: 2px;").count(),
+        3,
+        "area, line, and dot must share stroke-width: 2px for identical Slint inset"
+    );
+}
+
+// SPEC: R3
+#[test]
+fn dsm_subtitle_uses_slint_singular_plural_forms_and_german_plurals() {
+    let slint = std::fs::read_to_string(ui_path("../svelo-desktop-ui/ui/start_bento.slint"))
+        .expect("start_bento.slint");
+    assert!(
+        !slint.contains("{} cycle groups · {} back-edges"),
+        "DSM subtitle must not hardcode plural forms"
+    );
+    assert!(
+        slint.contains("@tr(\"{0} cycle group\" | \"{0} cycle groups\" % b.dsm-cycle-groups"),
+        "DSM subtitle must use Slint singular/plural for cycle groups"
+    );
+    assert!(
+        slint.contains("@tr(\"{0} back-edge\" | \"{0} back-edges\" % b.dsm-back-edges"),
+        "DSM subtitle must use Slint singular/plural for back-edges"
+    );
+
+    let start_po =
+        std::fs::read_to_string(ui_path("../svelo-desktop-ui/lang/de/start.po")).expect("start.po");
+    assert!(
+        !start_po.contains("msgid \"{} cycle groups · {} back-edges\""),
+        "stale combined plural msgid should be replaced"
+    );
+    assert!(
+        !start_po.contains("msgid \"{0} cycle group\""),
+        "cycle group plural lives in core.po; do not duplicate in start.po"
+    );
+    for expected in [
+        "msgid \"{0} back-edge\"",
+        "msgid_plural \"{0} back-edges\"",
+        "msgstr[0] \"{0} Rückkante\"",
+        "msgstr[1] \"{0} Rückkanten\"",
+    ] {
+        assert!(
+            start_po.contains(expected),
+            "start.po missing plural entry `{expected}`"
+        );
+    }
+    let core_po =
+        std::fs::read_to_string(ui_path("../svelo-desktop-ui/lang/de/core.po")).expect("core.po");
+    for expected in [
+        "msgid \"{0} cycle group\"",
+        "msgid_plural \"{0} cycle groups\"",
+        "msgstr[0] \"{0} Zyklusgruppe\"",
+        "msgstr[1] \"{0} Zyklusgruppen\"",
+    ] {
+        assert!(
+            core_po.contains(expected),
+            "core.po missing plural entry `{expected}`"
+        );
+    }
+}
