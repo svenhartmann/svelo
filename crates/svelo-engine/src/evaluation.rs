@@ -26,7 +26,7 @@ pub struct Ratio {
 
 impl Ratio {
     fn new(numerator: usize, denominator: usize) -> Self {
-        let value = (denominator > 0).then(|| numerator as f64 / denominator as f64);
+        let value = (denominator > 0).then_some(numerator as f64 / denominator as f64);
         Ratio {
             numerator,
             denominator,

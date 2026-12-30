@@ -118,7 +118,7 @@ fn build_adjacency(graph: &Graph) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
 /// Line coverage ratio of a file, `None` when the report carries no
 /// usable line counter.
 fn line_coverage(covered: u64, total: u64) -> Option<f64> {
-    (total > 0).then(|| covered as f64 / total as f64)
+    (total > 0).then_some(covered as f64 / total as f64)
 }
 
 /// Top-`top` risk-weighted coverage gaps, deterministic order: known

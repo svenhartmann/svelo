@@ -204,7 +204,7 @@ fn summarize(input: &Input) -> MeasurementReport {
             }),
             p95_seconds: (n > 0).then(|| durations[(n * 95).div_ceil(100) - 1]),
             inconsistent: (kind == "test" && evaluated >= 2).then_some(passed > 0 && failed > 0),
-            failure_percent: (evaluated > 0).then(|| 100.0 * failed as f64 / evaluated as f64),
+            failure_percent: (evaluated > 0).then_some(100.0 * failed as f64 / evaluated as f64),
             run_ids: rows.iter().map(|r| r.run_id.clone()).collect(),
         });
     }
@@ -213,5 +213,5 @@ fn summarize(input: &Input) -> MeasurementReport {
         .iter()
         .filter(|g| g.inconsistent == Some(true))
         .count();
-    MeasurementReport{definition:"measurement-runs/v1".into(),status:if input.runs.is_empty(){"not_imported"}else{"ready"}.into(),runs:input.runs.len(),groups,eligible_test_groups:eligible,inconsistent_test_groups:inconsistent,flaky_test_percent:(eligible>0).then(||100.0*inconsistent as f64/eligible as f64),diagnostics:vec!["Producer-declared revisions and environments are unverified. Compare only matching kind, name, revision, environment and producer. Durations describe successful runs; p95 uses nearest rank and small samples have limited meaning. Test instability is mixed passed/failed/error results in at least two runs of the same declared context, not proof of a flaky cause. Skipped tests do not enter its denominator. Different revisions are never blended. Duplicate run identities are idempotent; conflicting observations are rejected.".into()]}
+    MeasurementReport{definition:"measurement-runs/v1".into(),status:if input.runs.is_empty(){"not_imported"}else{"ready"}.into(),runs:input.runs.len(),groups,eligible_test_groups:eligible,inconsistent_test_groups:inconsistent,flaky_test_percent:(eligible>0).then_some(100.0*inconsistent as f64/eligible as f64),diagnostics:vec!["Producer-declared revisions and environments are unverified. Compare only matching kind, name, revision, environment and producer. Durations describe successful runs; p95 uses nearest rank and small samples have limited meaning. Test instability is mixed passed/failed/error results in at least two runs of the same declared context, not proof of a flaky cause. Skipped tests do not enter its denominator. Different revisions are never blended. Duplicate run identities are idempotent; conflicting observations are rejected.".into()]}
 }

@@ -101,7 +101,7 @@ pub fn compare_to_ref(
         resolved_findings,
         unchanged_findings,
         acd_delta:current.summary.acd-previous.summary.acd,
-        acd_percent:(previous.summary.acd>0.0).then(||100.0*(current.summary.acd/previous.summary.acd-1.0)),
+        acd_percent:(previous.summary.acd>0.0).then_some(100.0*(current.summary.acd/previous.summary.acd-1.0)),
         edge_delta,
         base_review:Some(base_review),
         base_fitness,

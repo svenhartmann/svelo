@@ -329,7 +329,7 @@ impl SveloTools {
                 "new_findings": diff.details.new_findings,
                 "resolved_findings": diff.details.resolved_findings,
                 "acd_delta": delta,
-                "acd_percent": (base_acd > 0.0).then(|| 100.0 * delta / base_acd),
+                "acd_percent": (base_acd > 0.0).then_some(100.0 * delta / base_acd),
                 "limitations": diff.limitations,
             });
             return Ok(self.finish_json(tools::guarded(&report)));

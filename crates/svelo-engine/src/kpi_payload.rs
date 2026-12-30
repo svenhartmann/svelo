@@ -281,7 +281,7 @@ fn debt_density(markers: &[DebtMarker], loc: usize) -> DebtDensity {
     DebtDensity {
         markers: markers.len(),
         loc,
-        per_kloc: (loc > 0).then(|| markers.len() as f64 / (loc as f64 / 1000.0)),
+        per_kloc: (loc > 0).then_some(markers.len() as f64 / (loc as f64 / 1000.0)),
         by_kind,
     }
 }

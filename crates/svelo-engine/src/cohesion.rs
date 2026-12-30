@@ -192,7 +192,7 @@ pub fn analyze_cohesion(
     for package in &mut packages {
         let denominator = package.internal_dependencies + package.outgoing_dependencies;
         package.internal_share =
-            (denominator > 0).then(|| package.internal_dependencies as f64 / denominator as f64);
+            (denominator > 0).then_some(package.internal_dependencies as f64 / denominator as f64);
         package.split_candidate = package
             .groups
             .iter()

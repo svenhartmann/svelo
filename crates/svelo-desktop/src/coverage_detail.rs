@@ -5,7 +5,7 @@ use svelo_engine::CoverageCounter;
 /// The covered share of a valid counter, 0 to 1: the one rule for a
 /// usable coverage count everywhere (`total > 0`, `covered <= total`).
 pub(crate) fn share(c: &CoverageCounter) -> Option<f64> {
-    (c.total > 0 && c.covered <= c.total).then(|| c.covered as f64 / c.total as f64)
+    (c.total > 0 && c.covered <= c.total).then_some(c.covered as f64 / c.total as f64)
 }
 
 #[cfg(test)]

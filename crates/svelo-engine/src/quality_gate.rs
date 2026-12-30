@@ -468,7 +468,7 @@ fn check_coverage(
         }
         detail.covered_lines = Some(covered);
         detail.total_lines = Some(total);
-        detail.percent = (total > 0).then(|| 100.0 * covered as f64 / total as f64);
+        detail.percent = (total > 0).then_some(100.0 * covered as f64 / total as f64);
         detail.status = if total == 0 {
             "not_applicable"
         } else {
