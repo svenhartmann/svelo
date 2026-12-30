@@ -75,10 +75,11 @@ component SummaryPill inherits Rectangle {
     preferred-height: body.preferred-height;
     min-height: body.preferred-height;
     Rectangle {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
+        x: Theme.radius;
+        y: 1px;
+        width: max(0px, parent.width - 2 * Theme.radius);
         height: 3px;
+        border-radius: 1.5px;
         background: root.tint;
     }
     body := VerticalLayout {
@@ -330,10 +331,11 @@ component GoalCard inherits Rectangle {
     height: body.preferred-height;
 
     Rectangle {
-        x: 0px;
-        y: 0px;
+        x: 1px;
+        y: Theme.radius;
         width: 3px;
-        height: parent.height;
+        height: max(0px, parent.height - 2 * Theme.radius);
+        border-radius: 1.5px;
         background: root.status-accent(root.goal.status);
     }
 

@@ -135,10 +135,10 @@ component MetricTile inherits Rectangle {
     VerticalLayout {
         padding-left: 10px;
         padding-right: 10px;
-        padding-top: 8px;
-        padding-bottom: 8px;
+        padding-top: 7px;
+        padding-bottom: 7px;
         spacing: 2px;
-        alignment: start;
+        alignment: center;
         Text {
             text: root.item.label;
             color: Theme.muted;
@@ -214,10 +214,11 @@ export component QualityCardView inherits Rectangle {
     drop-shadow-color: flat ? transparent : Theme.card-shadow;
     clip: !flat;
     if root.has-accent: Rectangle {
-        x: 0px;
-        y: 0px;
+        x: 1px;
+        y: Theme.radius;
         width: 3px;
-        height: parent.height;
+        height: max(0px, parent.height - 2 * Theme.radius);
+        border-radius: 1.5px;
         background: root.accent-color;
     }
     VerticalLayout {
@@ -274,7 +275,7 @@ export component QualityCardView inherits Rectangle {
             }
             if item.kind == 10 && root.card.metric-items.length > 0: Rectangle {
                 property <length> gap: 8px;
-                property <length> tile-h: root.metric-cols == 1 ? 60px : 72px;
+                property <length> tile-h: root.metric-cols == 2 ? 62px : 56px;
                 property <int> rows: ceil(root.card.metric-items.length / root.metric-cols);
                 height: self.rows * self.tile-h + max(0, self.rows - 1) * self.gap;
                 for m[i] in root.card.metric-items: MetricTile {
