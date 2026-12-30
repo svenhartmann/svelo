@@ -829,3 +829,111 @@ fn start_bento_and_kpis_slint_translate_all_tr_strings_in_start_po() {
         "missing German translations for start_kpis.slint: {missing_kpis:?}"
     );
 }
+
+// SPEC: R3
+#[test]
+fn dsm_miniature_orders_packages_topologically_with_zero_back_edges_on_dags() {
+    let build = |names: &[&str], edges: &[(&str, &str)]| {
+        bento::build_dsm(&Tree::from_graph(&pkg_graph(names, edges)), None, "p")
+    };
+    let lower_only = |dsm: &DsmMiniature| {
+        dsm.cells
+            .iter()
+            .filter(|c| c.count > 0 && !c.diagonal)
+            .all(|c| c.row > c.col && !c.cyclic)
+    };
+    let dag = build(
+        &["app", "domain", "infra"],
+        &[("app", "domain"), ("domain", "infra")],
+    );
+    assert_eq!((dag.back_edges, dag.cycle_groups), (0, 0));
+    assert_eq!(dag.packages, ["infra", "domain", "app"]);
+    assert!(lower_only(&dag), "DAG edges must sit in lower triangle");
+
+    let n10 = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9"];
+    let mut e10: Vec<(&str, &str)> = (0..9).map(|i| (n10[i], n10[i + 1])).collect();
+    e10.push(("a0", "a9"));
+    let big = build(&n10, &e10);
+    assert!(big.truncated && big.total_packages == 10 && big.back_edges == 0);
+    assert!(lower_only(&big), "truncated DAG must keep lower triangle");
+
+    let layered = build(
+        &["app", "cli", "domain", "infra"],
+        &[
+            ("cli", "app"),
+            ("app", "domain"),
+            ("domain", "app"),
+            ("domain", "infra"),
+        ],
+    );
+    assert_eq!((layered.cycle_groups, layered.back_edges), (1, 1));
+    assert_eq!(layered.packages, ["infra", "app", "domain", "cli"]);
+
+    let tri = build(
+        &["app", "domain", "infra"],
+        &[("app", "domain"), ("domain", "infra"), ("infra", "app")],
+    );
+    assert_eq!((tri.cycle_groups, tri.back_edges), (1, 2));
+}
+
+// SPEC: R3
+#[test]
+fn start_state_caches_bento_dsm_and_view_push_reuses_it() {
+    let graph = pkg_graph(
+        &["app", "domain", "infra"],
+        &[("app", "domain"), ("domain", "infra")],
+    );
+    let calls = svelo_engine::core::CallAnalysis::default();
+    let cov = svelo_engine::TestCoverageReport {
+        schema_version: 1,
+        status: "missing".into(),
+        format: None,
+        report_path: None,
+        imported_at_unix: None,
+        report_modified_unix: None,
+        files: Vec::new(),
+        unmatched_files: 0,
+        diagnostics: Vec::new(),
+    };
+    let world = svelo_engine::architecture_world(&graph, &calls, &cov);
+    let ev = super::evidence::Evidence::new(graph, Vec::new(), &calls, world);
+    let s = super::state::from_evidence(ev, None);
+    assert_eq!(s.bento_dsm, bento::build_dsm_for_graph(&s.ev.graph));
+    assert_eq!((s.bento_dsm.total_packages, s.bento_dsm.back_edges), (3, 0));
+
+    let (old, g) = (
+        StartModel::default(),
+        Glance::new(Some(sample_kpis()), &[], &[]),
+    );
+    let (mut m1, mut m2, mut m3) = (
+        StartModel::default(),
+        StartModel::default(),
+        StartModel::default(),
+    );
+    bento::fill(&mut m1, &old, &s.bento_dsm, &g, "d", Locale::En);
+    bento::fill_with_dsm(&mut m2, &old, &s.bento_dsm, &g, Locale::En);
+    bento::fill(&mut m3, &old, &s.ev.graph, &g, "d", Locale::En);
+    let sig = |m: &StartModel| {
+        (
+            m.bento.dsm_size,
+            m.bento.dsm_total_packages,
+            m.bento.dsm_back_edges,
+            m.bento.dsm_cells.row_count(),
+        )
+    };
+    assert_eq!(sig(&m1), sig(&m3));
+    assert_eq!(sig(&m2), sig(&m3));
+
+    let view = std::fs::read_to_string(ui_path("src/start_ui/view.rs")).expect("view.rs");
+    let push = &view[view.find("pub fn push(").expect("push")..];
+    let body = &push[..push.find("\n/// Render a read-only").unwrap_or(push.len())];
+    assert!(
+        body.contains("&s.bento_dsm"),
+        "view::push must reuse &s.bento_dsm"
+    );
+    assert!(
+        !body.contains("&s.ev.graph")
+            && !body.contains("Tree::from_graph")
+            && !body.contains("Matrix::build")
+    );
+}
