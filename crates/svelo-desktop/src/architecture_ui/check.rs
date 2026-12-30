@@ -266,9 +266,23 @@ fn goals_model() -> ArchitectureModel {
             message: LONG.into(),
         }]),
         kpis: rows(vec![SharedString::from("coverage.coverage_percent: 82.5")]),
+        kpi_items: rows(vec![ArcGoalKpi {
+            label: "Coverage percent".into(),
+            value: "82.5".into(),
+        }]),
         evidence_sources: rows(vec![
             SharedString::from("✓ Static analysis"),
             SharedString::from("– Runtime profile"),
+        ]),
+        source_items: rows(vec![
+            ArcGoalSource {
+                label: "Static analysis".into(),
+                present: true,
+            },
+            ArcGoalSource {
+                label: "Runtime profile".into(),
+                present: false,
+            },
         ]),
         gaps: rows(vec![SharedString::from(LONG)]),
         findings: rows(vec![ArcGoalFinding {

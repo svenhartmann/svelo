@@ -5,12 +5,12 @@ use std::path::Path;
 
 use slint::SharedString;
 use svelo_engine::core::{
-    ArchitectureGoal, Config, Finding, GoalAssessment, GoalStatus, GoalThresholdBreach, Graph,
-    QualitySubAttribute, Report, Severity,
+    ArchitectureGoal, Config, Finding, GoalAssessment, GoalEvidenceSource, GoalKpi, GoalStatus,
+    GoalThresholdBreach, Graph, QualitySubAttribute, Report, Severity,
 };
 
 use crate::tab_support::model;
-use crate::ui::{ArcGoal, ArcGoalBreach, ArcGoalFinding, ArcGoals};
+use crate::ui::{ArcGoal, ArcGoalBreach, ArcGoalFinding, ArcGoalKpi, ArcGoalSource, ArcGoals};
 
 /// Run ISO/IEC 25010 quality goal assessment on the worker thread (pure `Send`).
 pub(super) fn evaluate(
@@ -106,19 +106,6 @@ fn goal_row(
         .iter()
         .map(breach_row)
         .collect();
-    let kpis: Vec<SharedString> = assessment
-        .kpis
-        .iter()
-        .map(|k| format!("{}: {}", k.name, format_number(k.value)).into())
-        .collect();
-    let sources: Vec<SharedString> = assessment
-        .evidence_sources
-        .iter()
-        .map(|e| {
-            let mark = if e.present { "✓" } else { "–" };
-            format!("{mark} {}", humanize_snake(e.source.as_str())).into()
-        })
-        .collect();
     let gaps: Vec<SharedString> = assessment.gaps.iter().map(|g| g.as_str().into()).collect();
     let findings: Vec<ArcGoalFinding> = assessment
         .findings
@@ -141,11 +128,57 @@ fn goal_row(
         enforce: cfg_goal.is_some_and(|g| g.enforce),
         status: assessment.status.as_str().into(),
         threshold_breaches: model(breaches),
-        kpis: model(kpis),
-        evidence_sources: model(sources),
+        kpis: model(legacy_kpis(&assessment.kpis)),
+        kpi_items: model(kpi_items(&assessment.kpis)),
+        evidence_sources: model(legacy_sources(&assessment.evidence_sources)),
+        source_items: model(source_items(&assessment.evidence_sources)),
         gaps: model(gaps),
         findings: model(findings),
     }
+}
+
+fn legacy_kpis(kpis: &[GoalKpi]) -> Vec<SharedString> {
+    kpis.iter()
+        .map(|k| format!("{}: {}", k.name, format_number(k.value)).into())
+        .collect()
+}
+
+fn legacy_sources(sources: &[GoalEvidenceSource]) -> Vec<SharedString> {
+    sources
+        .iter()
+        .map(|e| {
+            let mark = if e.present { "✓" } else { "–" };
+            format!("{mark} {}", humanize_snake(e.source.as_str())).into()
+        })
+        .collect()
+}
+
+fn kpi_items(kpis: &[GoalKpi]) -> Vec<ArcGoalKpi> {
+    kpis.iter()
+        .map(|k| ArcGoalKpi {
+            label: humanize_kpi_label(&k.name).into(),
+            value: format_number(k.value).into(),
+        })
+        .collect()
+}
+
+fn source_items(sources: &[GoalEvidenceSource]) -> Vec<ArcGoalSource> {
+    sources
+        .iter()
+        .map(|e| ArcGoalSource {
+            label: humanize_snake(e.source.as_str()).into(),
+            present: e.present,
+        })
+        .collect()
+}
+
+fn humanize_kpi_label(name: &str) -> String {
+    let tail = name
+        .rsplit_once('.')
+        .map(|(_, suffix)| suffix)
+        .filter(|suffix| !suffix.is_empty())
+        .unwrap_or(name);
+    humanize_snake(tail)
 }
 
 fn breach_row(b: &GoalThresholdBreach) -> ArcGoalBreach {
