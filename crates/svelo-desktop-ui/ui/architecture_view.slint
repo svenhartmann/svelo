@@ -4,7 +4,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { TextEdit } from "fields.slint";
 import { Theme } from "theme.slint";
-import { Button, Disclosure, HelpTip, PageTitle, Tab } from "widgets.slint";
+import { Button, Disclosure, HelpTip, Icon, Icons, PageTitle, Tab } from "widgets.slint";
 import { ArcBlock, ArcBlockView, Fit } from "architecture_blocks.slint";
 import { ArcVisual, ArcMap, ArcLevelItem, ArcCard, ArcLine, ArcRelation } from "architecture_visual.slint";
 import { ArcFigure, ArcFrame, FigureView, FigureSwitch } from "architecture_figure.slint";
@@ -370,24 +370,36 @@ component ChapterActions inherits Rectangle {
 
 component ChapterButton inherits Rectangle {
     in property <ArcChapter> chapter;
+    in property <string> icon;
     in property <bool> current;
-    // A narrow pane: the chapter number only.
+    // A narrow pane: the chapter number or icon only.
     in property <bool> compact;
     callback clicked();
     height: root.compact ? 34px : title.preferred-height + 20px;
-    border-radius: 7px;
+    border-radius: Theme.radius-sm;
     background: current || touch.has-hover ? Theme.panel-2 : transparent;
-    if current: Rectangle { x: 0; width: 3px; background: Theme.accent; }
+    animate background { duration: 100ms; }
+    if current: Rectangle { x: 0; y: 4px; width: 3px; height: parent.height - 8px; border-radius: 1.5px; background: Theme.accent; }
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 10px;
-        Text {
+        padding-left: root.compact ? 12px : 10px;
+        padding-right: root.compact ? 12px : 10px;
+        spacing: root.compact ? 0px : 10px;
+        if root.icon != "": Rectangle {
+            width: 18px;
+            Icon {
+                icon: root.icon;
+                tint: current ? Theme.accent : Theme.muted;
+                width: 16px;
+                height: 16px;
+            }
+        }
+        if root.icon == "": Text {
             width: 18px;
             text: chapter.label;
             color: current ? Theme.accent : Theme.muted;
             font-size: Theme.font-caption;
             font-weight: current ? Theme.weight-strong : Theme.weight-regular;
+            horizontal-alignment: center;
             vertical-alignment: center;
         }
         title := Text {
@@ -475,12 +487,28 @@ export component ArchitectureView inherits Rectangle {
                 alignment: start;
                 Rectangle {
                     background: Theme.panel;
-                    border-radius: 12px;
+                    border-radius: Theme.radius;
                     border-width: 1px;
                     border-color: Theme.border;
+                    drop-shadow-blur: 6px;
+                    drop-shadow-offset-y: 1px;
+                    drop-shadow-color: Theme.card-shadow;
                     VerticalLayout {
                         padding: 8px;
                         spacing: 3px;
+                        if !root.narrow: HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            padding-top: 2px;
+                            padding-bottom: 2px;
+                            Text {
+                                text: @tr("arc42");
+                                color: Theme.muted;
+                                font-size: Theme.font-heading;
+                                font-weight: Theme.weight-strong;
+                                letter-spacing: 0.3px;
+                            }
+                        }
                         for c in ArchitectureData.model.chapters: ChapterButton {
                             compact: root.narrow;
                             chapter: c;
@@ -488,33 +516,51 @@ export component ArchitectureView inherits Rectangle {
                             clicked => { ArchitectureData.select-chapter(c.number); }
                         }
                         Rectangle { height: 1px; background: Theme.border; }
+                        if !root.narrow: HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            padding-top: 4px;
+                            padding-bottom: 2px;
+                            Text {
+                                text: @tr("Governance & Checks");
+                                color: Theme.muted;
+                                font-size: Theme.font-heading;
+                                font-weight: Theme.weight-strong;
+                                letter-spacing: 0.3px;
+                            }
+                        }
                         ChapterButton {
                             compact: root.narrow;
-                            chapter: { number: 0, label: "D", title: @tr("Diagrams") };
+                            icon: Icons.diagram;
+                            chapter: { number: 0, label: "", title: @tr("Diagrams") };
                             current: ArchitectureData.model.catalogue;
                             clicked => { ArchitectureData.open-catalogue(); }
                         }
                         ChapterButton {
                             compact: root.narrow;
-                            chapter: { number: 0, label: "T", title: @tr("Target architecture") };
+                            icon: Icons.target;
+                            chapter: { number: 0, label: "", title: @tr("Target architecture") };
                             current: ArchitectureData.model.target-view;
                             clicked => { ArchitectureData.open-target(); }
                         }
                         ChapterButton {
                             compact: root.narrow;
-                            chapter: { number: 0, label: "F", title: @tr("Fitness rules") };
+                            icon: Icons.fitness;
+                            chapter: { number: 0, label: "", title: @tr("Fitness rules") };
                             current: ArchitectureData.model.fitness-view;
                             clicked => { ArchitectureData.open-fitness(); }
                         }
                         ChapterButton {
                             compact: root.narrow;
-                            chapter: { number: 0, label: "G", title: @tr("Quality goals") };
+                            icon: Icons.goal;
+                            chapter: { number: 0, label: "", title: @tr("Quality goals") };
                             current: ArchitectureData.model.goals-view;
                             clicked => { ArchitectureData.open-goals(); }
                         }
                         ChapterButton {
                             compact: root.narrow;
-                            chapter: { number: 0, label: "A", title: @tr("ADR drift") };
+                            icon: Icons.adr;
+                            chapter: { number: 0, label: "", title: @tr("ADR drift") };
                             current: ArchitectureData.model.adr-view;
                             clicked => { ArchitectureData.open-adr(); }
                         }

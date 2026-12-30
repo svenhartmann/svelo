@@ -564,3 +564,9 @@ msgstr "Guards"
 
 msgid "No guards declared for this decision."
 msgstr "Für diese Entscheidung sind keine Guards deklariert."
+
+msgid "arc42"
+msgstr "arc42"
+
+msgid "Governance & Checks"
+msgstr "Governance & Prüfungen"
