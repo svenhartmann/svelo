@@ -1,5 +1,187 @@
 //! Architecture tab, "ADR drift" page (R4).
 
+use std::collections::HashMap;
+use std::path::{Component, Path};
+
+use svelo_engine::core::display::one_line;
+use svelo_engine::core::{
+    AdrAssessment, AdrDriftReport, AdrDriftStatus, AdrGuardAssessment, AdrGuardStatus, Config,
+    Finding, Graph, Report,
+};
+
+use crate::tab_support::model;
+use crate::ui::{ArcAdr, ArcAdrGuard, ArcAdrReport};
+
+/// Run ADR-to-code drift analysis on the worker thread (pure `Send`).
+pub(super) fn evaluate(
+    root: &Path,
+    config: &Config,
+    graph: &Graph,
+    report: &Report,
+) -> AdrDriftReport {
+    svelo_engine::analyze_adr_drift(root, config, graph, &report.findings)
+}
+
+/// Convert an [`AdrDriftReport`], configured decision links, and findings into the Slint model.
+pub(super) fn build_model(
+    root: &Path,
+    config: &Config,
+    drift: &AdrDriftReport,
+    report: &Report,
+) -> ArcAdrReport {
+    let findings_by_id: HashMap<&str, &Finding> =
+        report.findings.iter().map(|f| (f.id.as_str(), f)).collect();
+    let mut links_by_id: HashMap<String, Vec<&str>> = HashMap::new();
+    for decision in &config.architecture.decisions {
+        links_by_id
+            .entry(adr_key(&decision.id))
+            .or_default()
+            .extend(decision.links.iter().map(String::as_str));
+    }
+    let decisions: Vec<ArcAdr> = drift
+        .decisions
+        .iter()
+        .map(|d| adr_row(root, d, &links_by_id, &findings_by_id))
+        .collect();
+    let s = &drift.summary;
+    ArcAdrReport {
+        configured: s.total > 0 || !decisions.is_empty(),
+        total: s.total as i32,
+        enforced: s.enforced as i32,
+        drifted: s.drifted as i32,
+        paper_adr: s.paper_adr as i32,
+        unmeasured: s.unmeasured as i32,
+        superseded: s.superseded as i32,
+        decisions: model(decisions),
+    }
+}
+
+fn adr_key(id: &str) -> String {
+    let t = id.trim();
+    let num = t
+        .get(..3)
+        .filter(|h| h.eq_ignore_ascii_case("ADR"))
+        .and_then(|_| t[3..].strip_prefix(['-', ' ']))
+        .map_or(t, |r| r.trim_start_matches([' ', '-']));
+    if !num.is_empty() && num.bytes().all(|b| b.is_ascii_digit()) {
+        let stripped = num.trim_start_matches('0');
+        format!("ADR#{}", if stripped.is_empty() { "0" } else { stripped })
+    } else {
+        t.to_ascii_uppercase()
+    }
+}
+
+fn adr_row(
+    root: &Path,
+    decision: &AdrAssessment,
+    links: &HashMap<String, Vec<&str>>,
+    findings_by_id: &HashMap<&str, &Finding>,
+) -> ArcAdr {
+    let adr_file = links
+        .get(&adr_key(&decision.id))
+        .and_then(|list| list.iter().find_map(|raw| safe_repo_file(root, raw)))
+        .unwrap_or_default();
+    let guards: Vec<ArcAdrGuard> = decision
+        .guards
+        .iter()
+        .map(|g| guard_row(g, findings_by_id))
+        .collect();
+    ArcAdr {
+        id: one_line(&decision.id).as_ref().into(),
+        title: one_line(&decision.title).as_ref().into(),
+        decision_status: one_line(&decision.decision_status).as_ref().into(),
+        status: drift_status_str(decision.status).into(),
+        adr_file: adr_file.into(),
+        guards: model(guards),
+    }
+}
+
+fn guard_row(guard: &AdrGuardAssessment, findings_by_id: &HashMap<&str, &Finding>) -> ArcAdrGuard {
+    let evidence = guard.finding_ids.iter().find_map(|id| {
+        findings_by_id
+            .get(id.as_str())
+            .and_then(|f| f.evidence.iter().find(|r| !r.file.is_empty()))
+    });
+    let (file, line, location) = match evidence {
+        Some(r) => {
+            let line = r.line.max(1);
+            let display = one_line(&r.file);
+            (r.file.clone(), line as i32, format!("{display}:{line}"))
+        }
+        None => (String::new(), 1, String::new()),
+    };
+    let reason = guard
+        .reason
+        .as_deref()
+        .map(|r| one_line(r).into_owned())
+        .unwrap_or_default();
+    ArcAdrGuard {
+        guard: one_line(&guard.guard).as_ref().into(),
+        status: guard_status_str(guard.status).into(),
+        reason: reason.into(),
+        file: file.into(),
+        line,
+        location: location.into(),
+    }
+}
+
+fn parse_rel_segments(raw: &str) -> Option<Vec<&str>> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') || trimmed.contains("://") {
+        return None;
+    }
+    let mut segments = Vec::new();
+    for comp in Path::new(trimmed).components() {
+        match comp {
+            Component::Normal(seg) => segments.push(seg.to_str()?),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    (!segments.is_empty()).then_some(segments)
+}
+
+fn safe_repo_file(root: &Path, raw: &str) -> Option<String> {
+    let segments = parse_rel_segments(raw)?;
+    if !std::fs::metadata(root).ok()?.is_dir() {
+        return None;
+    }
+    let mut current = root.to_path_buf();
+    let last = segments.len() - 1;
+    for (idx, seg) in segments.iter().enumerate() {
+        current.push(seg);
+        let meta = std::fs::symlink_metadata(&current).ok()?;
+        let valid_kind = if idx < last {
+            meta.is_dir()
+        } else {
+            meta.is_file()
+        };
+        if meta.file_type().is_symlink() || !valid_kind {
+            return None;
+        }
+    }
+    Some(segments.join("/"))
+}
+
+fn drift_status_str(status: AdrDriftStatus) -> &'static str {
+    match status {
+        AdrDriftStatus::Enforced => "enforced",
+        AdrDriftStatus::Drifted => "drifted",
+        AdrDriftStatus::PaperAdr => "paper_adr",
+        AdrDriftStatus::Unmeasured => "unmeasured",
+        AdrDriftStatus::Superseded => "superseded",
+    }
+}
+
+fn guard_status_str(status: AdrGuardStatus) -> &'static str {
+    match status {
+        AdrGuardStatus::Enforced => "enforced",
+        AdrGuardStatus::Violated => "violated",
+        AdrGuardStatus::Unmeasured => "unmeasured",
+        AdrGuardStatus::MissingRule => "missing_rule",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

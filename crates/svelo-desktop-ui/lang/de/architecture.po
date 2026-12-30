@@ -525,3 +525,42 @@ msgstr "KPIs"
 
 msgid "Evidence sources"
 msgstr "Belegquellen"
+
+msgid "ADR drift"
+msgstr "ADR-Drift"
+
+msgid "Architecture Decision Records checked against declared layers, dependency rules, and fitness rules."
+msgstr "Architecture Decision Records, geprüft gegen deklarierte Schichten, Abhängigkeitsregeln und Fitness-Regeln."
+
+msgid "Drifted"
+msgstr "Abgewichen"
+
+msgid "Paper ADRs"
+msgstr "Papier-ADRs"
+
+msgid "Paper ADR"
+msgstr "Papier-ADR"
+
+msgid "Superseded"
+msgstr "Abgelöst"
+
+msgid "Violated"
+msgstr "Verletzt"
+
+msgid "Missing rule"
+msgstr "Fehlende Regel"
+
+msgid "No architecture decisions are configured yet. Set architecture.adr_dir or add [[architecture.decisions]] with guards in Settings → Architecture to track ADR drift."
+msgstr "Für dieses Projekt sind noch keine Architekturentscheidungen konfiguriert. Lege architecture.adr_dir fest oder ergänze [[architecture.decisions]] mit Guards unter Einstellungen → Architektur, um ADR-Drift zu verfolgen."
+
+msgid "Configure ADRs in Settings"
+msgstr "ADRs in Einstellungen konfigurieren"
+
+msgid "Open ADR"
+msgstr "ADR öffnen"
+
+msgid "Guards"
+msgstr "Guards"
+
+msgid "No guards declared for this decision."
+msgstr "Für diese Entscheidung sind keine Guards deklariert."
