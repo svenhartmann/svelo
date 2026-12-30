@@ -1199,3 +1199,17 @@ msgstr "Höchstzahl Bus-Faktor-1-Hotspots"
 msgctxt "Settings"
 msgid "Maximum unpinned images"
 msgstr "Höchstzahl nicht gepinnter Images"
+
+msgid "Directory containing ADR Markdown files, relative to the project root."
+msgstr "Verzeichnis mit ADR-Markdown-Dateien, relativ zum Projektstamm."
+
+msgid "Declarative guard references checked for ADR drift: layer:<name>, dep:<name>, rule:<id> or cypher:<id>."
+msgstr "Deklarative Guard-Verweise für die ADR-Drift-Prüfung: layer:<name>, dep:<name>, rule:<id> oder cypher:<id>."
+
+msgctxt "Settings"
+msgid "ADR directory"
+msgstr "ADR-Verzeichnis"
+
+msgctxt "Settings"
+msgid "ADR guards"
+msgstr "ADR-Guards"
