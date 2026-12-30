@@ -562,3 +562,144 @@ fn cockpit_rail_tr_strings_have_german_translations() {
         "expected @tr strings in cockpit_rail.slint, found {checked}"
     );
 }
+
+fn slint_prop<'a>(block: &'a str, name: &str) -> &'a str {
+    let prefix = format!("{name}:");
+    for stmt in block.split(';') {
+        if let Some(rest) = stmt.trim().strip_prefix(&prefix) {
+            return rest.trim();
+        }
+    }
+    panic!("missing `{name}:` in block:\n{block}");
+}
+
+fn eval_header_cond(cond: &str, level: i32, platform: i32) -> bool {
+    cond.split("||").any(|or_part| {
+        or_part.split("&&").all(|raw| {
+            let c = raw.trim();
+            let (op, lhs, rhs) = ["==", "!=", "<"]
+                .into_iter()
+                .find_map(|op| c.split_once(op).map(|(l, r)| (op, l.trim(), r.trim())))
+                .unwrap_or_else(|| panic!("unsupported condition `{c}`"));
+            let lv = match lhs {
+                "header.level" => level,
+                "Theme.platform" => platform,
+                other => panic!("unsupported lhs `{other}`"),
+            };
+            let rv: i32 = rhs.parse().unwrap_or_else(|_| panic!("bad int `{rhs}`"));
+            match op {
+                "==" => lv == rv,
+                "!=" => lv != rv,
+                "<" => lv < rv,
+                _ => unreachable!(),
+            }
+        })
+    })
+}
+
+fn eval_header_str(expr: &str, level: i32, platform: i32) -> String {
+    let s = expr.trim();
+    let (mut depth, mut nested, mut in_str) = (0usize, 0usize, false);
+    let (mut q_pos, mut c_pos) = (None, None);
+    for (i, b) in s.bytes().enumerate() {
+        match b {
+            b'"' => in_str = !in_str,
+            b'(' if !in_str => depth += 1,
+            b')' if !in_str => depth = depth.saturating_sub(1),
+            b'?' if !in_str && depth == 0 => {
+                if q_pos.is_none() {
+                    q_pos = Some(i);
+                } else {
+                    nested += 1;
+                }
+            }
+            b':' if !in_str && depth == 0 && q_pos.is_some() => {
+                if nested == 0 {
+                    c_pos = Some(i);
+                    break;
+                }
+                nested -= 1;
+            }
+            _ => {}
+        }
+    }
+    if let (Some(q), Some(c)) = (q_pos, c_pos) {
+        let branch = if eval_header_cond(&s[..q], level, platform) {
+            &s[q + 1..c]
+        } else {
+            &s[c + 1..]
+        };
+        return eval_header_str(branch, level, platform);
+    }
+    if let Some(inner) = s.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
+        return eval_header_str(inner, level, platform);
+    }
+    s.strip_prefix('"')
+        .and_then(|t| t.strip_suffix('"'))
+        .unwrap_or(s)
+        .to_string()
+}
+
+// SPEC: R2
+#[test]
+fn header_command_palette_never_duplicates_glyph_and_has_level1_icon() {
+    let clean = strip_comments(&ui_file("ui/app.slint"));
+    let header = brace_block(&clean, "header := Rectangle");
+    let call_at = header
+        .find("root.open-command-palette()")
+        .expect("header must contain command-palette button");
+    let before = &header[..call_at];
+    let btn_at = before.rfind("Button {").expect("command-palette Button");
+    let guard_start = before[..btn_at].rfind(['}', ';', '{']).map_or(0, |i| i + 1);
+    let guard: String = before[guard_start..btn_at]
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    let btn = brace_block(&header[btn_at..], "Button {");
+    let (icon_expr, text_expr) = (slint_prop(btn, "icon"), slint_prop(btn, "text"));
+
+    for level in [0, 1] {
+        for platform in [0, 1, 2] {
+            let icon = eval_header_str(icon_expr, level, platform);
+            let text = eval_header_str(text_expr, level, platform);
+            assert!(
+                !(icon == "Icons.command" && (text.contains('⌘') || text == "Ctrl+K")),
+                "level {level} platform {platform}: Icons.command must never pair with {text:?}"
+            );
+            let want = match (level, platform) {
+                (0, 0) => ("Icons.command", "K"),
+                (0, _) => ("", "Ctrl+K"),
+                _ => ("Icons.command", ""),
+            };
+            assert_eq!(
+                (icon.as_str(), text.as_str()),
+                want,
+                "level {level} platform {platform}"
+            );
+        }
+    }
+    assert!(
+        guard.contains("ifheader.level<2:"),
+        "command button must render at levels 0 and 1, got `{guard}`"
+    );
+
+    let m_cmd = brace_block(header, "m-cmd := Button");
+    assert!(header.contains("m-cmd.min-width"), "header uses m-cmd");
+    let (m_icon, m_text) = (slint_prop(m_cmd, "icon"), slint_prop(m_cmd, "text"));
+    for platform in [0, 1, 2] {
+        let got = (
+            eval_header_str(m_icon, 0, platform),
+            eval_header_str(m_text, 0, platform),
+        );
+        let want = if platform == 0 {
+            ("Icons.command", "K")
+        } else {
+            ("", "Ctrl+K")
+        };
+        assert_eq!(
+            (got.0.as_str(), got.1.as_str()),
+            want,
+            "m-cmd platform {platform}"
+        );
+    }
+}
