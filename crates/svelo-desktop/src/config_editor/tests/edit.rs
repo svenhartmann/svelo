@@ -579,3 +579,102 @@ fn quality_goal_fields_are_exposed_and_removed_from_file_only() {
         .unwrap_err();
     assert_eq!(err.path, "architecture.goals[0].sub_attribute");
 }
+
+// SPEC: R6
+#[test]
+fn architecture_adr_dir_and_decision_guards_exposed_in_catalogue() {
+    use super::super::{Group, Kind, catalogue, defaults};
+
+    for moved in ["architecture.adr_dir", "architecture.decisions[].guards"] {
+        assert!(
+            !catalogue::FILE_ONLY.contains(&moved),
+            "{moved} must no longer be FILE_ONLY"
+        );
+    }
+    for kept in ["views.access", "views.run", "search_quality", "security"] {
+        assert!(
+            catalogue::FILE_ONLY.contains(&kept),
+            "{kept} must remain FILE_ONLY"
+        );
+    }
+
+    let adr_dir = catalogue::field("architecture.adr_dir").expect("adr_dir in catalogue");
+    assert_eq!(adr_dir.kind, Kind::Text);
+    assert!(adr_dir.optional);
+    assert_eq!(adr_dir.group, Group::Architecture);
+    assert!(!adr_dir.description.is_empty());
+    assert_eq!(defaults::of(adr_dir), None);
+
+    let guards = catalogue::field("architecture.decisions[].guards")
+        .expect("decisions[].guards in catalogue");
+    assert_eq!(guards.kind, Kind::List);
+    assert!(!guards.optional);
+    assert_eq!(guards.group, Group::Architecture);
+    assert!(!guards.description.is_empty());
+    assert_eq!(
+        catalogue::resolve("architecture.decisions[0].guards[0]")
+            .expect("resolve concrete guard index")
+            .path,
+        "architecture.decisions[].guards"
+    );
+}
+
+// SPEC: R6
+#[test]
+fn architecture_adr_dir_and_decision_guards_round_trip() {
+    let dir = fixture("");
+    let mut editor = ConfigEditor::load(dir.path()).unwrap();
+    assert_eq!(editor.add_entry("architecture.decisions").unwrap(), 0);
+    let (adr, guards_path) = ("architecture.adr_dir", "architecture.decisions[0].guards");
+    let text = |s: &str| FieldValue::Text(s.into());
+
+    let err = editor.set(adr, FieldValue::Int(1)).unwrap_err();
+    assert_eq!(err.path, adr);
+    assert!(err.message.contains("expected text"), "{err}");
+
+    let err = editor.set(guards_path, text("layer:domain")).unwrap_err();
+    assert_eq!(err.path, guards_path);
+    assert!(err.message.contains("expected a list of strings"), "{err}");
+
+    let guards = vec![
+        "layer:domain".into(),
+        "dep:no-ui-to-db".into(),
+        "rule:clean-core".into(),
+        "cypher:no-god-module".into(),
+    ];
+    editor.set(adr, text("docs/adr")).unwrap();
+    editor
+        .set("architecture.decisions[0].id", text("ADR-0001"))
+        .unwrap();
+    editor
+        .set("architecture.decisions[0].title", text("Keep domain pure"))
+        .unwrap();
+    editor
+        .set(guards_path, FieldValue::List(guards.clone()))
+        .unwrap();
+
+    let path = editor.save().expect("valid ADR config saves to TOML");
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        saved.contains("adr_dir = \"docs/adr\"") && saved.contains("guards = ["),
+        "{saved}"
+    );
+    let loaded = ConfigEditor::load(dir.path()).unwrap().validate().unwrap();
+    assert_eq!(
+        loaded.config.architecture.adr_dir.as_deref(),
+        Some("docs/adr")
+    );
+    assert_eq!(loaded.config.architecture.decisions[0].guards, guards);
+
+    editor.unset(adr).unwrap();
+    editor.unset(guards_path).unwrap();
+    editor.save().expect("reset ADR config saves cleanly");
+    let cleared = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        !cleared.contains("adr_dir") && !cleared.contains("guards"),
+        "{cleared}"
+    );
+    let reloaded = ConfigEditor::load(dir.path()).unwrap().validate().unwrap();
+    assert_eq!(reloaded.config.architecture.adr_dir, None);
+    assert!(reloaded.config.architecture.decisions[0].guards.is_empty());
+}

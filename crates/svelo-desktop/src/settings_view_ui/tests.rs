@@ -1025,3 +1025,156 @@ fn quality_goal_validation_errors_bind_to_their_rows_and_save_round_trips() {
     assert!(!saved.contains("sub_attribute"), "{saved}");
     assert!(!saved.contains("max_p95_latency_ms"), "{saved}");
 }
+
+// SPEC: R6
+#[test]
+fn architecture_adr_dir_and_decision_guards_render_with_german_labels_and_descriptions() {
+    use crate::config_editor::catalogue;
+
+    let ui_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../svelo-desktop-ui");
+    let slint = fs::read_to_string(ui_dir.join("ui/settings_parts.slint")).unwrap();
+    let po = fs::read_to_string(ui_dir.join("lang/de/settings_view.po")).unwrap();
+    for key in ["adr_dir", "guards"] {
+        let needle = format!("if key == \"{key}\"");
+        let line = slint
+            .lines()
+            .find(|l| l.contains(&needle))
+            .unwrap_or_else(|| panic!("FieldLabels missing {key}"));
+        let label = line
+            .split_once("@tr(\"Settings\" => \"")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(l, _)| l)
+            .unwrap_or_else(|| panic!("FieldLabels {key} missing @tr(\"Settings\" => ...)"));
+        assert!(!label.is_empty(), "empty FieldLabels label for {key}");
+        let entry = format!("msgctxt \"Settings\"\nmsgid \"{label}\"\nmsgstr \"");
+        let (_, after) = po.split_once(&entry).unwrap_or_else(|| {
+            panic!("settings_view.po missing German Settings label for {label:?}")
+        });
+        let german = after.split_once('"').map(|(t, _)| t).unwrap_or("");
+        assert!(!german.is_empty(), "empty German label for {label:?}");
+    }
+
+    let (_dir, _, mut s) = project("");
+    s.texts = Texts::german();
+    s.add_entry("architecture.decisions");
+    let items = in_group(&mut s, Group::Architecture);
+
+    let adr = item(&items, "architecture.adr_dir");
+    let adr_eng = catalogue::field("architecture.adr_dir")
+        .expect("adr_dir in catalogue")
+        .description;
+    assert!(!adr.nested);
+    assert_eq!((adr.widget, adr.provenance, adr.can_reset), (4, 2, false));
+    assert_eq!(adr.label.as_str(), "adr_dir");
+    assert!(!adr.description.is_empty() && adr.description.as_str() != adr_eng);
+
+    let guards = item(&items, "architecture.decisions[0].guards");
+    let guards_eng = catalogue::field("architecture.decisions[].guards")
+        .expect("decisions[].guards in catalogue")
+        .description;
+    assert!(guards.nested);
+    assert_eq!(
+        (guards.widget, guards.provenance, guards.can_reset),
+        (5, 2, false)
+    );
+    assert_eq!(guards.label.as_str(), "guards");
+    assert!(!guards.description.is_empty() && guards.description.as_str() != guards_eng);
+}
+
+// SPEC: R6
+#[test]
+fn architecture_adr_dir_and_decision_guards_save_and_reset_in_form() {
+    let (dir, _, mut s) = project("");
+    let (adr, guards_path) = ("architecture.adr_dir", "architecture.decisions[0].guards");
+    let read_toml = || fs::read_to_string(config_file(dir.path())).unwrap();
+    s.edit(adr, "docs/adr");
+    s.add_entry("architecture.decisions");
+    s.edit(guards_path, "layer:domain\ndep:no-ui-to-db");
+    s.save();
+    assert!(read_toml().is_empty(), "incomplete decision blocks save");
+
+    s.edit("architecture.decisions[0].id", "ADR-0001");
+    s.edit("architecture.decisions[0].title", "Keep domain pure");
+    assert_eq!(s.errors(), 0, "{:?}", s.invalid);
+    let items = in_group(&mut s, Group::Architecture);
+    let a = item(&items, adr);
+    assert_eq!(
+        (a.text.as_str(), a.provenance, a.can_reset),
+        ("docs/adr", 1, true)
+    );
+    let g = item(&items, guards_path);
+    assert_eq!((g.lines, g.provenance, g.can_reset), (2, 1, true));
+
+    s.save();
+    assert!(s.save_error.is_empty() && !s.changed_on_disk);
+    let cfg: Config = toml::from_str(&read_toml()).expect("saved ADR TOML parses");
+    assert_eq!(cfg.architecture.adr_dir.as_deref(), Some("docs/adr"));
+    assert_eq!(
+        cfg.architecture.decisions[0].guards,
+        ["layer:domain", "dep:no-ui-to-db"]
+    );
+
+    s.reset(adr);
+    s.reset(guards_path);
+    s.save();
+    assert!(s.save_error.is_empty() && !s.changed_on_disk);
+    let cleared = read_toml();
+    assert!(
+        !cleared.contains("adr_dir") && !cleared.contains("guards"),
+        "{cleared}"
+    );
+    let cfg: Config = toml::from_str(&cleared).expect("reset ADR TOML parses");
+    assert_eq!(cfg.architecture.adr_dir, None);
+    assert!(cfg.architecture.decisions[0].guards.is_empty());
+
+    let items = in_group(&mut s, Group::Architecture);
+    let a = item(&items, adr);
+    assert_eq!((a.text.as_str(), a.provenance, a.can_reset), ("", 2, false));
+    let g = item(&items, guards_path);
+    assert_eq!(
+        (g.text.as_str(), g.lines, g.provenance, g.can_reset),
+        ("", 1, 2, false)
+    );
+}
+
+// SPEC: R6
+#[test]
+fn view_tab_chip_export_menu_offers_interactive_html_report() {
+    let ui_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../svelo-desktop-ui");
+    let panes = fs::read_to_string(ui_dir.join("ui/panes.slint")).unwrap();
+    let (_, after_chip) = panes
+        .split_once("component ViewTabChip")
+        .expect("ViewTabChip component in panes.slint");
+    let (chip_block, _) = after_chip
+        .split_once("\ncomponent ")
+        .expect("end of ViewTabChip component");
+    let (_, after_export) = chip_block
+        .split_once("title: @tr(\"Export\");")
+        .expect("Export submenu in ViewTabChip");
+    let (export_menu, _) = after_export
+        .split_once("touch := TouchArea")
+        .expect("end of ViewTabChip export menu");
+
+    let items: Vec<&str> = export_menu.split("MenuItem {").skip(1).collect();
+    let report_idx = items
+        .iter()
+        .position(|block| block.contains("title: @tr(\"Report…\");"))
+        .expect("Report… item in ViewTabChip export menu");
+    let html_item = items
+        .get(report_idx + 1)
+        .expect("item directly under Report… in ViewTabChip export menu");
+    assert!(
+        html_item.contains("title: @tr(\"Interactive HTML report…\");"),
+        "expected @tr(\"Interactive HTML report…\") directly under Report… in ViewTabChip, got:\n{html_item}"
+    );
+    assert!(
+        html_item.contains("activated =>") && html_item.contains("root.export(\"report-html\")"),
+        "expected root.export(\"report-html\") handler in ViewTabChip, got:\n{html_item}"
+    );
+
+    let export_po = fs::read_to_string(ui_dir.join("lang/de/export.po")).unwrap();
+    assert!(
+        export_po.contains("msgid \"Interactive HTML report…\"\nmsgstr \"Interaktiver"),
+        "expected German translation for Interactive HTML report… in export.po"
+    );
+}
