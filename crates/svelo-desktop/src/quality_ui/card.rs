@@ -50,6 +50,13 @@ pub struct Item {
     pub lines: Vec<Line>,
 }
 
+/// A structured label/value KPI tile rendered in a card's `Kind::Metrics` slot.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MetricItem {
+    pub label: String,
+    pub value: String,
+}
+
 /// A cohesion group button.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
@@ -66,11 +73,16 @@ pub struct Card {
     pub title: String,
     /// Full name shown on hover.
     pub full: String,
+    /// Optional status/severity badge in the card header.
+    pub badge: String,
+    /// Badge and optional left accent variant (`"danger"|"warning"|"accent"|"success"|""`).
+    pub badge_variant: String,
     /// Heading button (cohesion "Inspect groups" / "Selected").
     pub action: String,
     pub pressed: bool,
     pub items: Vec<Item>,
     pub metrics: Vec<String>,
+    pub metric_items: Vec<MetricItem>,
     pub groups: Vec<Group>,
     pub more_groups: bool,
 }

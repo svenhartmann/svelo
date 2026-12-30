@@ -6,7 +6,7 @@ use svelo_engine::analysis::{TestabilityFinding, TestabilityReport};
 use svelo_engine::core::Severity;
 use svelo_engine::core::display::one_line;
 
-use super::card::{Builder, Card, Kind};
+use super::card::{Builder, Card, Kind, MetricItem};
 use super::rows::{Scope, matches};
 use crate::tab_support::Texts;
 
@@ -33,32 +33,48 @@ pub fn rows<'a>(
         .collect()
 }
 
-/// KPI summary card with the real counts from [`TestabilityReport`] and its
-/// epistemic limitation note (never a synthetic score).
+/// KPI summary card with the real counts from [`TestabilityReport`], its
+/// clamped static test-association bar, and its epistemic limitation note
+/// (never a synthetic score).
 pub fn summary_card(lang: &Texts, nodes: &BTreeSet<String>, report: &TestabilityReport) -> Card {
     let mut b = Builder::new(lang, nodes, lang.t("Static testability summary"));
     b.card.key = "testability-summary".into();
-    b.push(
-        Kind::Text,
-        lang.f(
-            "Production modules: {total} · Modules with tests: {tested}",
-            &[
-                ("total", report.production_modules.to_string()),
-                ("tested", report.modules_with_tests.to_string()),
-            ],
-        ),
-    )
-    .push(
-        Kind::Text,
-        lang.f(
-            "Untested high fan-in: {untested} · High concrete fan-out: {coupled}",
-            &[
-                ("untested", report.untested_high_fan_in.to_string()),
-                ("coupled", report.high_concrete_fan_out.to_string()),
-            ],
-        ),
-    )
-    .push(Kind::Small, one_line(lang.t(&report.limitation)));
+    b.card.metric_items = vec![
+        MetricItem {
+            label: lang.t("Production modules").into(),
+            value: report.production_modules.to_string(),
+        },
+        MetricItem {
+            label: lang.t("Modules with tests").into(),
+            value: report.modules_with_tests.to_string(),
+        },
+        MetricItem {
+            label: lang.t("Untested high fan-in").into(),
+            value: report.untested_high_fan_in.to_string(),
+        },
+        MetricItem {
+            label: lang.t("High concrete fan-out").into(),
+            value: report.high_concrete_fan_out.to_string(),
+        },
+    ];
+    let share = if report.production_modules == 0 {
+        0.0
+    } else {
+        (report.modules_with_tests as f64 / report.production_modules.max(1) as f64).clamp(0.0, 1.0)
+    };
+    b.push(Kind::Metrics, "")
+        .push(
+            Kind::Muted,
+            lang.f(
+                "Static test association ({tested} / {total})",
+                &[
+                    ("tested", report.modules_with_tests.to_string()),
+                    ("total", report.production_modules.to_string()),
+                ],
+            ),
+        )
+        .bar(share)
+        .push(Kind::Small, one_line(lang.t(&report.limitation)));
     b.done()
 }
 
@@ -70,16 +86,21 @@ fn severity_label(lang: &Texts, severity: Severity) -> &str {
     }
 }
 
-/// One static testability finding card with rule, severity, message, path and
-/// optional graph-locate action.
+fn severity_variant(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error => "danger",
+        Severity::Warning => "warning",
+        Severity::Info => "accent",
+    }
+}
+
+/// One static testability finding card with clean rule title, severity badge,
+/// message, path and optional graph-locate action.
 pub fn finding_card(lang: &Texts, nodes: &BTreeSet<String>, finding: &TestabilityFinding) -> Card {
-    let level = severity_label(lang, finding.severity);
-    let mut b = Builder::new(
-        lang,
-        nodes,
-        format!("{} · {level}", one_line(&finding.rule)),
-    );
+    let mut b = Builder::new(lang, nodes, one_line(&finding.rule));
     b.card.key = finding.id.clone();
+    b.card.badge = severity_label(lang, finding.severity).into();
+    b.card.badge_variant = severity_variant(finding.severity).into();
     b.push(Kind::Text, one_line(&finding.message))
         .push(Kind::Path, one_line(&finding.node))
         .locate(Some(&finding.node));
@@ -174,7 +195,15 @@ mod tests {
 
     fn card_text(card: &Card) -> String {
         let mut parts = vec![card.title.clone()];
+        if !card.badge.is_empty() {
+            parts.push(card.badge.clone());
+        }
         parts.extend(card.metrics.iter().cloned());
+        parts.extend(
+            card.metric_items
+                .iter()
+                .map(|m| format!("{}: {}", m.label, m.value)),
+        );
         let plain = card.plain_text();
         if !plain.is_empty() {
             parts.push(plain);

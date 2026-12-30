@@ -29,7 +29,7 @@ use crate::model_sync::{sync_rows, sync_rows_with};
 use crate::tab_support::{self, Actions, Calls, TabState, Texts, index, model};
 use crate::ui::{
     AppWindow, QualityCard, QualityCell, QualityData, QualityGroup, QualityHeatRow, QualityItem,
-    QualityLine, QualityModel,
+    QualityLine, QualityMetric, QualityModel,
 };
 use inputs::Inputs;
 use notes::Section;
@@ -335,6 +335,8 @@ pub(crate) fn card_model(c: card::Card) -> QualityCard {
         key: c.key.into(),
         title: c.title.into(),
         full: c.full.into(),
+        badge: c.badge.into(),
+        badge_variant: c.badge_variant.into(),
         action: c.action.into(),
         pressed: c.pressed,
         items: model(c.items.into_iter().map(|i| QualityItem {
@@ -345,6 +347,10 @@ pub(crate) fn card_model(c: card::Card) -> QualityCard {
             lines: model(i.lines.into_iter().map(line_model)),
         })),
         metrics: model(c.metrics.into_iter().map(SharedString::from)),
+        metric_items: model(c.metric_items.into_iter().map(|m| QualityMetric {
+            label: m.label.into(),
+            value: m.value.into(),
+        })),
         groups: model(c.groups.into_iter().map(|g| QualityGroup {
             index: g.index as i32,
             label: g.label.into(),
@@ -361,6 +367,7 @@ pub(crate) fn adopt_card(old: &QualityCard, new: &mut QualityCard) {
         n.lines = sync_rows(&o.lines, n.lines.iter());
     });
     new.metrics = sync_rows(&old.metrics, new.metrics.iter());
+    new.metric_items = sync_rows(&old.metric_items, new.metric_items.iter());
     new.groups = sync_rows(&old.groups, new.groups.iter());
 }
 
