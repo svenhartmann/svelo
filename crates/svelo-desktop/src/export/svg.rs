@@ -152,6 +152,29 @@ impl Theme {
         cycle: "#F87171",
     };
 
+    pub const COCKPIT_LIGHT: Theme = Theme {
+        bg: "#F4F7FA",
+        panel: "#EBF0F6",
+        text: "#0F172A",
+        border: "#CFDCE8",
+        accent: "#0369A1",
+        edge: "#64748B",
+        incoming: "#0369A1",
+        outgoing: "#6D28D9",
+        cycle: "#B91C1C",
+    };
+    pub const COCKPIT_DARK: Theme = Theme {
+        bg: "#070B12",
+        panel: "#0A101B",
+        text: "#E8F0FA",
+        border: "#1C2E45",
+        accent: "#38BDF8",
+        edge: "#7E95B2",
+        incoming: "#38BDF8",
+        outgoing: "#A78BFA",
+        cycle: "#F87171",
+    };
+
     /// The theme the window shows (`Theme.family` and `Theme.dark` in Slint).
     pub fn of(family: i32, dark: bool) -> Theme {
         match (family, dark) {
@@ -159,6 +182,8 @@ impl Theme {
             (1, true) => Theme::SOLARIZED_DARK,
             (2, false) => Theme::GRAPHITE_LIGHT,
             (2, true) => Theme::GRAPHITE_DARK,
+            (3, false) => Theme::COCKPIT_LIGHT,
+            (3, true) => Theme::COCKPIT_DARK,
             (_, false) => Theme::LIGHT,
             (_, true) => Theme::DARK,
         }
@@ -351,13 +376,15 @@ mod tests {
         assert!(dark.contains("style=\"fill:#002B36\""), "{dark}");
     }
 
-    const VARIANTS: [(&str, i32, bool); 6] = [
+    const VARIANTS: [(&str, i32, bool); 8] = [
         ("standard-light", 0, false),
         ("standard-dark", 0, true),
         ("solarized-light", 1, false),
         ("solarized-dark", 1, true),
         ("graphite-light", 2, false),
         ("graphite-dark", 2, true),
+        ("cockpit-light", 3, false),
+        ("cockpit-dark", 3, true),
     ];
 
     fn ui_file(rel: &str) -> String {
@@ -833,7 +860,7 @@ mod tests {
 
     // SPEC: R1
     #[test]
-    fn all_six_theme_variants_meet_wcag_aa_and_match_theme_slint() {
+    fn all_eight_theme_variants_meet_wcag_aa_and_match_theme_slint() {
         assert!((contrast_ratio("#FFFFFF", "#000000") - 21.0).abs() < 1e-6);
         assert!((contrast_ratio("#777777", "#777777") - 1.0).abs() < 1e-6);
 

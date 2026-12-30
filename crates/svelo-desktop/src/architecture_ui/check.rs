@@ -1540,6 +1540,8 @@ fn cross_platform_and_multi_theme_matrix_renders_without_bleed() {
         (1, "solarized", true, "dark"),
         (2, "graphite", false, "light"),
         (2, "graphite", true, "dark"),
+        (3, "cockpit", false, "light"),
+        (3, "cockpit", true, "dark"),
     ];
     let mut reference_bgs: Option<ThemeBackgrounds> = None;
 
@@ -1560,7 +1562,7 @@ fn cross_platform_and_multi_theme_matrix_renders_without_bleed() {
         assert_eq!(
             distinct.len(),
             looks.len(),
-            "{platform_name}: all 6 (family, dark) themes must render distinct background pixels: {platform_bgs:?}"
+            "{platform_name}: all 8 (family, dark) themes must render distinct background pixels: {platform_bgs:?}"
         );
         if let Some(ref expected) = reference_bgs {
             assert_eq!(
@@ -1576,7 +1578,7 @@ fn cross_platform_and_multi_theme_matrix_renders_without_bleed() {
     let theme = page.global::<Theme>();
     assert_eq!(
         (theme.get_platform(), theme.get_family(), theme.get_dark()),
-        (0, 0, true),
+        (0, 3, true),
         "Theme global must be reset to defaults after matrix test"
     );
 }
