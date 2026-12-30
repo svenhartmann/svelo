@@ -737,8 +737,10 @@ msgstr "Keine Paketabhängigkeiten erfasst."
 msgid "{} packages total"
 msgstr "{} Pakete gesamt"
 
-msgid "{} cycle groups · {} back-edges"
-msgstr "{} Zyklusgruppen · {} Rückkanten"
+msgid "{0} back-edge"
+msgid_plural "{0} back-edges"
+msgstr[0] "{0} Rückkante"
+msgstr[1] "{0} Rückkanten"
 
 msgid "Top 8 of {} packages"
 msgstr "Top 8 von {} Paketen"

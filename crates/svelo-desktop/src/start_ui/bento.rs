@@ -23,14 +23,16 @@ use crate::ui::{StartBentoCell, StartBentoData, StartModel};
 /// Maximum packages shown in the miniature DSM heatmap before Top-8 reduction.
 pub const DSM_MAX_PACKAGES: usize = 8;
 
-const OUTER_RADIUS: f64 = 43.0;
-const MID_RADIUS: f64 = 32.0;
-const INNER_RADIUS: f64 = 21.0;
+const OUTER_RADIUS: f64 = 46.0;
+const MID_RADIUS: f64 = 37.0;
+const INNER_RADIUS: f64 = 29.0;
 
 const TREND_W: f64 = 250.0;
 const TREND_H: f64 = 48.0;
-const TREND_TOP: f64 = 4.0;
-const TREND_SPAN: f64 = 40.0;
+const TREND_PAD_X: f64 = 6.0;
+const TREND_TOP: f64 = 6.0;
+const TREND_SPAN: f64 = 36.0;
+const TREND_DOT_R: f64 = 3.6;
 
 /// One concentric telemetry ring in a 100 × 100 SVG viewbox.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -78,6 +80,7 @@ pub struct TrendArea {
     pub show_git_cta: bool,
     pub area_path: String,
     pub line_path: String,
+    pub dot_path: String,
     pub end_x: f32,
     pub end_y: f32,
     pub delta: String,
@@ -404,7 +407,15 @@ pub fn build_dsm_for_graph(graph: &Graph) -> DsmMiniature {
     build_dsm(&tree, None, "")
 }
 
-/// Build the closed area path, stroke path, endpoint, and delta from score snapshots.
+/// Closed SVG circle path centered at `(cx, cy)` with radius `r`.
+fn dot_path(cx: f64, cy: f64, r: f64) -> String {
+    let (top, bot) = (cy - r, cy + r);
+    format!(
+        "M {cx:.1} {top:.1} A {r:.1} {r:.1} 0 1 1 {cx:.1} {bot:.1} A {r:.1} {r:.1} 0 1 1 {cx:.1} {top:.1} Z"
+    )
+}
+
+/// Build the closed area path, stroke path, endpoint dot, and delta from score snapshots.
 pub fn build_trend(points: &[Point], locale: Locale) -> TrendArea {
     let valid: Vec<Point> = points
         .iter()
@@ -423,7 +434,7 @@ pub fn build_trend(points: &[Point], locale: Locale) -> TrendArea {
     let (min, max) = valid.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
         (lo.min(p.score), hi.max(p.score))
     });
-    let step = TREND_W / (valid.len() - 1) as f64;
+    let step = (TREND_W - 2.0 * TREND_PAD_X) / (valid.len() - 1) as f64;
     let map_y = |score: f64| {
         if max > min {
             TREND_TOP + (1.0 - (score - min) / (max - min)) * TREND_SPAN
@@ -434,7 +445,7 @@ pub fn build_trend(points: &[Point], locale: Locale) -> TrendArea {
     let coords: Vec<(f64, f64)> = valid
         .iter()
         .enumerate()
-        .map(|(i, p)| (i as f64 * step, map_y(p.score)))
+        .map(|(i, p)| (TREND_PAD_X + i as f64 * step, map_y(p.score)))
         .collect();
     let line_path = coords
         .iter()
@@ -445,14 +456,16 @@ pub fn build_trend(points: &[Point], locale: Locale) -> TrendArea {
         })
         .collect::<Vec<_>>()
         .join(" ");
+    let (start_x, _) = coords[0];
     let (end_x, end_y) = coords[coords.len() - 1];
-    let area_path = format!("{line_path} L {end_x:.1} {TREND_H:.1} L 0.0 {TREND_H:.1} Z");
+    let area_path = format!("{line_path} L {end_x:.1} {TREND_H:.1} L {start_x:.1} {TREND_H:.1} Z");
     let diff = last.score - first.score;
     TrendArea {
         has_trend: true,
         show_git_cta: false,
         area_path,
         line_path,
+        dot_path: dot_path(end_x, end_y, TREND_DOT_R),
         end_x: end_x as f32,
         end_y: end_y as f32,
         delta: signed(locale, diff, 1),
@@ -510,6 +523,7 @@ pub fn fill_with_dsm(
         trend_show_cta: trend.show_git_cta,
         trend_area: trend.area_path.into(),
         trend_line: trend.line_path.into(),
+        trend_dot: trend.dot_path.into(),
         trend_end_x: trend.end_x,
         trend_end_y: trend.end_y,
         trend_delta: trend.delta.into(),
