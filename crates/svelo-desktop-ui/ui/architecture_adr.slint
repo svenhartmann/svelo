@@ -1,0 +1,459 @@
+// Architecture tab, "ADR drift" (R4): Architecture Decision Records checked
+// against declared layers, dependency rules, fitness rules, and Cypher rules.
+import { Theme } from "theme.slint";
+import { Button, Badge, PageTitle, SectionHeading } from "widgets.slint";
+import { Fmt } from "format.slint";
+import { Fit } from "architecture_blocks.slint";
+
+export struct ArcAdrGuard {
+    guard: string,
+    status: string,
+    reason: string,
+    file: string,
+    line: int,
+    location: string,
+}
+
+export struct ArcAdr {
+    id: string,
+    title: string,
+    decision-status: string,
+    status: string,
+    adr-file: string,
+    guards: [ArcAdrGuard],
+}
+
+export struct ArcAdrReport {
+    configured: bool,
+    total: int,
+    enforced: int,
+    drifted: int,
+    paper-adr: int,
+    unmeasured: int,
+    superseded: int,
+    decisions: [ArcAdr],
+}
+
+component SummaryPill inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tint: Theme.text;
+    background: Theme.panel-2;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        width: parent.width;
+        padding: 10px;
+        spacing: 2px;
+        Text {
+            text: root.label;
+            color: Theme.muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.value;
+            color: root.tint;
+            font-size: Theme.font-section;
+            font-weight: Theme.weight-strong;
+        }
+    }
+}
+
+component GuardBox inherits Rectangle {
+    in property <ArcAdrGuard> guard;
+    in property <bool> narrow;
+    callback open-source(string, int);
+
+    pure function guard-label(s: string) -> string {
+        if s == "enforced" { return @tr("Enforced"); }
+        if s == "violated" { return @tr("Violated"); }
+        if s == "unmeasured" { return @tr("Unmeasured"); }
+        return @tr("Missing rule");
+    }
+
+    pure function guard-variant(s: string) -> string {
+        if s == "enforced" { return "success"; }
+        if s == "violated" || s == "missing_rule" { return "danger"; }
+        return "warning";
+    }
+
+    background: Theme.panel;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: (root.guard.status == "violated" || root.guard.status == "missing_rule") ? Theme.danger
+        : root.guard.status == "unmeasured" ? Theme.warning : Theme.border;
+    height: body.preferred-height;
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding: 8px;
+        spacing: 4px;
+
+        if !root.narrow: HorizontalLayout {
+            spacing: 6px;
+            Badge {
+                y: (parent.height - self.height) / 2;
+                text: root.guard-label(root.guard.status);
+                variant: root.guard-variant(root.guard.status);
+            }
+            Text {
+                text: root.guard.guard;
+                color: Theme.text;
+                font-size: Theme.font-mono;
+                font-family: Theme.mono-family;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+        }
+        if root.narrow: Fit {
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: start;
+                Badge {
+                    text: root.guard-label(root.guard.status);
+                    variant: root.guard-variant(root.guard.status);
+                }
+            }
+            Text {
+                text: root.guard.guard;
+                color: Theme.text;
+                font-size: Theme.font-mono;
+                font-family: Theme.mono-family;
+                wrap: word-wrap;
+            }
+        }
+
+        if root.guard.reason != "": Fit {
+            Text {
+                text: root.guard.reason;
+                color: Theme.muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+
+        if root.guard.location != "" && !root.narrow: HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.guard.location;
+                color: Theme.muted;
+                font-size: Theme.font-mono;
+                font-family: Theme.mono-family;
+                overflow: elide;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Button {
+                compact: true;
+                text: @tr("Open file");
+                clicked => { root.open-source(root.guard.file, root.guard.line); }
+            }
+        }
+        if root.guard.location != "" && root.narrow: Fit {
+            spacing: 4px;
+            Text {
+                text: root.guard.location;
+                color: Theme.muted;
+                font-size: Theme.font-mono;
+                font-family: Theme.mono-family;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    compact: true;
+                    text: @tr("Open file");
+                    clicked => { root.open-source(root.guard.file, root.guard.line); }
+                }
+            }
+        }
+    }
+}
+
+component AdrCard inherits Rectangle {
+    in property <ArcAdr> decision;
+    in property <bool> narrow;
+    callback open-source(string, int);
+
+    pure function status-label(s: string) -> string {
+        if s == "enforced" { return @tr("Enforced"); }
+        if s == "drifted" { return @tr("Drifted"); }
+        if s == "paper_adr" { return @tr("Paper ADR"); }
+        if s == "unmeasured" { return @tr("Unmeasured"); }
+        return @tr("Superseded");
+    }
+
+    pure function status-variant(s: string) -> string {
+        if s == "enforced" { return "success"; }
+        if s == "drifted" { return "danger"; }
+        if s == "paper_adr" || s == "unmeasured" { return "warning"; }
+        return "neutral";
+    }
+
+    property <string> heading: root.decision.id != "" && root.decision.title != ""
+        ? root.decision.id + " — " + root.decision.title
+        : (root.decision.title != "" ? root.decision.title : root.decision.id);
+
+    background: Theme.panel-2;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.decision.status == "drifted" ? Theme.danger
+        : root.decision.status == "enforced" ? Theme.success
+        : (root.decision.status == "paper_adr" || root.decision.status == "unmeasured") ? Theme.warning
+        : Theme.border;
+    height: body.preferred-height;
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding: 12px;
+        spacing: 8px;
+
+        if !root.narrow: Fit {
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.heading;
+                    color: Theme.text;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-strong;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                if root.decision.decision-status != "": Badge {
+                    y: (parent.height - self.height) / 2;
+                    text: root.decision.decision-status;
+                    variant: "neutral";
+                }
+                Badge {
+                    y: (parent.height - self.height) / 2;
+                    text: root.status-label(root.decision.status);
+                    variant: root.status-variant(root.decision.status);
+                }
+                if root.decision.adr-file != "": Button {
+                    y: (parent.height - self.height) / 2;
+                    compact: true;
+                    text: @tr("Open ADR");
+                    clicked => { root.open-source(root.decision.adr-file, 1); }
+                }
+            }
+        }
+        if root.narrow: Fit {
+            spacing: 6px;
+            Text {
+                text: root.heading;
+                color: Theme.text;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-strong;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                Badge {
+                    text: root.status-label(root.decision.status);
+                    variant: root.status-variant(root.decision.status);
+                }
+                if root.decision.decision-status != "": Badge {
+                    text: root.decision.decision-status;
+                    variant: "neutral";
+                }
+            }
+            if root.decision.adr-file != "": HorizontalLayout {
+                alignment: start;
+                Button {
+                    compact: true;
+                    text: @tr("Open ADR");
+                    clicked => { root.open-source(root.decision.adr-file, 1); }
+                }
+            }
+        }
+
+        if root.decision.guards.length == 0: Fit {
+            Text {
+                text: @tr("No guards declared for this decision.");
+                color: Theme.muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+        if root.decision.guards.length > 0: Fit {
+            spacing: 6px;
+            SectionHeading { text: @tr("Guards"); }
+            for g in root.decision.guards: Fit {
+                GuardBox {
+                    guard: g;
+                    narrow: root.narrow;
+                    open-source(file, line) => { root.open-source(file, line); }
+                }
+            }
+        }
+    }
+}
+
+export component AdrPanel inherits Rectangle {
+    in property <ArcAdrReport> adr;
+    in property <bool> narrow;
+    callback open-settings();
+    callback open-source(string, int);
+
+    background: Theme.panel;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: body.preferred-height;
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding-left: root.narrow ? Theme.page-pad : 30px;
+        padding-right: root.narrow ? Theme.page-pad : 30px;
+        padding-top: 26px;
+        padding-bottom: 24px;
+        spacing: 16px;
+
+        if !root.narrow: Fit {
+            HorizontalLayout {
+                spacing: 10px;
+                PageTitle {
+                    horizontal-stretch: 1;
+                    text: @tr("ADR drift");
+                    sub: @tr("Architecture Decision Records checked against declared layers, dependency rules, and fitness rules.");
+                }
+                VerticalLayout {
+                    alignment: start;
+                    Button {
+                        compact: true;
+                        primary: true;
+                        text: @tr("Edit in Settings");
+                        clicked => { root.open-settings(); }
+                    }
+                }
+            }
+        }
+        if root.narrow: Fit {
+            spacing: 10px;
+            PageTitle {
+                text: @tr("ADR drift");
+                sub: @tr("Architecture Decision Records checked against declared layers, dependency rules, and fitness rules.");
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    compact: true;
+                    primary: true;
+                    text: @tr("Edit in Settings");
+                    clicked => { root.open-settings(); }
+                }
+            }
+        }
+
+        if !root.narrow: HorizontalLayout {
+            spacing: 10px;
+            SummaryPill {
+                label: @tr("Enforced");
+                value: Fmt.int(root.adr.enforced);
+                tint: root.adr.enforced > 0 ? Theme.success : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("Drifted");
+                value: Fmt.int(root.adr.drifted);
+                tint: root.adr.drifted > 0 ? Theme.danger : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("Paper ADRs");
+                value: Fmt.int(root.adr.paper-adr);
+                tint: root.adr.paper-adr > 0 ? Theme.warning : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("Unmeasured");
+                value: Fmt.int(root.adr.unmeasured);
+                tint: root.adr.unmeasured > 0 ? Theme.warning : Theme.muted;
+            }
+            SummaryPill {
+                label: @tr("Superseded");
+                value: Fmt.int(root.adr.superseded);
+                tint: Theme.muted;
+            }
+        }
+        if root.narrow: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                SummaryPill {
+                    label: @tr("Enforced");
+                    value: Fmt.int(root.adr.enforced);
+                    tint: root.adr.enforced > 0 ? Theme.success : Theme.muted;
+                }
+                SummaryPill {
+                    label: @tr("Drifted");
+                    value: Fmt.int(root.adr.drifted);
+                    tint: root.adr.drifted > 0 ? Theme.danger : Theme.muted;
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                SummaryPill {
+                    label: @tr("Paper ADRs");
+                    value: Fmt.int(root.adr.paper-adr);
+                    tint: root.adr.paper-adr > 0 ? Theme.warning : Theme.muted;
+                }
+                SummaryPill {
+                    label: @tr("Unmeasured");
+                    value: Fmt.int(root.adr.unmeasured);
+                    tint: root.adr.unmeasured > 0 ? Theme.warning : Theme.muted;
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                SummaryPill {
+                    label: @tr("Superseded");
+                    value: Fmt.int(root.adr.superseded);
+                    tint: Theme.muted;
+                }
+            }
+        }
+
+        if !root.adr.configured: Fit {
+            Rectangle {
+                background: Theme.panel-2;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.border;
+                height: empty-body.preferred-height;
+                empty-body := VerticalLayout {
+                    width: parent.width;
+                    padding: 14px;
+                    spacing: 8px;
+                    Text {
+                        text: @tr("No architecture decisions are configured yet. Set architecture.adr_dir or add [[architecture.decisions]] with guards in Settings → Architecture to track ADR drift.");
+                        color: Theme.muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            compact: true;
+                            text: @tr("Configure ADRs in Settings");
+                            clicked => { root.open-settings(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        for d in root.adr.decisions: Fit {
+            AdrCard {
+                decision: d;
+                narrow: root.narrow;
+                open-source(file, line) => { root.open-source(file, line); }
+            }
+        }
+    }
+}

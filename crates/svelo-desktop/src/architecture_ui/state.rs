@@ -13,7 +13,7 @@ use svelo_engine::report::Arc42Document;
 use svelo_engine::report::arc42_file::MARKER;
 
 use super::visual::{self, Kind, Map, MapState, RELATIONS_PAGE};
-use super::{catalogue, edit, fitness, goals, target};
+use super::{adr_drift, catalogue, edit, fitness, goals, target};
 use crate::documents::{self, DocId};
 use crate::tab_support::Texts;
 use crate::ui::AppWindow;
@@ -36,6 +36,9 @@ pub struct ArchitectureState {
     /// Quality goal assessments and whether the Quality goals page is open.
     pub(super) goals: Vec<svelo_engine::core::GoalAssessment>,
     pub(super) goals_open: bool,
+    /// ADR-to-code drift report and whether the ADR drift page is open.
+    pub(super) adr_drift: svelo_engine::core::AdrDriftReport,
+    pub(super) adr_open: bool,
     pub(super) model: SourceModel,
     pub(super) deps: Vec<(usize, usize)>,
     pub(super) calls: Vec<(usize, usize)>,
@@ -105,6 +108,8 @@ pub(super) fn build_from(
         fitness_open: false,
         goals: goals::evaluate(root, config, &graph, report),
         goals_open: false,
+        adr_drift: adr_drift::evaluate(root, config, &graph, report),
+        adr_open: false,
         graph,
         doc,
         model,
@@ -160,16 +165,30 @@ pub(super) fn snapshot_overrides(s: &mut ArchitectureState) {
         }
     }
     // `SVELO_DESKTOP_ARC_GOALS=1` opens the quality goals page.
-    if std::env::var("SVELO_DESKTOP_ARC_GOALS").is_ok_and(|v| !v.is_empty() && v != "0") {
+    if env_flag("SVELO_DESKTOP_ARC_GOALS") {
         s.goals_open = true;
         s.catalogue = false;
         s.target_open = false;
         s.fitness_open = false;
+        s.adr_open = false;
+    }
+    // `SVELO_DESKTOP_ARC_ADR=1` opens the ADR drift page.
+    if env_flag("SVELO_DESKTOP_ARC_ADR") {
+        s.adr_open = true;
+        s.catalogue = false;
+        s.target_open = false;
+        s.fitness_open = false;
+        s.goals_open = false;
     }
     if let Ok(name) = std::env::var("SVELO_DESKTOP_ARC_SCOPE") {
         s.maps[Kind::Dependencies as usize].scope =
             s.graph.nodes.iter().position(|n| n.name == name);
     }
+}
+
+#[cfg(feature = "snapshot")]
+fn env_flag(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|v| !v.is_empty() && v != "0")
 }
 
 #[cfg(not(feature = "snapshot"))]

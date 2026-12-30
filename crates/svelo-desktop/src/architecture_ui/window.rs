@@ -13,7 +13,7 @@ use crate::kpi;
 use crate::tab_support::Texts;
 use crate::ui::{ArcFigure, ArchitectureModel};
 
-/// Initial model fields for the side pages (target, fitness, quality goals).
+/// Initial model fields for the side pages (target, fitness, quality goals, ADR drift).
 fn base_model(s: &ArchitectureState) -> ArchitectureModel {
     ArchitectureModel {
         target_view: s.target_open,
@@ -31,6 +31,12 @@ fn base_model(s: &ArchitectureState) -> ArchitectureModel {
         goals_view: s.goals_open,
         goals: if s.goals_open {
             super::goals::build_model(&s.config, &s.goals, &s.report)
+        } else {
+            Default::default()
+        },
+        adr_view: s.adr_open,
+        adr: if s.adr_open {
+            super::adr_drift::build_model(&s.root, &s.config, &s.adr_drift, &s.report)
         } else {
             Default::default()
         },
@@ -89,7 +95,7 @@ pub(super) fn model(s: &ArchitectureState, texts: &Texts) -> ArchitectureModel {
     m.figure_error = s.figure_error.as_str().into();
     s.editor.fill(&mut m);
     // Side pages show no chapter; unsaved chapter changes keep the save bar.
-    m.editing &= !s.catalogue && !s.target_open && !s.fitness_open && !s.goals_open;
+    m.editing &= !s.catalogue && !s.target_open && !s.fitness_open && !s.goals_open && !s.adr_open;
     m
 }
 

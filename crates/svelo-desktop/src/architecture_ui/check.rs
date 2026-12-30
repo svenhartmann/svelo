@@ -264,9 +264,54 @@ fn goals_model() -> ArchitectureModel {
     }
 }
 
-/// The page with `model`, its chapter tabs (0 the text, 1 the diagrams)
-/// and the quality goals page (2) drawn one after the other.
-fn render(model: ArchitectureModel) -> [Vec<PremultipliedRgbaColor>; 3] {
+/// ADR drift view populated with long titles, statuses, and guards.
+fn adr_model() -> ArchitectureModel {
+    let adr = ArcAdr {
+        id: "ADR-0042".into(),
+        title: "Keep domain models isolated from infrastructure adapters across crates".into(),
+        decision_status: "accepted".into(),
+        status: "drifted".into(),
+        adr_file: "docs/adr/0042-domain-isolation.md".into(),
+        guards: rows(vec![
+            ArcAdrGuard {
+                guard: "layer:domain".into(),
+                status: "violated".into(),
+                reason: LONG.into(),
+                file: "crates/svelo-engine/src/adr_drift.rs".into(),
+                line: 42,
+                location: "crates/svelo-engine/src/adr_drift.rs:42".into(),
+            },
+            ArcAdrGuard {
+                guard: "rule:clean-architecture/no-cycles".into(),
+                status: "missing_rule".into(),
+                reason: "Rule not enabled in config".into(),
+                file: SharedString::new(),
+                line: 1,
+                location: SharedString::new(),
+            },
+        ]),
+    };
+    ArchitectureModel {
+        state: 1,
+        chapters: model().chapters,
+        adr_view: true,
+        adr: ArcAdrReport {
+            configured: true,
+            total: 1,
+            enforced: 0,
+            drifted: 1,
+            paper_adr: 0,
+            unmeasured: 0,
+            superseded: 0,
+            decisions: rows(vec![adr]),
+        },
+        ..Default::default()
+    }
+}
+
+/// The page with `model`, its chapter tabs (0 the text, 1 the diagrams),
+/// the quality goals page (2), and the ADR drift page (3) drawn in sequence.
+fn render(model: ArchitectureModel) -> [Vec<PremultipliedRgbaColor>; 4] {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     window.set_size(PhysicalSize::new(W as u32, H as u32));
     slint::platform::set_platform(Box::new(Pixels(window.clone()))).expect("platform");
@@ -283,7 +328,9 @@ fn render(model: ArchitectureModel) -> [Vec<PremultipliedRgbaColor>; 3] {
     };
     page.global::<ArchitectureData>().set_model(goals_model());
     let goals_buf = frame(&window);
-    [text_buf, diag_buf, goals_buf]
+    page.global::<ArchitectureData>().set_model(adr_model());
+    let adr_buf = frame(&window);
+    [text_buf, diag_buf, goals_buf, adr_buf]
 }
 
 /// Asserts that nothing is drawn in the gap between the chapter panel's
