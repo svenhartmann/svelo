@@ -18,6 +18,8 @@ mod figure;
 mod fitness;
 mod follow;
 mod goals;
+#[cfg(test)]
+mod goals_cockpit_tests;
 mod markdown;
 mod mermaid;
 mod rich;
