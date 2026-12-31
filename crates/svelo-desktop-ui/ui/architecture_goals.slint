@@ -86,6 +86,7 @@ component SummaryPill inherits Rectangle {
     clip: true;
     horizontal-stretch: 1;
     preferred-width: 0px;
+    min-width: 0px;
     preferred-height: body.preferred-height;
     min-height: body.preferred-height;
     Rectangle {
@@ -444,7 +445,7 @@ component GoalCard inherits Rectangle {
         return Theme.border;
     }
 
-    property <int> source-cols: root.narrow ? 1 : 2;
+    property <int> source-cols: root.tight ? 1 : 2;
 
     background: Theme.panel;
     border-radius: Theme.radius;
@@ -498,7 +499,7 @@ component GoalCard inherits Rectangle {
                         font-weight: Theme.weight-strong;
                         wrap: word-wrap;
                     }
-                    if !root.narrow: HorizontalLayout {
+                    if !root.tight: HorizontalLayout {
                         alignment: start;
                         spacing: 6px;
                         Badge {
@@ -516,7 +517,7 @@ component GoalCard inherits Rectangle {
                     }
                 }
             }
-            if root.narrow: HorizontalLayout {
+            if root.tight: HorizontalLayout {
                 alignment: start;
                 spacing: 6px;
                 Badge {
@@ -528,7 +529,7 @@ component GoalCard inherits Rectangle {
                     variant: "neutral";
                 }
             }
-            if root.narrow && root.goal.enforce: HorizontalLayout {
+            if root.tight && root.goal.enforce: HorizontalLayout {
                 alignment: start;
                 Badge { text: @tr("Enforced"); variant: "p1"; }
             }
@@ -679,27 +680,30 @@ component GoalCard inherits Rectangle {
         if root.goal.source-items.length > 0: Fit {
             spacing: 6px;
             SectionHeading { text: @tr("Evidence sources"); }
-            if !root.narrow: Fit {
+            if !root.tight: Fit {
                 spacing: 6px;
                 for r in floor((root.goal.source-items.length + root.source-cols - 1) / root.source-cols): HorizontalLayout {
                     spacing: 6px;
                     SourcePill {
                         horizontal-stretch: 1;
                         preferred-width: 0px;
+                        min-width: 0px;
                         source: root.goal.source-items[r * root.source-cols];
                     }
                     if r * root.source-cols + 1 < root.goal.source-items.length: SourcePill {
                         horizontal-stretch: 1;
                         preferred-width: 0px;
+                        min-width: 0px;
                         source: root.goal.source-items[r * root.source-cols + 1];
                     }
                     if r * root.source-cols + 1 >= root.goal.source-items.length: Rectangle {
                         horizontal-stretch: 1;
                         preferred-width: 0px;
+                        min-width: 0px;
                     }
                 }
             }
-            if root.narrow: Fit {
+            if root.tight: Fit {
                 spacing: 6px;
                 for src in root.goal.source-items: Fit {
                     SourcePill { source: src; }
@@ -752,23 +756,34 @@ export component GoalsPanel inherits Rectangle {
     callback open-settings();
     callback open-source(string, int);
 
-    property <bool> two-col: !root.narrow && root.goals.goals.length > 1;
+    property <bool> compact-panel: root.narrow || root.width < 660px;
+    property <bool> stack-chrome: root.narrow || root.width < 560px;
+    property <bool> two-col: !root.narrow && root.width >= 860px && root.goals.goals.length > 1;
 
     background: Theme.panel;
     border-radius: 12px;
     border-width: 1px;
     border-color: Theme.border;
+    min-width: 0px;
+    preferred-width: 0px;
+    max-width: 100000px;
+    horizontal-stretch: 1;
     height: body.preferred-height;
 
-    body := VerticalLayout {
+    Rectangle {
+        x: 0px;
+        y: 0px;
         width: parent.width;
-        padding-left: root.narrow ? Theme.page-pad : 30px;
-        padding-right: root.narrow ? Theme.page-pad : 30px;
+        height: parent.height;
+        body := VerticalLayout {
+        width: parent.width;
+        padding-left: root.compact-panel ? Theme.page-pad : 30px;
+        padding-right: root.compact-panel ? Theme.page-pad : 30px;
         padding-top: 26px;
         padding-bottom: 24px;
         spacing: 16px;
 
-        if !root.narrow: Fit {
+        if !root.stack-chrome: Fit {
             HorizontalLayout {
                 spacing: 10px;
                 PageTitle {
@@ -787,7 +802,7 @@ export component GoalsPanel inherits Rectangle {
                 }
             }
         }
-        if root.narrow: Fit {
+        if root.stack-chrome: Fit {
             spacing: 10px;
             PageTitle {
                 text: @tr("Quality goals");
@@ -804,7 +819,7 @@ export component GoalsPanel inherits Rectangle {
             }
         }
 
-        if !root.narrow: HorizontalLayout {
+        if !root.stack-chrome: HorizontalLayout {
             spacing: 10px;
             SummaryPill {
                 label: @tr("Goals");
@@ -827,7 +842,7 @@ export component GoalsPanel inherits Rectangle {
                 tint: root.goals.unassessed-count > 0 ? Theme.warning : Theme.muted;
             }
         }
-        if root.narrow: VerticalLayout {
+        if root.stack-chrome: VerticalLayout {
             spacing: 8px;
             HorizontalLayout {
                 spacing: 8px;
@@ -890,25 +905,44 @@ export component GoalsPanel inherits Rectangle {
             spacing: 14px;
             for r in floor((root.goals.goals.length + 1) / 2): HorizontalLayout {
                 spacing: 14px;
-                GoalCard {
+                Rectangle {
                     horizontal-stretch: 1;
                     preferred-width: 0px;
-                    goal: root.goals.goals[r * 2];
-                    narrow: false;
-                    compact-card: true;
-                    open-source(file, line) => { root.open-source(file, line); }
+                    min-width: 0px;
+                    preferred-height: left-card.preferred-height;
+                    min-height: left-card.preferred-height;
+                    left-card := GoalCard {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        goal: root.goals.goals[r * 2];
+                        narrow: false;
+                        compact-card: true;
+                        open-source(file, line) => { root.open-source(file, line); }
+                    }
                 }
-                if r * 2 + 1 < root.goals.goals.length: GoalCard {
+                if r * 2 + 1 < root.goals.goals.length: Rectangle {
                     horizontal-stretch: 1;
                     preferred-width: 0px;
-                    goal: root.goals.goals[r * 2 + 1];
-                    narrow: false;
-                    compact-card: true;
-                    open-source(file, line) => { root.open-source(file, line); }
+                    min-width: 0px;
+                    preferred-height: right-card.preferred-height;
+                    min-height: right-card.preferred-height;
+                    right-card := GoalCard {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        goal: root.goals.goals[r * 2 + 1];
+                        narrow: false;
+                        compact-card: true;
+                        open-source(file, line) => { root.open-source(file, line); }
+                    }
                 }
                 if r * 2 + 1 >= root.goals.goals.length: Rectangle {
                     horizontal-stretch: 1;
                     preferred-width: 0px;
+                    min-width: 0px;
                 }
             }
         }
@@ -918,10 +952,11 @@ export component GoalsPanel inherits Rectangle {
                 GoalCard {
                     goal: g;
                     narrow: root.narrow;
-                    compact-card: root.narrow;
+                    compact-card: root.narrow || root.width < 520px;
                     open-source(file, line) => { root.open-source(file, line); }
                 }
             }
         }
+    }
     }
 }
