@@ -645,3 +645,6 @@ msgstr "Rückwirkende Git-Architekturhistorie rein lesend erfassen, ohne Working
 
 msgid "Bisect Git history read-only to find which commit introduced a cycle, layer violation or shared table."
 msgstr "Git-Historie rein lesend per Bisect durchsuchen, um den einführenden Commit für einen Zyklus, Schichtenverstoß oder eine geteilte Tabelle zu finden."
+
+msgid "Quick jump: press ⌘K on macOS or Ctrl+K on Windows/Linux to open the command palette for views, modules, and actions."
+msgstr "Schnellsprung: ⌘K unter macOS oder Ctrl+K unter Windows/Linux öffnet die Befehlspalette für Ansichten, Module und Aktionen."

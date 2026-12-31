@@ -1,0 +1,250 @@
+// Global Cmd+K / Ctrl+K command palette modal overlay (R2):
+// centered modal card with search input, category badges ("view", "module",
+// "action"), keyboard navigation (Up/Down/Enter/Escape), click selection,
+// backdrop dismiss, and accessibility roles/labels.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Badge, Button, Icon, Icons } from "widgets.slint";
+import { LineInput } from "field_menu.slint";
+
+export struct PaletteItem {
+    label: string,
+    detail: string,
+    kind: string,
+    badge: string,
+}
+
+export global CommandPaletteData {
+    in-out property <bool> open: false;
+    in-out property <string> query: "";
+    in-out property <int> selected: 0;
+    in-out property <[PaletteItem]> items;
+    callback close();
+    callback query-changed(string);
+    callback move-selection(int);
+    callback execute(int);
+}
+
+component PaletteRow inherits Rectangle {
+    in property <PaletteItem> item;
+    in property <bool> selected;
+    callback activate();
+
+    height: 40px;
+    border-radius: Theme.radius-sm;
+    background: root.selected ? Theme.accent.with-alpha(0.16)
+        : row-touch.has-hover ? Theme.panel-2 : transparent;
+    border-width: root.selected ? 1px : 0px;
+    border-color: root.selected ? Theme.accent.with-alpha(0.45) : transparent;
+    accessible-role: list-item;
+    accessible-label: root.item.label;
+    animate background, border-color { duration: 80ms; }
+
+    if root.selected: Rectangle {
+        x: 0px;
+        y: 6px;
+        width: 3px;
+        height: parent.height - 12px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+
+    row-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        Icon {
+            icon: root.item.kind == "view" ? Icons.start
+                : root.item.kind == "module" ? Icons.package
+                : Icons.command;
+            tint: root.selected ? Theme.accent : Theme.muted;
+            width: 15px;
+            height: 15px;
+            y: (parent.height - self.height) / 2;
+        }
+
+        Text {
+            text: root.item.label;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: root.selected ? Theme.weight-strong : Theme.weight-regular;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: root.item.detail == "" ? 1 : 0;
+        }
+
+        if root.item.detail != "": Text {
+            text: root.item.detail;
+            color: Theme.muted;
+            font-family: Theme.mono-family;
+            font-size: Theme.font-caption;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        Badge {
+            y: (parent.height - self.height) / 2;
+            text: root.item.badge;
+            variant: root.item.kind == "view" ? "accent"
+                : root.item.kind == "module" ? "success"
+                : root.item.kind == "action" ? "neutral" : "neutral";
+        }
+    }
+}
+
+export component CommandPalette inherits Rectangle {
+    background: Theme.shadow;
+    accessible-role: none;
+
+    property <int> sel: CommandPaletteData.selected;
+    changed sel => {
+        if (self.sel * 42px < -results.content-y) {
+            results.content-y = -self.sel * 42px;
+        } else if ((self.sel + 1) * 42px > -results.content-y + results.visible-height) {
+            results.content-y = min(0px, results.visible-height - (self.sel + 1) * 42px);
+        }
+    }
+
+    // Clicking the backdrop outside the card dismisses the overlay.
+    TouchArea {
+        clicked => { CommandPaletteData.close(); }
+    }
+
+    card := Rectangle {
+        x: (root.width - self.width) / 2;
+        y: min(84px, max(20px, (root.height - self.height) / 5));
+        width: min(580px, root.width - 32px);
+        height: min(460px, root.height - 48px);
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: Theme.shadow;
+        accessible-role: groupbox;
+        accessible-label: @tr("Command palette");
+
+        // Absorb clicks inside the modal card so they do not hit the backdrop.
+        TouchArea { }
+
+        keys := FocusScope {
+            width: parent.width;
+            height: parent.height;
+            forward-focus: search-input;
+            init => { search-input.focus(); }
+            capture-key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    CommandPaletteData.close();
+                    return accept;
+                }
+                if (event.text == Key.UpArrow) {
+                    CommandPaletteData.move-selection(-1);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    CommandPaletteData.move-selection(1);
+                    return accept;
+                }
+                if (event.text == Key.Return) {
+                    CommandPaletteData.execute(CommandPaletteData.selected);
+                    return accept;
+                }
+                reject
+            }
+
+            VerticalLayout {
+                HorizontalLayout {
+                    height: 48px;
+                    padding-left: 14px;
+                    padding-right: 10px;
+                    spacing: 10px;
+
+                    Icon {
+                        icon: Icons.search;
+                        tint: Theme.accent;
+                        width: 16px;
+                        height: 16px;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    search-input := LineInput {
+                        horizontal-stretch: 1;
+                        text <=> CommandPaletteData.query;
+                        placeholder: @tr("Jump to view, module, or action…");
+                        font-size: Theme.font-body;
+                        edited(t) => { CommandPaletteData.query-changed(t); }
+                    }
+
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        compact: true;
+                        icon: Icons.close;
+                        tip: @tr("Close");
+                        clicked => { CommandPaletteData.close(); }
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+
+                results := ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        padding: 6px;
+                        spacing: 2px;
+                        alignment: start;
+
+                        if CommandPaletteData.items.length == 0: Rectangle {
+                            height: 64px;
+                            Text {
+                                text: @tr("No matching views, modules, or actions.");
+                                color: Theme.muted;
+                                font-size: Theme.font-small;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        for item[i] in CommandPaletteData.items: PaletteRow {
+                            item: item;
+                            selected: i == CommandPaletteData.selected;
+                            activate => { CommandPaletteData.execute(i); }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+
+                Rectangle {
+                    height: 30px;
+                    background: Theme.panel-2;
+                    border-bottom-left-radius: Theme.radius;
+                    border-bottom-right-radius: Theme.radius;
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text {
+                            text: @tr("↑↓ navigate · Enter open · Esc close");
+                            color: Theme.muted;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -116,6 +116,7 @@ pub fn wire(ui: &AppWindow) {
     route_app_quit();
     crate::settings_view_ui::wire(ui);
     crate::graph_panels_ui::wire(ui);
+    crate::command_palette::wire(ui);
 }
 
 /// File → Save: everything unsaved in the active project; the notice
