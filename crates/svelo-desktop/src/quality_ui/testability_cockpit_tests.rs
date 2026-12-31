@@ -1126,3 +1126,119 @@ fn histogram_bars_and_threshold_divider_align_symmetrically_within_padded_plot()
         assert_histogram_plot_alignment(&h, w);
     }
 }
+
+fn assert_triage_rule_not_elided(
+    h: &CockpitHarness,
+    alt_model: &QualityModel,
+    base_model: &QualityModel,
+    platform: i32,
+    w: usize,
+) {
+    let buf_a = h.frame(w, 1000);
+    let cell = h
+        .visible(RULE_HIGH_CONCRETE_FAN_OUT)
+        .unwrap_or_else(|| panic!("p={platform} w={w}: missing visible rule cell"));
+    let (cp, cs) = (cell.absolute_position(), cell.size());
+    let (x0, y0, rw, rh) = (
+        cp.x.floor() as usize,
+        cp.y.floor() as usize,
+        cs.width.floor() as usize,
+        cs.height.floor() as usize,
+    );
+    h.ui.global::<QualityData>().set_model(alt_model.clone());
+    let buf_b = h.frame(w, 1000);
+    h.ui.global::<QualityData>().set_model(base_model.clone());
+    let _ = h.frame(w, 1000);
+
+    let differs = (0..rh).any(|dy| {
+        let start = (y0 + dy) * w + x0;
+        buf_a[start..start + rw]
+            .iter()
+            .zip(&buf_b[start..start + rw])
+            .any(|(a, b)| (a.red, a.green, a.blue) != (b.red, b.green, b.blue))
+    });
+    assert!(
+        differs,
+        "p={platform} w={w}: rule `{RULE_HIGH_CONCRETE_FAN_OUT}` elided in {rw}px cell (0 differing pixels vs mutated tail)"
+    );
+    let min_mono_w =
+        RULE_HIGH_CONCRETE_FAN_OUT.len() as f32 * if platform == 0 { 11.0 } else { 12.0 } * 0.62;
+    assert!(
+        cs.width >= min_mono_w,
+        "p={platform} w={w}: rule cell {:.1}px < {min_mono_w:.1}px mono min for `{RULE_HIGH_CONCRETE_FAN_OUT}`",
+        cs.width
+    );
+    if w >= 960 {
+        let hdr = h.visible("Rule").expect("Rule column header");
+        let (hp, hs) = (hdr.absolute_position(), hdr.size());
+        assert!(
+            (hp.x - cp.x).abs() <= 0.5 && (hs.width - cs.width).abs() <= 0.5,
+            "p={platform} w={w}: Rule header ({:.1},{:.1}) != cell ({:.1},{:.1})",
+            hp.x,
+            hs.width,
+            cp.x,
+            cs.width
+        );
+        let node = h.visible("crates/app/src/coupled_module.rs").expect("node");
+        let ratio = h.visible("fan-out 15 / 12").expect("ratio");
+        assert!(
+            node.size().width >= 200.0
+                && node.absolute_position().x + node.size().width < cp.x
+                && cp.x + cs.width < ratio.absolute_position().x,
+            "p={platform} w={w}: crowded/overlapping triage columns"
+        );
+    }
+    let top = h.visible("0-3").expect("0-3").absolute_position().y - 60.0;
+    for (txt, elem) in h.visible_texts_below(top) {
+        let right = elem.absolute_position().x + elem.size().width;
+        assert!(
+            right <= w as f32 - 8.0,
+            "p={platform} w={w}: overflow on {txt:?}: right={right:.1}"
+        );
+    }
+}
+
+// SPEC: R6
+#[test]
+fn triage_rule_column_fits_full_rule_id_without_truncation_across_platforms_and_widths() {
+    let node = "crates/app/src/coupled_module.rs";
+    let f1 = sample_finding(
+        RULE_HIGH_CONCRETE_FAN_OUT,
+        node,
+        "15 concrete deps (>= 12)",
+        Some(15),
+        Some(12),
+    );
+    let mut f1_alt = f1.clone();
+    f1_alt.rule = "testability-high-concrete-fan-ouW".into();
+    let f2 = sample_finding(
+        RULE_UNTESTED_MODULE,
+        "crates/core/src/untested.rs",
+        "fan-in 6 (>= 4)",
+        Some(6),
+        Some(4),
+    );
+    let nodes = BTreeSet::from([node.to_string(), f2.node.clone()]);
+    let mk = |first: TestabilityFinding| {
+        let r = sample_report([40, 20, 10, 5, 2], 50, 4, vec![first, f2.clone()]);
+        let c = testability_cockpit::build_model(
+            &Texts::default(),
+            &nodes,
+            &r,
+            &Scope::default(),
+            "",
+            PAGE,
+        );
+        CockpitHarness::quality_model(c, "")
+    };
+    let (base_model, alt_model) = (mk(f1), mk(f1_alt));
+    let h = CockpitHarness::mount(1480, 1000, base_model.clone());
+    crate::platform::apply(&h.ui);
+    for platform in [0, 1, 2] {
+        h.ui.global::<Theme>().set_platform(platform);
+        for w in [1480usize, 960, 800] {
+            h.resize(w, 1000);
+            assert_triage_rule_not_elided(&h, &alt_model, &base_model, platform, w);
+        }
+    }
+}
