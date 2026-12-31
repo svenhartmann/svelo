@@ -398,6 +398,7 @@ component TriageRowView inherits Rectangle {
     in property <TestabilityRowItem> item;
     in property <bool> compact;
     in property <bool> selected;
+    in property <length> rule-col-w: 256px;
     callback toggled();
     callback locate(string);
 
@@ -452,7 +453,7 @@ component TriageRowView inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                     Text {
-                        width: 205px;
+                        width: root.rule-col-w;
                         horizontal-stretch: 0;
                         text: root.item.rule;
                         color: Theme.muted;
@@ -631,7 +632,8 @@ export component TestabilityCockpit inherits Rectangle {
     callback locate(string);
 
     property <bool> two-col: root.width >= 700px;
-    property <bool> compact: root.width < 680px;
+    property <bool> compact: root.width < 740px;
+    property <length> rule-col-w: 256px;
     property <string> selected-id;
 
     background: transparent;
@@ -768,7 +770,7 @@ export component TestabilityCockpit inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                     Text {
-                        width: 205px;
+                        width: root.rule-col-w;
                         horizontal-stretch: 0;
                         text: @tr("Rule");
                         color: Theme.muted;
@@ -789,6 +791,7 @@ export component TestabilityCockpit inherits Rectangle {
                 for r in root.data.rows: TriageRowView {
                     item: r;
                     compact: root.compact;
+                    rule-col-w: root.rule-col-w;
                     selected: r.id != "" && root.selected-id == r.id;
                     toggled => {
                         root.selected-id = root.selected-id == r.id ? "" : r.id;
