@@ -38,7 +38,7 @@ fn parse_grid_segments(path: &str) -> Vec<(f64, f64, f64, f64)> {
         "grid path must consist of `M x1 y1 L x2 y2` tuples, got `{path}`"
     );
     let mut segs = Vec::with_capacity(tokens.len() / 6);
-    for chunk in tokens.chunks_exact(6) {
+    for chunk in tokens.as_chunks::<6>().0 {
         assert_eq!(
             (chunk[0], chunk[3]),
             ("M", "L"),
@@ -205,7 +205,7 @@ fn world_grid_generates_deterministic_crisp_bounded_svg_lines() {
     assert!(ys.windows(2).all(|w| (w[1] - w[0] - 40.0).abs() < 1e-3));
 
     // Bounded line count on huge viewports and tiny steps (no runaway SVG path).
-    assert!(MAX_LINES_PER_AXIS >= 64 && MAX_LINES_PER_AXIS <= 256);
+    const { assert!(MAX_LINES_PER_AXIS >= 64 && MAX_LINES_PER_AXIS <= 256) };
     for (label, w, h, step) in [
         ("huge viewport", 100_000.0, 100_000.0, 40.0),
         ("tiny step", 800.0, 600.0, 0.1),
