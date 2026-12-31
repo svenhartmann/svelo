@@ -7,8 +7,10 @@ use svelo_core::{
 use svelo_test_support::test_clock::{MIN_SMALL_SECS, fastest_pair};
 
 use crate::testability::{
-    TestabilityFinding, TestabilityHints, TestabilityReport, analyze_testability,
-    analyze_testability_with_hints, analyze_testability_with_inline_tests,
+    FanOutBucket, HIGH_CONCRETE_FAN_OUT_THRESHOLD, HIGH_FAN_IN_THRESHOLD,
+    RULE_HIGH_CONCRETE_FAN_OUT, RULE_UNTESTED_MODULE, TestabilityFinding, TestabilityHints,
+    TestabilityReport, analyze_testability, analyze_testability_with_hints,
+    analyze_testability_with_inline_tests,
 };
 
 fn empty_report() -> Report {
@@ -882,4 +884,357 @@ fn rust_lib_rs_facade_stays_in_production_modules_without_untested_finding() {
     assert_eq!(result.modules_with_tests, 0, "{result:?}");
     assert_eq!(result.untested_high_fan_in, 4, "{result:?}");
     assert_eq!(flagged, expected, "{result:?}");
+}
+
+// SPEC: R6
+#[test]
+fn fan_out_buckets_cover_empty_graph_exact_boundaries_facades_and_invariants() {
+    let expected_zero = vec![
+        FanOutBucket {
+            label: "0-3".into(),
+            min: 0,
+            max: Some(3),
+            count: 0,
+            exceeds_threshold: false,
+        },
+        FanOutBucket {
+            label: "4-7".into(),
+            min: 4,
+            max: Some(7),
+            count: 0,
+            exceeds_threshold: false,
+        },
+        FanOutBucket {
+            label: "8-11".into(),
+            min: 8,
+            max: Some(11),
+            count: 0,
+            exceeds_threshold: false,
+        },
+        FanOutBucket {
+            label: "12-15".into(),
+            min: 12,
+            max: Some(15),
+            count: 0,
+            exceeds_threshold: true,
+        },
+        FanOutBucket {
+            label: "16+".into(),
+            min: 16,
+            max: None,
+            count: 0,
+            exceeds_threshold: true,
+        },
+    ];
+    let empty = analyze_testability(&build_graph(&[], &[]), &empty_report());
+    assert_eq!(empty.production_modules, 0);
+    assert_eq!(empty.fan_out_buckets, expected_zero);
+
+    let boundary_fan_outs = [0usize, 3, 4, 7, 8, 11, 12, 15, 16, 40];
+    let mut files: Vec<String> = (0..40).map(|i| format!("ext/pkg{i:02}/*")).collect();
+    files.extend([
+        "src/core/lib.rs".into(),
+        "tests/suite.rs".into(),
+        "fixtures/mock.rs".into(),
+    ]);
+    let mut edges: Vec<(String, String)> = Vec::new();
+    for fan_out in boundary_fan_outs {
+        let name = format!("src/mod/m_{fan_out:02}.rs");
+        files.push(name.clone());
+        for d in 0..fan_out {
+            edges.push((name.clone(), format!("ext/pkg{d:02}/*")));
+        }
+    }
+    // Duplicate edge must not inflate fan-out 3 into bucket 4-7; facade counts as 0.
+    edges.push(("src/mod/m_03.rs".into(), "ext/pkg00/*".into()));
+    for d in 0..14 {
+        edges.push(("src/core/lib.rs".into(), format!("ext/pkg{d:02}/*")));
+    }
+    for d in 0..20 {
+        edges.push(("tests/suite.rs".into(), format!("ext/pkg{d:02}/*")));
+        edges.push(("fixtures/mock.rs".into(), format!("ext/pkg{d:02}/*")));
+    }
+    let fref: Vec<&str> = files.iter().map(String::as_str).collect();
+    let eref: Vec<(&str, &str)> = edges
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let graph = build_graph(&fref, &eref);
+    let mut reversed = graph.clone();
+    reversed.edges.reverse();
+
+    let res = analyze_testability(&graph, &empty_report());
+    assert_eq!(
+        res.fan_out_buckets,
+        analyze_testability(&reversed, &empty_report()).fan_out_buckets
+    );
+    let counts: Vec<(&str, usize, Option<usize>, usize, bool)> = res
+        .fan_out_buckets
+        .iter()
+        .map(|b| (b.label.as_str(), b.min, b.max, b.count, b.exceeds_threshold))
+        .collect();
+    assert_eq!(
+        counts,
+        vec![
+            ("0-3", 0, Some(3), 3, false),
+            ("4-7", 4, Some(7), 2, false),
+            ("8-11", 8, Some(11), 2, false),
+            ("12-15", 12, Some(15), 2, true),
+            ("16+", 16, None, 2, true),
+        ]
+    );
+    let total: usize = res.fan_out_buckets.iter().map(|b| b.count).sum();
+    let above: usize = res
+        .fan_out_buckets
+        .iter()
+        .filter(|b| b.exceeds_threshold)
+        .map(|b| b.count)
+        .sum();
+    assert_eq!(total, res.production_modules);
+    assert_eq!(res.production_modules, 11);
+    assert_eq!(above, res.high_concrete_fan_out);
+    assert_eq!(res.high_concrete_fan_out, 4);
+}
+
+// SPEC: R6
+#[test]
+fn findings_populate_metric_value_and_metric_threshold_for_both_rules() {
+    let mut files: Vec<String> = (0..40).map(|i| format!("ext/dep{i:02}/*")).collect();
+    let callers: Vec<String> = (0..6).map(|i| format!("src/callers/c{i}.rs")).collect();
+    files.extend(callers.iter().cloned());
+    files.extend([
+        "src/app/coupled_12.rs".into(),
+        "src/app/coupled_15.rs".into(),
+        "src/app/coupled_40.rs".into(),
+        "src/core/hot_4.rs".into(),
+        "src/core/hot_6.rs".into(),
+        "src/cycle/low_fi.rs".into(),
+        "src/cycle/peer.rs".into(),
+        "src/cycle/peer_tests.rs".into(),
+        "src/both/dual.rs".into(),
+    ]);
+    let mut edges: Vec<(String, String)> = Vec::new();
+    for (node, n) in [
+        ("src/app/coupled_12.rs", 12usize),
+        ("src/app/coupled_15.rs", 15),
+        ("src/app/coupled_40.rs", 40),
+        ("src/both/dual.rs", 13),
+    ] {
+        for d in 0..n {
+            edges.push((node.into(), format!("ext/dep{d:02}/*")));
+        }
+    }
+    for (target, n) in [
+        ("src/core/hot_4.rs", 4usize),
+        ("src/core/hot_6.rs", 6),
+        ("src/both/dual.rs", 5),
+    ] {
+        for caller in callers.iter().take(n) {
+            edges.push((caller.clone(), target.into()));
+        }
+    }
+    edges.push(("src/cycle/low_fi.rs".into(), "src/cycle/peer.rs".into()));
+    edges.push(("src/cycle/peer.rs".into(), "src/cycle/low_fi.rs".into()));
+
+    let fref: Vec<&str> = files.iter().map(String::as_str).collect();
+    let eref: Vec<(&str, &str)> = edges
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let mut report = empty_report();
+    report.findings.push(cycle_finding(
+        "scc-low",
+        &["src/cycle/low_fi.rs", "src/cycle/peer.rs"],
+    ));
+    let res = analyze_testability(&build_graph(&fref, &eref), &report);
+
+    let find = |rule: &str, node: &str| -> &TestabilityFinding {
+        res.findings
+            .iter()
+            .find(|f| f.rule == rule && f.node == node)
+            .unwrap_or_else(|| panic!("missing {rule} for {node}: {:?}", res.findings))
+    };
+    for (node, expected) in [
+        ("src/app/coupled_12.rs", 12usize),
+        ("src/app/coupled_15.rs", 15),
+        ("src/app/coupled_40.rs", 40),
+        ("src/both/dual.rs", 13),
+    ] {
+        let f = find(RULE_HIGH_CONCRETE_FAN_OUT, node);
+        assert_eq!(f.metric_value, Some(expected), "{f:?}");
+        assert_eq!(
+            f.metric_threshold,
+            Some(HIGH_CONCRETE_FAN_OUT_THRESHOLD),
+            "{f:?}"
+        );
+    }
+    for (node, expected) in [
+        ("src/core/hot_4.rs", 4usize),
+        ("src/core/hot_6.rs", 6),
+        ("src/cycle/low_fi.rs", 1),
+        ("src/both/dual.rs", 5),
+    ] {
+        let f = find(RULE_UNTESTED_MODULE, node);
+        assert_eq!(f.metric_value, Some(expected), "{f:?}");
+        assert_eq!(f.metric_threshold, Some(HIGH_FAN_IN_THRESHOLD), "{f:?}");
+    }
+}
+
+// SPEC: R6
+#[test]
+fn legacy_testability_json_without_buckets_or_metrics_deserializes_cleanly() {
+    let legacy = r#"{
+        "production_modules": 10,
+        "modules_with_tests": 6,
+        "untested_high_fan_in": 1,
+        "high_concrete_fan_out": 0,
+        "limitation": "Static test-file association heuristics do not replace measured test coverage.",
+        "findings": [{
+            "id": "testability-untested-module:src/core/hot.rs",
+            "rule": "testability-untested-module",
+            "node": "src/core/hot.rs",
+            "severity": "warning",
+            "sub_attribute": "testability",
+            "message": "Production module 'src/core/hot.rs' has fan-in 5 (>= 4) with no associated test file.",
+            "fingerprint": "0123456789abcdef0123456789abcdef"
+        }]
+    }"#;
+    let decoded: TestabilityReport =
+        serde_json::from_str(legacy).expect("legacy TestabilityReport JSON must deserialize");
+    assert_eq!(decoded.production_modules, 10);
+    assert!(decoded.fan_out_buckets.is_empty());
+    assert_eq!(decoded.findings.len(), 1);
+    assert_eq!(decoded.findings[0].metric_value, None);
+    assert_eq!(decoded.findings[0].metric_threshold, None);
+
+    let graph = build_graph(&["src/a.rs"], &[]);
+    let fresh = analyze_testability(&graph, &empty_report());
+    let roundtrip: TestabilityReport =
+        serde_json::from_str(&serde_json::to_string(&fresh).expect("serialize TestabilityReport"))
+            .expect("roundtrip TestabilityReport");
+    assert_eq!(roundtrip, fresh);
+    assert_eq!(roundtrip.fan_out_buckets.len(), 5);
+}
+
+fn build_bucket_scaling_graph(groups: usize, depth: usize) -> (Graph, Report) {
+    let mut builder = GraphBuilder::new();
+    let mut report = empty_report();
+    let mut line = 1u32;
+    let prefix = (0..depth)
+        .map(|d| match d % 3 {
+            0 => format!("ä_seg_{d:02}"),
+            1 => format!("€_pkg_{d:02}"),
+            _ => format!("🦀_mod_{d:02}"),
+        })
+        .collect::<Vec<_>>()
+        .join("/");
+    let ext: Vec<NodeId> = (0..18)
+        .map(|i| builder.ensure_pseudo(&format!("ext/d{i:02}")))
+        .collect();
+    for g in 0..groups {
+        let dir = format!("src/{prefix}/g{g:04}");
+        let hub = builder.ensure_path(&format!("{dir}/hub.rs"), Some("rust"));
+        let counts = [0usize, 5, 9, 13, 18];
+        let mods: Vec<NodeId> = counts
+            .iter()
+            .enumerate()
+            .map(|(k, _)| builder.ensure_path(&format!("{dir}/b{k}.rs"), Some("rust")))
+            .collect();
+        for (k, &fo) in counts.iter().enumerate() {
+            for &dep in ext.iter().take(fo) {
+                let r = Ref {
+                    file: format!("{dir}/b{k}.rs"),
+                    line,
+                    raw: "use ext;".into(),
+                };
+                line += 1;
+                builder.edge(mods[k], dep, r).expect("fan-out edge");
+            }
+            if k < 4 {
+                let r = Ref {
+                    file: format!("{dir}/b{k}.rs"),
+                    line,
+                    raw: "use hub;".into(),
+                };
+                line += 1;
+                builder.edge(mods[k], hub, r).expect("fan-in edge");
+            }
+        }
+        report.findings.push(cycle_finding(
+            &format!("scc-{g:04}"),
+            &[&format!("{dir}/hub.rs")],
+        ));
+    }
+    (builder.build("/project".to_string()), report)
+}
+
+// SPEC: R6
+#[test]
+fn fan_out_buckets_and_findings_scale_linearly_on_graph_size_and_path_length() {
+    let check_invariants = |r: &TestabilityReport, groups: usize| {
+        assert_eq!(r.fan_out_buckets.len(), 5);
+        assert_eq!(r.production_modules, groups * 6);
+        assert_eq!(r.high_concrete_fan_out, groups * 2);
+        assert_eq!(r.untested_high_fan_in, groups);
+        let total: usize = r.fan_out_buckets.iter().map(|b| b.count).sum();
+        let above: usize = r
+            .fan_out_buckets
+            .iter()
+            .filter(|b| b.exceeds_threshold)
+            .map(|b| b.count)
+            .sum();
+        assert_eq!(total, r.production_modules);
+        assert_eq!(above, r.high_concrete_fan_out);
+        assert!(
+            r.findings
+                .iter()
+                .all(|f| f.metric_value.is_some() && f.metric_threshold.is_some())
+        );
+    };
+
+    // Axis 1: graph node/edge count scaling (N vs 2N).
+    let (sg, sr) = build_bucket_scaling_graph(40, 2);
+    let (lg, lr) = build_bucket_scaling_graph(80, 2);
+    let (mut small_res, mut large_res) = (None, None);
+    let (t_small, t_large) = fastest_pair(
+        5,
+        || {
+            small_res = Some(std::hint::black_box(analyze_testability(&sg, &sr)));
+        },
+        || {
+            large_res = Some(std::hint::black_box(analyze_testability(&lg, &lr)));
+        },
+    );
+    check_invariants(small_res.as_ref().unwrap(), 40);
+    check_invariants(large_res.as_ref().unwrap(), 80);
+    assert!(t_small >= MIN_SMALL_SECS, "N small CPU {t_small}s");
+    let graph_ratio = t_large / t_small;
+    assert!(
+        graph_ratio < 3.6,
+        "2x graph size (N vs 2N) should scale linearly, got ratio={graph_ratio:.2} ({t_small:.4}s -> {t_large:.4}s)"
+    );
+
+    // Axis 2: untrusted UTF-8 path length scaling (L vs 2L).
+    let (pg, pr) = build_bucket_scaling_graph(16, 12);
+    let (dg, dr) = build_bucket_scaling_graph(16, 24);
+    let (mut path_s, mut path_l) = (None, None);
+    let (l_small, l_large) = fastest_pair(
+        5,
+        || {
+            path_s = Some(std::hint::black_box(analyze_testability(&pg, &pr)));
+        },
+        || {
+            path_l = Some(std::hint::black_box(analyze_testability(&dg, &dr)));
+        },
+    );
+    let (ps, pl) = (path_s.as_ref().unwrap(), path_l.as_ref().unwrap());
+    check_invariants(ps, 16);
+    check_invariants(pl, 16);
+    assert_eq!(ps.fan_out_buckets, pl.fan_out_buckets);
+    assert!(l_small >= MIN_SMALL_SECS, "L small CPU {l_small}s");
+    let path_ratio = l_large / l_small;
+    assert!(
+        path_ratio < 3.6,
+        "2x path length (L vs 2L) should scale linearly, got ratio={path_ratio:.2} ({l_small:.4}s -> {l_large:.4}s)"
+    );
 }

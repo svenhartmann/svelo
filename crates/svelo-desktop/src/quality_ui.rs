@@ -19,6 +19,8 @@ mod notes;
 mod rows;
 mod state;
 mod testability;
+#[cfg(test)]
+mod testability_cockpit_tests;
 
 use slint::{ComponentHandle, Model, SharedString};
 
