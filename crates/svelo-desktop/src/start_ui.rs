@@ -8,6 +8,9 @@
 
 mod actions;
 mod arrows;
+mod bento;
+#[cfg(test)]
+mod bento_tests;
 mod camera_wire;
 mod class_detail;
 mod connections;
@@ -295,6 +298,10 @@ fn wire_selection(ui: &AppWindow, d: &StartData<'_>) {
             crate::panes_ui::reveal(ui, n);
         }
     }));
+    let open_matrix = tab_support::with_ui(ui, |ui, ()| {
+        crate::panes_ui::change(ui, |l| l.navigate("dsm"));
+    });
+    d.on_open_matrix(move || open_matrix(()));
     d.on_open_hotspot_file(tab_support::with_ui(ui, |ui, file: slint::SharedString| {
         let Some(root) = crate::documents::with_store(|s| s.active().map(|d| d.root.clone()))
         else {

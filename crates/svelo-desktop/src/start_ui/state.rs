@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::bento::{self, DsmMiniature};
 use super::coverage_detail::Files;
 use super::evidence::{self, Evidence, Scope};
 use super::hotspot_profiles::HotspotProfilesState;
@@ -97,6 +98,8 @@ pub struct StartState {
     pub(super) sections: BTreeMap<String, bool>,
     /// The project's review KPIs below the World (independent of scope).
     pub(super) glance: Glance,
+    /// Precomputed DSM coupling heatmap miniature for the Start Bento row (`SPEC: R3`).
+    pub(super) bento_dsm: DsmMiniature,
     /// Correlated 5D hotspot archetypes for the project (ADR 0035, R5).
     pub(super) hotspots: HotspotProfilesState,
     /// Imported test coverage per source file.
@@ -108,6 +111,7 @@ pub struct StartState {
 
 pub(super) fn from_evidence(ev: Evidence, services: Option<ServicesWorld>) -> StartState {
     let _span = svelo_engine::self_trace::tracing::info_span!("from_evidence").entered();
+    let bento_dsm = bento::build_dsm_for_graph(&ev.graph);
     let mut s = StartState {
         ev,
         root: String::new(),
@@ -138,6 +142,7 @@ pub(super) fn from_evidence(ev: Evidence, services: Option<ServicesWorld>) -> St
         open_connections: BTreeSet::new(),
         sections: BTreeMap::new(),
         glance: Glance::default(),
+        bento_dsm,
         hotspots: HotspotProfilesState::default(),
         files: Files::default(),
         scope: Scope::default(),

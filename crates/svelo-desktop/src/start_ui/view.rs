@@ -3,6 +3,7 @@
 
 use slint::{ComponentHandle, SharedString};
 
+use super::bento;
 use super::coverage_detail::share;
 use super::details;
 use super::evidence::Scope;
@@ -130,8 +131,18 @@ pub fn push(ui: &AppWindow, s: &StartState) {
         ..Default::default()
     };
     m.services.available = s.services.is_some();
+    let texts = Texts::of(ui);
+    let project = ui.get_project();
+    bento::fill(
+        &mut m,
+        &old,
+        &s.bento_dsm,
+        &s.glance,
+        &project,
+        texts.locale(),
+    );
     if let (Some(w), Mode::Services) = (&s.services, s.mode) {
-        services_view::fill(&mut m, &old, s, w, &ui.get_project());
+        services_view::fill(&mut m, &old, s, w, &project);
         services_view::texts(&mut m, &old, w, &d);
         d.set_model(m);
         return;
@@ -141,7 +152,7 @@ pub fn push(ui: &AppWindow, s: &StartState) {
         d.set_model(m);
         return;
     }
-    fill_texts(&mut m, &old, s, &Texts::of(ui), &ui.get_project());
+    fill_texts(&mut m, &old, s, &texts, &project);
     if let Some(v) = s.view() {
         let look = Look {
             paint: |c: &Cell| paint(s, c),
@@ -153,13 +164,12 @@ pub fn push(ui: &AppWindow, s: &StartState) {
         fill_scene(&mut m, &old, s, &v, look);
         fill_camera(&mut m, s, &v);
         fill_outline(&mut m, s, &v);
-        fill_overlay(&mut m, &old, s, &v, Texts::of(ui).locale());
+        fill_overlay(&mut m, &old, s, &v, texts.locale());
     } else {
         m.empty = true;
     }
-    details::fill(&mut m, s, Texts::of(ui).locale());
-    let texts = Texts::of(ui);
-    kpis::fill(&mut m, &old, &s.glance, &ui.get_project(), texts.locale());
+    details::fill(&mut m, s, texts.locale());
+    kpis::fill(&mut m, &old, &s.glance, &project, texts.locale());
     hotspot_profiles::fill(&mut m.glance, &old.glance, &s.hotspots, &texts);
     d.set_model(m);
 }

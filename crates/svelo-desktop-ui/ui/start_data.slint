@@ -130,6 +130,8 @@ export struct StartServices {
 // value formatted, a..d the arguments of its sub-line and help text,
 // level the health Ampel (0 none, 1 green, 2 yellow, 3 red), node the
 // graph node a click opens ("" none), empty: the list holds no entry.
+// has-bar / bar: proportional indicator [0..1] only for real bounded
+// [0, 100] KPIs (ADR 0003).
 export struct StartKpiCard {
     kind: int,
     value: string,
@@ -140,6 +142,54 @@ export struct StartKpiCard {
     level: int,
     node: string,
     empty: bool,
+    has-bar: bool,
+    bar: float,
+}
+
+// One cell of the Start Bento DSM coupling heatmap miniature (`bento.rs`).
+export struct StartBentoCell {
+    row: int,
+    col: int,
+    count: int,
+    intensity: float,
+    diagonal: bool,
+    cyclic: bool,
+}
+
+// Start Bento Telemetry Cockpit data above the World map (`bento.rs`).
+export struct StartBentoData {
+    shown: bool,
+    score-measured: bool,
+    score-value: string,
+    score-ring: string,
+    score-level: int,
+    decoupling-measured: bool,
+    decoupling-value: string,
+    decoupling-ring: string,
+    propagation-measured: bool,
+    propagation-value: string,
+    propagation-ring: string,
+    dsm-size: int,
+    dsm-total-packages: int,
+    dsm-back-edges: int,
+    dsm-cycle-groups: int,
+    dsm-truncated: bool,
+    dsm-labels: [string],
+    dsm-cells: [StartBentoCell],
+    trend-has-data: bool,
+    trend-show-cta: bool,
+    trend-area: string,
+    trend-line: string,
+    trend-dot: string,
+    trend-end-x: float,
+    trend-end-y: float,
+    trend-delta: string,
+    trend-rising: bool,
+    trend-from: string,
+    trend-to: string,
+    trend-snapshots: int,
+    history-running: bool,
+    history-status: string,
 }
 
 export struct StartKpiPart {
@@ -280,6 +330,7 @@ export struct StartModel {
     detail-ai: string,
     services: StartServices,
     glance: StartGlance,
+    bento: StartBentoData,
 }
 
 // The surface under the pointer (src/start_ui/hover.rs): x, y in canvas
@@ -357,6 +408,8 @@ export global StartData {
     callback enter-area(int);
     callback zoom-into();
     callback open-project();
+    // Open the full Dependency Structure Matrix from the Bento DSM miniature.
+    callback open-matrix();
     // Retroactive Git history builder & cycle bisect (ADR 0029).
     callback build-history(int);
     callback cancel-history();
