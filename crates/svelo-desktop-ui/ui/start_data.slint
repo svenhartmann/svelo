@@ -69,12 +69,14 @@ export struct StartLine {
     open: bool,
 }
 
-// The connections of one tone in canvas pixels: 0 cyclic, 1 into the
-// selection, 2 other (src/start_ui/services/draw.rs).
+// The connections of one tone and prominence tier in canvas pixels:
+// tone 0 cyclic, 1 into the selection, 2 other (src/start_ui/services/draw.rs).
 export struct StartEdges {
     curves: string,
     heads: string,
     tone: int,
+    dimmed: bool,
+    opacity: float,
 }
 
 // A call or event curve p → q with control point c, for count moving dots
@@ -109,8 +111,10 @@ export struct StartServices {
     cycles-only: bool,
     all-projects: bool,
     flow: bool,
-    // Status: the selected island ("" none), visible connections and notes.
+    // Status: the selected island ("" none), 1-based selected layout area
+    // (0 none, mirrors StartModel.area-index), visible connections and notes.
     selected: string,
+    selected-area: int,
     external: bool,
     openable: bool,
     connections: int,
@@ -351,6 +355,8 @@ export struct StartHover {
 export global StartData {
     in-out property <StartModel> model;
     in-out property <StartHover> hover;
+    // Screen-space cockpit coordinate grid SVG path (src/start_ui/world_grid.rs, ADR 0009).
+    in-out property <string> grid;
     // The pointer rests at a canvas point; it left the stage or pressed.
     callback hover-at(float, float);
     callback hover-end();

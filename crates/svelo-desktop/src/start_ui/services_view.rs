@@ -114,6 +114,10 @@ fn status(m: &mut StartModel, s: &StartState, w: &ServicesWorld, visible: &[usiz
     sv.selected = selected
         .map_or(String::new(), |i| i.title().to_string())
         .into();
+    sv.selected_area = w
+        .selected
+        .and_then(|i| w.area(i))
+        .map_or(0, |a| a as i32 + 1);
     sv.external = selected.is_some_and(|i| i.external);
     sv.openable = s.project_unit().is_some();
     sv.connections = visible.len() as i32;
@@ -206,18 +210,24 @@ fn pins(
     place_pins(m, old, plan, v, rows, anchors);
 }
 
-/// The connections, one row per tone, and the flow curves.
+/// The connections, ordered dimmed-under-focused per tone, and the flow curves.
 fn edges(m: &mut StartModel, old: &StartModel, drawn: Drawn) {
-    let strokes = drawn
-        .strokes
+    let mut rows: Vec<StartEdges> = drawn
+        .dimmed
         .into_iter()
         .enumerate()
+        .chain(drawn.strokes.into_iter().enumerate())
+        .filter(|(_, s)| !s.curves.is_empty() || !s.heads.is_empty())
         .map(|(tone, s)| StartEdges {
             curves: s.curves.into(),
             heads: s.heads.into(),
             tone: tone as i32,
-        });
-    m.services.edges = sync_rows(&old.services.edges, strokes);
+            dimmed: s.dimmed,
+            opacity: s.opacity,
+        })
+        .collect();
+    rows.sort_by_key(|e| !e.dimmed);
+    m.services.edges = sync_rows(&old.services.edges, rows);
     let flows = drawn.flows.into_iter().map(|f| StartFlow {
         px: f.p.0 as f32,
         py: f.p.1 as f32,

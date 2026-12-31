@@ -49,6 +49,9 @@ mod state;
 pub(crate) mod timelapse;
 pub(crate) mod timelapse_ui;
 mod view;
+mod world_grid;
+#[cfg(test)]
+mod world_visual_tests;
 
 use std::path::PathBuf;
 
@@ -188,9 +191,7 @@ pub fn wire(ui: &AppWindow) {
         ui,
         a.on(|s, _, i: i32| s.pin(index(i).unwrap_or(0))),
     ));
-    d.on_resized(
-        a.on2(|s, _, w: f32, h: f32| s.canvas = (f64::from(w).max(1.0), f64::from(h).max(1.0))),
-    );
+    wire_resize(ui, &d);
     // A drag moves the camera at most once per frame, by the summed steps.
     // A drag or the wheel stops a glide and moves at once.
     let pan = a.on(|s, _, (dx, dy): (f32, f32)| {
@@ -232,6 +233,27 @@ pub fn wire(ui: &AppWindow) {
     let blame_c = tab_support::with_ui(ui, |ui, ()| history_job::start_blame(ui));
     d.on_blame_cycle(move || blame_c(()));
     timelapse_ui::wire(ui);
+}
+
+/// Recompute the screen-space Layer-0 cockpit grid only when canvas size changes.
+fn sync_grid(ui: &AppWindow, w: f64, h: f64) {
+    let d = ui.global::<StartData>();
+    let path = world_grid::grid_path(w, h, world_grid::DEFAULT_STEP);
+    if d.get_grid().as_str() != path.as_str() {
+        d.set_grid(path.into());
+    }
+}
+
+/// Wire stage resize: update the Layer-0 grid even before state arrives and sync canvas.
+fn wire_resize(ui: &AppWindow, d: &StartData<'_>) {
+    let resize = tab_support::with_ui(ui, |ui, (w, h): (f32, f32)| {
+        let (wf, hf) = (f64::from(w), f64::from(h));
+        sync_grid(ui, wf, hf);
+        tab_support::update(ui, |s: &mut StartState, _| {
+            s.canvas = (wf.max(1.0), hf.max(1.0));
+        });
+    });
+    d.on_resized(move |w, h| resize((w, h)));
 }
 
 fn wire_selection(ui: &AppWindow, d: &StartData<'_>) {
@@ -388,6 +410,7 @@ impl TabState for StartState {
         if m.canvas_w > 1.0 && m.canvas_h > 1.0 {
             self.canvas = (f64::from(m.canvas_w), f64::from(m.canvas_h));
         }
+        sync_grid(ui, self.canvas.0, self.canvas.1);
     }
 }
 
