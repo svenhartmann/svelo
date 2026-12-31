@@ -130,7 +130,7 @@ component HistogramCard inherits Rectangle {
             height: 88px;
             background: transparent;
             property <int> count: max(1, root.buckets.length);
-            property <length> col-w: parent.width / self.count;
+            property <length> col-w: self.width / self.count;
             property <length> baseline-y: 66px;
             property <length> max-bar-h: 46px;
 
