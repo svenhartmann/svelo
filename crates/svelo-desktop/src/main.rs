@@ -20,6 +20,8 @@ mod calls_ui;
 mod cockpit_shell_tests;
 #[cfg(test)]
 mod cockpit_theme_tests;
+#[cfg(test)]
+mod command_palette_tests;
 mod compare;
 mod compare_ui;
 mod config_editor;
