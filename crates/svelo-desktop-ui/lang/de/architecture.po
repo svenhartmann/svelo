@@ -526,6 +526,15 @@ msgstr "KPIs"
 msgid "Evidence sources"
 msgstr "Belegquellen"
 
+msgid "1 defect KPI at 0"
+msgstr "1 Defekt-KPI bei 0"
+
+msgid "{} defect KPIs at 0"
+msgstr "{} Defekt-KPIs bei 0"
+
+msgid "Evidence sources available for this goal (present / total). Coverage does not prove absence of defects."
+msgstr "Für dieses Ziel verfügbare Belegquellen (vorhanden / gesamt). Abdeckung beweist keine Fehlerfreiheit."
+
 msgid "ADR drift"
 msgstr "ADR-Drift"
 

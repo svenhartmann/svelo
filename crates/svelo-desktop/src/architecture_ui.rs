@@ -18,6 +18,7 @@ mod figure;
 mod fitness;
 mod follow;
 mod goals;
+mod goals_cockpit;
 #[cfg(test)]
 mod goals_cockpit_tests;
 mod markdown;
