@@ -135,3 +135,36 @@ msgstr "Zyklen im Graph öffnen"
 
 msgid "Open lines of code on Start"
 msgstr "Codezeilen auf Start öffnen"
+
+msgid "Command palette…"
+msgstr "Befehlspalette…"
+
+msgid "Module"
+msgstr "Modul"
+
+msgid "Toggle dark/light"
+msgstr "Hell/Dunkel umschalten"
+
+msgid "Theme: Cockpit"
+msgstr "Design: Cockpit"
+
+msgid "Theme: Graphite"
+msgstr "Design: Graphite"
+
+msgid "Theme: Standard"
+msgstr "Design: Standard"
+
+msgid "Theme: Solarized"
+msgstr "Design: Solarized"
+
+msgid "Metrics & help"
+msgstr "Kennzahlen & Hilfe"
+
+msgid "Jump to view, module, or action…"
+msgstr "Zu Ansicht, Modul oder Aktion springen…"
+
+msgid "No matching views, modules, or actions."
+msgstr "Keine passenden Ansichten, Module oder Aktionen."
+
+msgid "↑↓ navigate · Enter open · Esc close"
+msgstr "↑↓ navigieren · Enter öffnen · Esc schließen"

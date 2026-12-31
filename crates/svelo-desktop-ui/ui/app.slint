@@ -34,6 +34,7 @@ import { HelpDialog, HelpData, HelpBlock } from "help_dialog.slint";
 import { UpdateNotice, UpdateBar } from "update_notice.slint";
 import { PaneItem, TabItem, PaneStrip, Views } from "panes.slint";
 import { CockpitRail } from "cockpit_rail.slint";
+import { CommandPalette, CommandPaletteData, PaletteItem } from "command_palette.slint";
 import { Templates, Template } from "texts.slint";
 import { Fmt } from "format.slint";
 
@@ -64,6 +65,8 @@ export { ImpactData, ImpactNodeItem, ImpactSection, ImpactGapItem }
 // File → Compose projects… and Open project set… (src/project_set_ui.rs).
 export { ProjectSetData }
 export { HelpData, HelpBlock }
+// Global Cmd+K / Ctrl+K command palette (src/command_palette.rs).
+export { CommandPaletteData, PaletteItem }
 // The Graph panels' widths (src/graph_panels_ui.rs).
 export { GraphPanels } from "graph_panels.slint";
 // Time-lapse replay bar shared by Start World View and Graph (ADR 0029).
@@ -483,6 +486,12 @@ export component AppWindow inherits Window {
         }
         Menu {
             title: @tr("View");
+            MenuItem {
+                title: @tr("Command palette…");
+                shortcut: @keys(Control + K);
+                activated => { root.open-command-palette(); }
+            }
+            MenuSeparator { }
             MenuItem {
                 title: @tr("Analyze again");
                 shortcut: @keys(Control + R);
@@ -1098,6 +1107,7 @@ export component AppWindow inherits Window {
     if CompareData.dialog: CompareDialog { }
     if ProjectSetData.dialog: ProjectSetDialog { }
     if HelpData.open: HelpDialog { }
+    if CommandPaletteData.open: CommandPalette { }
 
     // What the running analysis does; floats over the content, so the
     // layout never moves.
