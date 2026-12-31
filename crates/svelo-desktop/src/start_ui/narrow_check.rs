@@ -12,7 +12,8 @@ use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel};
 
 slint::slint! {
     import { StartView, StartData } from "../svelo-desktop-ui/ui/start_view.slint";
-    export { StartData }
+    import { Theme } from "../svelo-desktop-ui/ui/theme.slint";
+    export { StartData, Theme }
     export component Page inherits Window {
         StartView {}
     }
@@ -25,14 +26,32 @@ const H: usize = 820;
 const LEFT: std::ops::Range<usize> = 21..29;
 const RIGHT: std::ops::Range<usize> = W - 29..W - 21;
 
-struct Pixels(Rc<MinimalSoftwareWindow>);
+thread_local! {
+    static ACTIVE_WINDOW: std::cell::RefCell<Option<Rc<MinimalSoftwareWindow>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+struct Pixels;
 
 impl slint::platform::Platform for Pixels {
     fn create_window_adapter(
         &self,
     ) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
-        Ok(self.0.clone())
+        ACTIVE_WINDOW.with(|slot| {
+            slot.borrow()
+                .clone()
+                .ok_or_else(|| slint::PlatformError::Other("no active software window".into()))
+                .map(|w| w as Rc<dyn slint::platform::WindowAdapter>)
+        })
     }
+}
+
+fn software_window() -> Rc<MinimalSoftwareWindow> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    window.set_size(PhysicalSize::new(W as u32, H as u32));
+    ACTIVE_WINDOW.with(|slot| *slot.borrow_mut() = Some(window.clone()));
+    let _ = slint::platform::set_platform(Box::new(Pixels));
+    window
 }
 
 fn frame(window: &MinimalSoftwareWindow) -> Vec<PremultipliedRgbaColor> {
@@ -251,9 +270,7 @@ fn world_visual_model() -> StartModel {
 
 #[test]
 fn the_start_card_fits_a_narrow_pane() {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    window.set_size(PhysicalSize::new(W as u32, H as u32));
-    slint::platform::set_platform(Box::new(Pixels(window.clone()))).expect("platform");
+    let window = software_window();
     let page = Page::new().expect("component");
     page.show().expect("shown");
     let with_bento = |lens: i32, services: bool, with_trend: bool| StartModel {
@@ -286,4 +303,58 @@ fn the_start_card_fits_a_narrow_pane() {
         rows.is_empty(),
         "world visual cockpit: cut off at y {rows:?}"
     );
+}
+
+// SPEC: R7
+#[test]
+fn start_card_fits_narrow_pane_across_platforms_and_cockpit_themes() {
+    let window = software_window();
+    let page = Page::new().expect("component");
+    page.show().expect("shown");
+    let theme = page.global::<Theme>();
+    let orig = (theme.get_platform(), theme.get_family(), theme.get_dark());
+    let grid =
+        super::world_grid::grid_path((W - 38) as f64, 420.0, super::world_grid::DEFAULT_STEP);
+    page.global::<StartData>().set_grid(grid.into());
+
+    let looks = [
+        (3, true, "cockpit-dark"),
+        (3, false, "cockpit-light"),
+        (2, true, "graphite-dark"),
+        (0, false, "standard-light"),
+        (1, true, "solarized-dark"),
+    ];
+    let bento_arch = StartModel {
+        bento: bento_data(true),
+        ..model(0, 0, false)
+    };
+    let bento_svc = StartModel {
+        bento: bento_data(true),
+        ..model(0, 0, true)
+    };
+    let cases = [
+        ("bento arch", &bento_arch),
+        ("bento services", &bento_svc),
+        ("world visual", &world_visual_model()),
+    ];
+    for (platform, pname) in [(0, "macos"), (1, "windows"), (2, "linux")] {
+        let mut bgs = std::collections::BTreeSet::new();
+        for (family, dark, lname) in looks {
+            theme.set_platform(platform);
+            theme.set_family(family);
+            theme.set_dark(dark);
+            for (cname, m) in cases {
+                page.global::<StartData>().set_model(m.clone());
+                let buf = frame(&window);
+                let rows = cut_off(&buf);
+                assert!(rows.is_empty(), "{pname} {lname} {cname}: y {rows:?}");
+                let p = buf[(H - 2) * W + (W - 2)];
+                bgs.insert((p.red, p.green, p.blue));
+            }
+        }
+        assert_eq!(bgs.len(), looks.len(), "{pname}: distinct theme bgs");
+    }
+    theme.set_platform(orig.0);
+    theme.set_family(orig.1);
+    theme.set_dark(orig.2);
 }

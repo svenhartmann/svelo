@@ -107,7 +107,7 @@ component RailCommandButton inherits Rectangle {
     Rectangle {
         x: (parent.width - self.width) / 2;
         y: 0px;
-        width: 40px;
+        width: Theme.platform == 0 ? 40px : 48px;
         height: parent.height;
         border-radius: Theme.radius-sm;
         background: cmd-touch.has-hover ? Theme.accent.with-alpha(0.14) : Theme.panel-2;
@@ -115,7 +115,7 @@ component RailCommandButton inherits Rectangle {
         border-color: cmd-touch.has-hover ? Theme.accent : Theme.border;
         animate background, border-color { duration: 100ms; }
 
-        HorizontalLayout {
+        if Theme.platform == 0: HorizontalLayout {
             alignment: center;
             spacing: 2px;
             Icon {
@@ -132,6 +132,16 @@ component RailCommandButton inherits Rectangle {
                 font-weight: Theme.weight-strong;
                 vertical-alignment: center;
             }
+        }
+        if Theme.platform != 0: Text {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            text: "Ctrl+K";
+            color: cmd-touch.has-hover ? Theme.accent : Theme.muted;
+            font-size: Theme.font-caption;
+            font-weight: Theme.weight-strong;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 
