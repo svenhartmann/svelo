@@ -6,9 +6,10 @@ import { ComboBox } from "combo.slint";
 import { Theme } from "theme.slint";
 import { Button, Icon, Icons, SearchField, RatingChip, StatusLine, EmptyState, HelpTip, TipArea } from "widgets.slint";
 import { QualityCard, QualityCardView, QualityHeatRow, FindingsSection } from "quality_cards.slint";
+import { TestabilityBucketItem, TestabilityRowItem, TestabilityCockpitData, TestabilityCockpit } from "testability_cockpit.slint";
 import { CommandField } from "fields.slint";
 
-export { QualityCard, QualityHeatRow, FindingsSection }
+export { QualityCard, QualityHeatRow, FindingsSection, TestabilityBucketItem, TestabilityRowItem, TestabilityCockpitData }
 
 export struct QualityModel {
     loading: bool,
@@ -50,6 +51,8 @@ export struct QualityModel {
     // The search fields' texts, kept across a recreated view.
     query: string,
     target-query: string,
+    // Split analytics cockpit model for Section::Testability (section == 11).
+    testability: TestabilityCockpitData,
 }
 
 export global QualityData {
@@ -473,6 +476,11 @@ export component QualityView inherits Rectangle {
                             }
                         }
                     }
+                }
+
+                if root.m.section == 11 && !root.m.loading && root.m.testability.shown: TestabilityCockpit {
+                    data: root.m.testability;
+                    locate(n) => { QualityData.locate(n); }
                 }
 
                 for c in root.m.cards: QualityCardView {

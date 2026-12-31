@@ -169,6 +169,8 @@ mod tests {
             sub_attribute: QualitySubAttribute::Testability,
             message: message.into(),
             fingerprint: format!("fp-{node}"),
+            metric_value: None,
+            metric_threshold: None,
         }
     }
 
@@ -286,6 +288,7 @@ mod tests {
             modules_with_tests: 0,
             untested_high_fan_in: 0,
             high_concrete_fan_out: 0,
+            fan_out_buckets: Vec::new(),
             limitation: TESTABILITY_LIMITATION.into(),
             findings: Vec::new(),
         };
@@ -320,6 +323,7 @@ mod tests {
             modules_with_tests: 11,
             untested_high_fan_in: untested,
             high_concrete_fan_out: high_fo,
+            fan_out_buckets: Vec::new(),
             limitation: TESTABILITY_LIMITATION.into(),
             findings: Vec::new(),
         };
@@ -417,6 +421,7 @@ mod tests {
             modules_with_tests: 4,
             untested_high_fan_in: 1,
             high_concrete_fan_out: 1,
+            fan_out_buckets: Vec::new(),
             limitation: TESTABILITY_LIMITATION.into(),
             findings: vec![f1.clone(), f2.clone()],
         };
@@ -447,6 +452,7 @@ mod tests {
             modules_with_tests: 6,
             untested_high_fan_in: 1,
             high_concrete_fan_out: 1,
+            fan_out_buckets: Vec::new(),
             limitation: TESTABILITY_LIMITATION.into(),
             findings: vec![
                 sample_finding(RULE_UNTESTED_MODULE, "a/untested.rs", "untested msg"),
@@ -592,6 +598,7 @@ mod tests {
             modules_with_tests: tested,
             untested_high_fan_in: untested,
             high_concrete_fan_out: coupled,
+            fan_out_buckets: Vec::new(),
             limitation: TESTABILITY_LIMITATION.into(),
             findings: Vec::new(),
         };

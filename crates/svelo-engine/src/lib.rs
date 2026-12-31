@@ -377,6 +377,7 @@ pub use snapshot::{
 pub use snapshot::{snapshot_scope, write_snapshot_with_scope};
 pub use store_rich::{build_rich_graph_payload, build_rich_graph_payload_from_named};
 pub use structurizr::{c4_service, structurizr_workspace};
+pub use svelo_analysis::FanOutBucket;
 /// Source-root stripping, as module names spell project paths (ADR 0010).
 pub use svelo_extract::strip_root;
 pub use svelo_flow_common::project_files::write_project_file;
