@@ -1241,3 +1241,64 @@ fn testability_split_analytics_matrix_wide_and_500px_narrow() {
         }
     }
 }
+
+// SPEC: R7
+#[test]
+fn rail_command_button_matches_platform_shortcut_without_clipping() {
+    let (w, vp_h) = (1480usize, 920usize);
+    let h = MatrixHarness::new(w, vp_h);
+    h.load_project("graph", Fixtures::telemetry());
+
+    for (platform, pname) in PLATFORMS {
+        for (family, dark, lname) in COCKPIT_LOOKS {
+            h.set_look(platform, family, dark);
+            let buf = h.frame(w, vp_h);
+            let ctx = format!("{pname} {lname} rail cmd");
+            let cmd = ElementHandle::find_by_accessible_label(&h.ui, "Command palette")
+                .find(|e| e.size().width > 0.0 && e.size().width <= 56.5)
+                .unwrap_or_else(|| panic!("{ctx}: missing rail Command palette trigger"));
+            let (bp, bs) = (cmd.absolute_position(), cmd.size());
+            let (y0, y1) = (bp.y - 1.0, bp.y + bs.height + 1.0);
+            let rail_texts: Vec<_> = h
+                .texts_in(0.0, h.abs_body_top(vp_h), vp_h as f32)
+                .into_iter()
+                .filter(|(_, el)| el.absolute_position().x < 56.0)
+                .collect();
+            let icons = ElementHandle::find_by_element_type_name(&h.ui, "Icon")
+                .filter(|e| {
+                    let p = e.absolute_position();
+                    e.size().width > 0.0 && p.x < 56.0 && p.y >= y0 && p.y < y1
+                })
+                .count();
+            let expected = if platform == 0 { "K" } else { "Ctrl+K" };
+            let labels: Vec<&str> = rail_texts.iter().map(|(t, _)| t.as_str()).collect();
+            assert_eq!(labels, vec![expected], "{ctx}: wrong rail shortcut text");
+            assert!(
+                platform == 0 || h.visible("K").is_none(),
+                "{ctx}: stray macOS 'K' text must not appear on {pname}"
+            );
+            assert_eq!(
+                icons,
+                usize::from(platform == 0),
+                "{ctx}: command icon visibility mismatch"
+            );
+            let (tp, ts) = (rail_texts[0].1.absolute_position(), rail_texts[0].1.size());
+            let min_w = if platform == 0 { 4.0 } else { 24.0 };
+            let centered = platform == 0 || ((tp.x + ts.width / 2.0) - 28.0).abs() <= 2.0;
+            assert!(
+                ts.width >= min_w && tp.x >= 5.0 && tp.x + ts.width <= 51.0 && centered,
+                "{ctx}: {expected:?} clipped or off-center in 56px rail: {tp:?} {ts:?}"
+            );
+            let pill_bg = rgb(buf[(bp.y as usize + 2) * w + 10]);
+            let (px0, px1) = if platform == 0 { (10, 46) } else { (6, 50) };
+            let ink = ink_in_rect(
+                &buf,
+                w,
+                px0..px1,
+                (bp.y as usize + 4)..((bp.y + bs.height) as usize - 4),
+                pill_bg,
+            );
+            assert!(ink > 20, "{ctx}: pill drew too little ink ({ink})");
+        }
+    }
+}
