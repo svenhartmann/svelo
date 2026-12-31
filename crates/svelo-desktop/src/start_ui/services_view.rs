@@ -114,6 +114,10 @@ fn status(m: &mut StartModel, s: &StartState, w: &ServicesWorld, visible: &[usiz
     sv.selected = selected
         .map_or(String::new(), |i| i.title().to_string())
         .into();
+    sv.selected_area = w
+        .selected
+        .and_then(|i| w.area(i))
+        .map_or(0, |a| a as i32 + 1);
     sv.external = selected.is_some_and(|i| i.external);
     sv.openable = s.project_unit().is_some();
     sv.connections = visible.len() as i32;

@@ -421,7 +421,7 @@ export component StartStage inherits Rectangle {
             pin: p;
             kpi: StartData.model.lens == 1 ? StartData.model.kpi : 0;
             selected: StartData.model.services.shown
-                ? (StartData.model.services.selected != "" && StartData.model.services.selected == p.name)
+                ? StartData.model.services.selected-area == p.area + 1
                 : (StartData.model.has-selection && StartData.model.area-index == p.area + 1);
             open => { StartData.open-area(p.area); }
             enter => { StartData.enter-area(p.area); }
@@ -430,7 +430,7 @@ export component StartStage inherits Rectangle {
             pin: p;
             kpi: StartData.model.lens == 1 ? StartData.model.kpi : 0;
             selected: StartData.model.services.shown
-                ? (StartData.model.services.selected != "" && StartData.model.services.selected == p.name)
+                ? StartData.model.services.selected-area == p.area + 1
                 : (StartData.model.has-selection && StartData.model.area-index == p.area + 1);
             open => { StartData.open-area(p.area); }
             enter => { StartData.enter-area(p.area); }

@@ -111,8 +111,10 @@ export struct StartServices {
     cycles-only: bool,
     all-projects: bool,
     flow: bool,
-    // Status: the selected island ("" none), visible connections and notes.
+    // Status: the selected island ("" none), 1-based selected layout area
+    // (0 none, mirrors StartModel.area-index), visible connections and notes.
     selected: string,
+    selected-area: int,
     external: bool,
     openable: bool,
     connections: int,
