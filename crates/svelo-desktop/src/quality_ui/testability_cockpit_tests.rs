@@ -1047,3 +1047,82 @@ fn rendered_cockpit_renders_distinctly_in_cockpit_dark_and_light_and_handles_zer
         "0-module empty state must remain visible"
     );
 }
+
+fn assert_histogram_plot_alignment(h: &CockpitHarness, w: usize) {
+    let card = ElementHandle::find_by_element_type_name(&h.ui, "HistogramCard")
+        .find(|e| e.size().width > 0.0)
+        .unwrap_or_else(|| panic!("{w}px: missing visible HistogramCard"));
+    let (cx, cw) = (card.absolute_position().x, card.size().width);
+    let (pl, pr) = (cx + 12.0, cx + cw - 12.0);
+    let center_x = |e: &ElementHandle| e.absolute_position().x + e.size().width / 2.0;
+    let (b0, b2, b3, b4) = (
+        h.visible("0-3").expect("0-3"),
+        h.visible("8-11").expect("8-11"),
+        h.visible("12-15").expect("12-15"),
+        h.visible("16+").expect("16+"),
+    );
+    let ly = b0.absolute_position().y;
+    let rects: Vec<_> = ElementHandle::find_by_element_type_name(&h.ui, "Rectangle")
+        .filter(|e| {
+            let (p, s) = (e.absolute_position(), e.size());
+            p.x >= cx && p.x <= cx + cw + 40.0 && p.y >= ly - 75.0 && p.y < ly && s.height > 0.0
+        })
+        .collect();
+    let mut bars: Vec<(f32, f32)> = rects
+        .iter()
+        .filter(|e| {
+            (15.0..=45.0).contains(&e.size().width) && (3.0..=47.0).contains(&e.size().height)
+        })
+        .map(|e| {
+            (
+                e.absolute_position().x,
+                e.absolute_position().x + e.size().width,
+            )
+        })
+        .collect();
+    bars.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert_eq!(bars.len(), 5, "{w}px: expected 5 bars, got {bars:?}");
+    let (lpad, rpad) = (bars[0].0 - cx, cx + cw - bars[4].1);
+    assert!(
+        bars[0].0 >= pl && bars[4].1 <= pr && (lpad - rpad).abs() <= 1.0,
+        "{w}px: bars overflow/asymmetric in [{cx}..{}] (plot [{pl}..{pr}]): bar0={:?} bar4={:?} pads=({lpad},{rpad})",
+        cx + cw,
+        bars[0],
+        bars[4],
+    );
+    let div = rects
+        .iter()
+        .find(|e| (e.size().width - 1.0).abs() < 0.5 && e.size().height > 50.0)
+        .unwrap_or_else(|| panic!("{w}px: missing >= 12 threshold divider"));
+    let (div_cx, exp_div) = (center_x(div), pl + (pr - pl) * 0.6);
+    let mid_23 = (center_x(&b2) + center_x(&b3)) / 2.0;
+    assert!(
+        (div_cx - exp_div).abs() <= 1.0 && (div_cx - mid_23).abs() <= 1.0,
+        "{w}px: >= 12 divider shifted (div_cx={div_cx}, expected={exp_div}, mid_23={mid_23})",
+    );
+    assert!(
+        b4.absolute_position().x + b4.size().width <= pr + 0.5,
+        "{w}px: 16+ label overflows plot right {pr}: {:?}",
+        (b4.absolute_position().x, b4.size().width),
+    );
+}
+
+// SPEC: R6
+#[test]
+fn histogram_bars_and_threshold_divider_align_symmetrically_within_padded_plot() {
+    let report = sample_report([410, 320, 196, 61, 34], 689, 55, Vec::new());
+    let cockpit = testability_cockpit::build_model(
+        &Texts::default(),
+        &BTreeSet::new(),
+        &report,
+        &Scope::default(),
+        "",
+        PAGE,
+    );
+    let h = CockpitHarness::mount(1480, 1000, CockpitHarness::quality_model(cockpit, ""));
+    for w in [500usize, 700, 760, 960, 1480] {
+        h.resize(w, 1000);
+        h.frame(w, 1000);
+        assert_histogram_plot_alignment(&h, w);
+    }
+}
