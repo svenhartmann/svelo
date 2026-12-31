@@ -259,6 +259,10 @@ fn goals_model() -> ArchitectureModel {
         scenario: LONG.into(),
         enforce: true,
         status: "findings".into(),
+        ring_path: "M 50 10 A 40 40 0 0 1 50.00 90.00".into(),
+        ring_tone: "findings".into(),
+        evidence_present: 1,
+        evidence_total: 2,
         threshold_breaches: rows(vec![ArcGoalBreach {
             metric: "max_p95_latency_ms".into(),
             actual: "420.5".into(),
@@ -271,8 +275,8 @@ fn goals_model() -> ArchitectureModel {
             value: "82.5".into(),
         }]),
         evidence_sources: rows(vec![
-            SharedString::from("✓ Static analysis"),
-            SharedString::from("– Runtime profile"),
+            SharedString::from("● Static analysis"),
+            SharedString::from("○ Runtime profile"),
         ]),
         source_items: rows(vec![
             ArcGoalSource {
@@ -293,6 +297,7 @@ fn goals_model() -> ArchitectureModel {
             line: 42,
             location: "crates/svelo-engine/src/quality_goals.rs:42".into(),
         }]),
+        ..Default::default()
     };
     ArchitectureModel {
         state: 1,
@@ -1060,103 +1065,60 @@ fn encloses_its_blocks_wh(
 }
 
 fn r3_goals_findings_model() -> ArchitectureModel {
-    let goal = ArcGoal {
-        name: "Maintainable and fault-tolerant core services across bounded modules".into(),
-        priority: "P0".into(),
-        attribute: "Performance efficiency".into(),
-        sub_attribute: "Resource utilization".into(),
-        scope: "crates/svelo-engine/src/quality_goals/**".into(),
-        scenario: LONG.into(),
-        enforce: true,
-        status: "findings".into(),
-        threshold_breaches: rows(vec![ArcGoalBreach {
-            metric: "max_p95_latency_ms".into(),
-            actual: "420.5".into(),
-            limit: "250".into(),
-            message: LONG.into(),
-        }]),
-        kpis: rows(vec![
-            SharedString::from("hotspot_profiles.bus_factor_1_hotspots: 3"),
-            SharedString::from("testability_signals.production_modules: 42"),
-            SharedString::from("propagation_cost_max: 0.25"),
-            SharedString::from("coverage.coverage_percent: 82.5"),
-        ]),
-        kpi_items: rows(vec![
-            ArcGoalKpi {
-                label: "Bus factor 1 hotspots".into(),
-                value: "3".into(),
-            },
-            ArcGoalKpi {
-                label: "Production modules".into(),
-                value: "42".into(),
-            },
-            ArcGoalKpi {
-                label: "Propagation cost max".into(),
-                value: "0.25".into(),
-            },
-            ArcGoalKpi {
-                label: "Coverage percent".into(),
-                value: "82.5".into(),
-            },
-        ]),
-        evidence_sources: rows(vec![
-            SharedString::from("✓ Static analysis"),
-            SharedString::from("✓ Testability signals"),
-            SharedString::from("– Runtime profile"),
-            SharedString::from("– Dependency advisories"),
-            SharedString::from("– Hotspot profiles"),
-            SharedString::from("✓ Coverage"),
-        ]),
-        source_items: rows(vec![
-            ArcGoalSource {
-                label: "Static analysis".into(),
-                present: true,
-            },
-            ArcGoalSource {
-                label: "Testability signals".into(),
-                present: true,
-            },
-            ArcGoalSource {
-                label: "Runtime profile".into(),
-                present: false,
-            },
-            ArcGoalSource {
-                label: "Dependency advisories".into(),
-                present: false,
-            },
-            ArcGoalSource {
-                label: "Hotspot profiles".into(),
-                present: false,
-            },
-            ArcGoalSource {
-                label: "Coverage".into(),
-                present: true,
-            },
-        ]),
-        gaps: rows(vec![SharedString::from(LONG)]),
-        findings: rows(vec![ArcGoalFinding {
-            id: "layer-violation-core-domain".into(),
-            severity: "error".into(),
-            message: LONG.into(),
-            file: "crates/svelo-engine/src/quality_goals.rs".into(),
-            line: 42,
-            location: "crates/svelo-engine/src/quality_goals.rs:42".into(),
-        }]),
+    let mut m = goals_model();
+    let mut goal = m.goals.goals.row_data(0).expect("goal");
+    let kpi = |l: &str, v: &str| ArcGoalKpi {
+        label: l.into(),
+        value: v.into(),
     };
-    ArchitectureModel {
-        state: 1,
-        chapters: model().chapters,
-        goals_view: true,
-        goals: ArcGoals {
-            configured: true,
-            goals_count: 1,
-            no_findings_count: 0,
-            findings_count: 1,
-            unassessed_count: 0,
-            goals: rows(vec![goal]),
-        },
-        ..Default::default()
-    }
+    let met = |l: &str, v: &str, bar_fill| ArcGoalMetric {
+        label: l.into(),
+        value: v.into(),
+        bar_fill,
+    };
+    let src = |l: &str, present| ArcGoalSource {
+        label: l.into(),
+        present,
+    };
+    goal.evidence_present = 3;
+    goal.evidence_total = 6;
+    goal.kpis = rows(vec![
+        "hotspot_profiles.bus_factor_1_hotspots: 3".into(),
+        "testability_signals.production_modules: 42".into(),
+        "propagation_cost_max: 0.25".into(),
+        "coverage.coverage_percent: 82.5".into(),
+    ]);
+    goal.kpi_items = rows(vec![
+        kpi("Bus factor 1 hotspots", "3"),
+        kpi("Production modules", "42"),
+        kpi("Propagation cost max", "0.25"),
+        kpi("Coverage percent", "82.5"),
+    ]);
+    goal.active_kpis = rows(vec![
+        met("Bus factor 1 hotspots", "3", -1.0),
+        met("Production modules", "42", -1.0),
+        met("Propagation cost max", "0.25", 0.25),
+        met("Coverage percent", "82.5", 0.825),
+    ]);
+    goal.zero_kpis = rows(vec![kpi("Tangledness", "0"), kpi("Cycle groups", "0")]);
+    goal.evidence_sources = rows(vec![
+        "● Static analysis".into(),
+        "● Testability signals".into(),
+        "○ Runtime profile".into(),
+        "○ Dependency advisories".into(),
+        "○ Hotspot profiles".into(),
+        "● Coverage".into(),
+    ]);
+    goal.source_items = rows(vec![
+        src("Static analysis", true),
+        src("Testability signals", true),
+        src("Runtime profile", false),
+        src("Dependency advisories", false),
+        src("Hotspot profiles", false),
+        src("Coverage", true),
+    ]);
+    m.goals.goals = rows(vec![goal]);
+    m
 }
 
 fn r3_goals_no_findings_model() -> ArchitectureModel {
@@ -1166,6 +1128,10 @@ fn r3_goals_no_findings_model() -> ArchitectureModel {
         attribute: "Maintainability".into(),
         sub_attribute: "Modularity".into(),
         status: "no_findings".into(),
+        ring_path: "M 50 10 A 40 40 0 1 1 15.36 70.00".into(),
+        ring_tone: "no_findings".into(),
+        evidence_present: 2,
+        evidence_total: 3,
         kpis: rows(vec![
             SharedString::from("propagation_cost_max: 0.14"),
             SharedString::from("testability_signals.production_modules: 28"),
@@ -1181,9 +1147,9 @@ fn r3_goals_no_findings_model() -> ArchitectureModel {
             },
         ]),
         evidence_sources: rows(vec![
-            SharedString::from("✓ Static analysis"),
-            SharedString::from("✓ Testability signals"),
-            SharedString::from("– Mutation"),
+            SharedString::from("● Static analysis"),
+            SharedString::from("● Testability signals"),
+            SharedString::from("○ Mutation"),
         ]),
         source_items: rows(vec![
             ArcGoalSource {

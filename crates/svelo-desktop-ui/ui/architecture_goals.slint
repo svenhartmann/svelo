@@ -1,7 +1,8 @@
-// Architecture tab, "Quality goals" (R3, ADR 0003): ISO/IEC 25010 quality
-// goals assessed against static and imported evidence (never "Pass" or "Goal met").
+// Architecture tab, "Quality goals" (R5, ADR 0003): ISO/IEC 25010 quality
+// goals as Cockpit Scorecard Cards with honest Evidence-Coverage Rings,
+// allowlisted zero-defect KPI folding, and Telemetry Signal LEDs (never "Pass" or "Goal met").
 import { Theme } from "theme.slint";
-import { Button, Badge, PageTitle, SectionHeading } from "widgets.slint";
+import { Button, Badge, PageTitle, SectionHeading, TipArea } from "widgets.slint";
 import { Fmt } from "format.slint";
 import { Fit } from "architecture_blocks.slint";
 
@@ -26,6 +27,13 @@ export struct ArcGoalKpi {
     value: string,
 }
 
+export struct ArcGoalMetric {
+    label: string,
+    value: string,
+    // Bounded fill in [0.0, 1.0], or < 0.0 for unbounded raw counts / unmeasured values.
+    bar-fill: float,
+}
+
 export struct ArcGoalSource {
     label: string,
     present: bool,
@@ -40,9 +48,15 @@ export struct ArcGoal {
     scenario: string,
     enforce: bool,
     status: string,
+    ring-path: string,
+    ring-tone: string,
+    evidence-present: int,
+    evidence-total: int,
     threshold-breaches: [ArcGoalBreach],
     kpis: [string],
     kpi-items: [ArcGoalKpi],
+    active-kpis: [ArcGoalMetric],
+    zero-kpis: [ArcGoalKpi],
     evidence-sources: [string],
     source-items: [ArcGoalSource],
     gaps: [string],
@@ -72,6 +86,7 @@ component SummaryPill inherits Rectangle {
     clip: true;
     horizontal-stretch: 1;
     preferred-width: 0px;
+    min-width: 0px;
     preferred-height: body.preferred-height;
     min-height: body.preferred-height;
     Rectangle {
@@ -104,6 +119,111 @@ component SummaryPill inherits Rectangle {
     }
 }
 
+component EvidenceRingView inherits Rectangle {
+    in property <string> path;
+    in property <string> tone;
+    in property <int> present;
+    in property <int> total;
+
+    property <color> stroke-tint: root.tone == "no_findings" ? Theme.accent
+        : root.tone == "findings" ? Theme.danger : Theme.warning;
+
+    width: 56px;
+    height: 56px;
+    horizontal-stretch: 0;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: "M 50 10 A 40 40 0 1 1 50 90 A 40 40 0 1 1 50 10";
+        fill: transparent;
+        stroke: Theme.border;
+        stroke-width: 8px;
+        opacity: 0.45;
+    }
+    if root.path != "": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: root.path;
+        fill: transparent;
+        stroke: root.stroke-tint;
+        stroke-width: 8px;
+    }
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.present + "/" + root.total;
+        color: Theme.text;
+        font-family: Theme.mono-family;
+        font-size: Theme.font-caption;
+        font-weight: Theme.weight-strong;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TipArea {
+        tip: @tr("Evidence sources available for this goal (present / total). Coverage does not prove absence of defects.");
+    }
+}
+
+component KpiMetricRow inherits Rectangle {
+    in property <ArcGoalMetric> item;
+    in property <color> bar-tint: Theme.accent;
+
+    background: Theme.panel-2;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    preferred-height: body.preferred-height;
+    min-height: body.preferred-height;
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        spacing: 5px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.item.label;
+                color: Theme.muted;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.item.value;
+                color: Theme.text;
+                font-family: Theme.mono-family;
+                font-size: Theme.font-small;
+                font-weight: Theme.weight-strong;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+            }
+        }
+        if root.item.bar-fill >= 0.0: Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.border.with-alpha(0.6);
+            clip: true;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                height: parent.height;
+                width: parent.width * max(0.0, min(1.0, root.item.bar-fill));
+                border-radius: 2px;
+                background: root.bar-tint;
+            }
+        }
+    }
+}
+
 component KpiChip inherits Rectangle {
     in property <ArcGoalKpi> item;
     background: Theme.panel-2;
@@ -117,8 +237,8 @@ component KpiChip inherits Rectangle {
         width: parent.width;
         padding-left: 10px;
         padding-right: 10px;
-        padding-top: 8px;
-        padding-bottom: 8px;
+        padding-top: 7px;
+        padding-bottom: 7px;
         spacing: 2px;
         alignment: start;
         Text {
@@ -130,7 +250,7 @@ component KpiChip inherits Rectangle {
         Text {
             text: root.item.value;
             color: Theme.text;
-            font-size: Theme.font-body;
+            font-size: Theme.font-small;
             font-family: Theme.mono-family;
             font-weight: Theme.weight-strong;
             overflow: elide;
@@ -153,9 +273,9 @@ component SourcePill inherits Rectangle {
         padding-right: 8px;
         padding-top: 5px;
         padding-bottom: 5px;
-        spacing: 5px;
+        spacing: 6px;
         Text {
-            text: root.source.present ? "✓" : "–";
+            text: root.source.present ? "●" : "○";
             color: root.source.present ? Theme.success : Theme.muted;
             font-size: Theme.font-caption;
             font-weight: Theme.weight-strong;
@@ -294,7 +414,14 @@ component FindingBox inherits Rectangle {
 component GoalCard inherits Rectangle {
     in property <ArcGoal> goal;
     in property <bool> narrow;
+    in property <bool> compact-card;
     callback open-source(string, int);
+
+    property <bool> zero-expanded: false;
+    property <bool> tight: root.narrow || root.compact-card;
+    property <string> zero-pill-label: root.goal.zero-kpis.length == 1
+        ? @tr("1 defect KPI at 0")
+        : @tr("{} defect KPIs at 0", Fmt.int(root.goal.zero-kpis.length));
 
     pure function status-label(s: string) -> string {
         if s == "no_findings" { return @tr("No findings"); }
@@ -318,7 +445,7 @@ component GoalCard inherits Rectangle {
         return Theme.border;
     }
 
-    property <int> source-cols: root.narrow ? 1 : 3;
+    property <int> source-cols: root.tight ? 1 : 2;
 
     background: Theme.panel;
     border-radius: Theme.radius;
@@ -328,7 +455,8 @@ component GoalCard inherits Rectangle {
     drop-shadow-offset-y: 1px;
     drop-shadow-color: Theme.card-shadow;
     clip: true;
-    height: body.preferred-height;
+    preferred-height: body.preferred-height;
+    min-height: body.preferred-height;
 
     Rectangle {
         x: 1px;
@@ -341,52 +469,55 @@ component GoalCard inherits Rectangle {
 
     body := VerticalLayout {
         width: parent.width;
+        alignment: start;
         padding-left: 16px;
         padding-right: 14px;
         padding-top: 14px;
         padding-bottom: 14px;
         spacing: 10px;
 
-        // Title + primary status/priority/enforce badges.
-        if !root.narrow: Fit {
+        // Cockpit header: Evidence-Coverage Ring + title + status/priority/enforce badges.
+        Fit {
+            spacing: 8px;
             HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: root.goal.name;
-                    color: Theme.text;
-                    font-size: Theme.font-section;
-                    font-weight: Theme.weight-strong;
-                    wrap: word-wrap;
+                spacing: 12px;
+                EvidenceRingView {
+                    y: (parent.height - self.height) / 2;
+                    path: root.goal.ring-path;
+                    tone: root.goal.ring-tone != "" ? root.goal.ring-tone : root.goal.status;
+                    present: root.goal.evidence-present;
+                    total: root.goal.evidence-total;
+                }
+                VerticalLayout {
                     horizontal-stretch: 1;
-                    vertical-alignment: center;
-                }
-                Badge {
-                    y: (parent.height - self.height) / 2;
-                    text: root.status-label(root.goal.status);
-                    variant: root.status-variant(root.goal.status);
-                }
-                if root.goal.priority != "": Badge {
-                    y: (parent.height - self.height) / 2;
-                    text: root.goal.priority;
-                    variant: "neutral";
-                }
-                if root.goal.enforce: Badge {
-                    y: (parent.height - self.height) / 2;
-                    text: @tr("Enforced");
-                    variant: "p1";
+                    spacing: 6px;
+                    alignment: center;
+                    Text {
+                        text: root.goal.name;
+                        color: Theme.text;
+                        font-size: Theme.font-section;
+                        font-weight: Theme.weight-strong;
+                        wrap: word-wrap;
+                    }
+                    if !root.tight: HorizontalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        Badge {
+                            text: root.status-label(root.goal.status);
+                            variant: root.status-variant(root.goal.status);
+                        }
+                        if root.goal.priority != "": Badge {
+                            text: root.goal.priority;
+                            variant: "neutral";
+                        }
+                        if root.goal.enforce: Badge {
+                            text: @tr("Enforced");
+                            variant: "p1";
+                        }
+                    }
                 }
             }
-        }
-        if root.narrow: Fit {
-            spacing: 6px;
-            Text {
-                text: root.goal.name;
-                color: Theme.text;
-                font-size: Theme.font-section;
-                font-weight: Theme.weight-strong;
-                wrap: word-wrap;
-            }
-            HorizontalLayout {
+            if root.tight: HorizontalLayout {
                 alignment: start;
                 spacing: 6px;
                 Badge {
@@ -398,24 +529,24 @@ component GoalCard inherits Rectangle {
                     variant: "neutral";
                 }
             }
-            if root.goal.enforce: HorizontalLayout {
+            if root.tight && root.goal.enforce: HorizontalLayout {
                 alignment: start;
                 Badge { text: @tr("Enforced"); variant: "p1"; }
             }
         }
 
         // ISO/IEC 25010 attribute and optional sub-attribute badges.
-        if !root.narrow && (root.goal.attribute != "" || root.goal.sub-attribute != ""): HorizontalLayout {
+        if !root.tight && (root.goal.attribute != "" || root.goal.sub-attribute != ""): HorizontalLayout {
             alignment: start;
             spacing: 6px;
             if root.goal.attribute != "": Badge { text: root.goal.attribute; variant: "accent"; }
             if root.goal.sub-attribute != "": Badge { text: root.goal.sub-attribute; variant: "neutral"; }
         }
-        if root.narrow && root.goal.attribute != "": HorizontalLayout {
+        if root.tight && root.goal.attribute != "": HorizontalLayout {
             alignment: start;
             Badge { text: root.goal.attribute; variant: "accent"; }
         }
-        if root.narrow && root.goal.sub-attribute != "": HorizontalLayout {
+        if root.tight && root.goal.sub-attribute != "": HorizontalLayout {
             alignment: start;
             Badge { text: root.goal.sub-attribute; variant: "neutral"; }
         }
@@ -468,37 +599,71 @@ component GoalCard inherits Rectangle {
             }
         }
 
-        if root.goal.kpi-items.length > 0: Fit {
+        // Active KPI rows (honest bounded-only bars) + expandable zero-defect pill.
+        if root.goal.active-kpis.length > 0 || root.goal.zero-kpis.length > 0: Fit {
             spacing: 6px;
             SectionHeading { text: @tr("KPIs"); }
-            if !root.narrow: Fit {
-                spacing: 8px;
-                for r in floor((root.goal.kpi-items.length + 1) / 2): HorizontalLayout {
-                    spacing: 8px;
-                    KpiChip {
-                        horizontal-stretch: 1;
-                        preferred-width: 0px;
-                        item: root.goal.kpi-items[r * 2];
-                    }
-                    if r * 2 + 1 < root.goal.kpi-items.length: KpiChip {
-                        horizontal-stretch: 1;
-                        preferred-width: 0px;
-                        item: root.goal.kpi-items[r * 2 + 1];
-                    }
-                    if r * 2 + 1 >= root.goal.kpi-items.length: Rectangle {
-                        horizontal-stretch: 1;
-                        preferred-width: 0px;
-                    }
+            for k in root.goal.active-kpis: Fit {
+                KpiMetricRow {
+                    item: k;
+                    bar-tint: root.status-accent(root.goal.status);
                 }
             }
-            if root.narrow: Fit {
+            if root.goal.zero-kpis.length > 0: Fit {
                 spacing: 6px;
-                for k in root.goal.kpi-items: Fit {
-                    KpiChip { item: k; }
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        background: zero-touch.has-hover ? Theme.accent.with-alpha(0.12) : Theme.panel-2;
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: root.zero-expanded ? Theme.accent.with-alpha(0.45) : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.zero-pill-label;
+                        animate background, border-color { duration: 100ms; }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            padding-top: 5px;
+                            padding-bottom: 5px;
+                            spacing: 6px;
+                            Text {
+                                text: root.zero-expanded ? "▾" : "▸";
+                                color: Theme.muted;
+                                font-size: Theme.font-caption;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.zero-pill-label;
+                                color: Theme.text;
+                                font-family: Theme.mono-family;
+                                font-size: Theme.font-caption;
+                                font-weight: Theme.weight-medium;
+                                vertical-alignment: center;
+                            }
+                        }
+                        zero-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.zero-expanded = !root.zero-expanded; }
+                        }
+                    }
+                }
+                if root.zero-expanded: Fit {
+                    spacing: 6px;
+                    for zk in root.goal.zero-kpis: Fit {
+                        KpiChip { item: zk; }
+                    }
                 }
             }
         }
-        if root.goal.kpi-items.length == 0 && root.goal.kpis.length > 0: Fit {
+        if root.goal.active-kpis.length == 0 && root.goal.zero-kpis.length == 0 && root.goal.kpi-items.length > 0: Fit {
+            spacing: 6px;
+            SectionHeading { text: @tr("KPIs"); }
+            for k in root.goal.kpi-items: Fit {
+                KpiChip { item: k; }
+            }
+        }
+        if root.goal.active-kpis.length == 0 && root.goal.zero-kpis.length == 0 && root.goal.kpi-items.length == 0 && root.goal.kpis.length > 0: Fit {
             spacing: 4px;
             SectionHeading { text: @tr("KPIs"); }
             for k in root.goal.kpis: Fit {
@@ -515,36 +680,30 @@ component GoalCard inherits Rectangle {
         if root.goal.source-items.length > 0: Fit {
             spacing: 6px;
             SectionHeading { text: @tr("Evidence sources"); }
-            if !root.narrow: Fit {
+            if !root.tight: Fit {
                 spacing: 6px;
                 for r in floor((root.goal.source-items.length + root.source-cols - 1) / root.source-cols): HorizontalLayout {
                     spacing: 6px;
                     SourcePill {
                         horizontal-stretch: 1;
                         preferred-width: 0px;
+                        min-width: 0px;
                         source: root.goal.source-items[r * root.source-cols];
                     }
                     if r * root.source-cols + 1 < root.goal.source-items.length: SourcePill {
                         horizontal-stretch: 1;
                         preferred-width: 0px;
+                        min-width: 0px;
                         source: root.goal.source-items[r * root.source-cols + 1];
                     }
                     if r * root.source-cols + 1 >= root.goal.source-items.length: Rectangle {
                         horizontal-stretch: 1;
                         preferred-width: 0px;
-                    }
-                    if r * root.source-cols + 2 < root.goal.source-items.length: SourcePill {
-                        horizontal-stretch: 1;
-                        preferred-width: 0px;
-                        source: root.goal.source-items[r * root.source-cols + 2];
-                    }
-                    if r * root.source-cols + 2 >= root.goal.source-items.length: Rectangle {
-                        horizontal-stretch: 1;
-                        preferred-width: 0px;
+                        min-width: 0px;
                     }
                 }
             }
-            if root.narrow: Fit {
+            if root.tight: Fit {
                 spacing: 6px;
                 for src in root.goal.source-items: Fit {
                     SourcePill { source: src; }
@@ -583,7 +742,7 @@ component GoalCard inherits Rectangle {
             for f in root.goal.findings: Fit {
                 FindingBox {
                     finding: f;
-                    narrow: root.narrow;
+                    narrow: root.tight;
                     open-source(file, line) => { root.open-source(file, line); }
                 }
             }
@@ -597,21 +756,34 @@ export component GoalsPanel inherits Rectangle {
     callback open-settings();
     callback open-source(string, int);
 
+    property <bool> compact-panel: root.narrow || root.width < 660px;
+    property <bool> stack-chrome: root.narrow || root.width < 560px;
+    property <bool> two-col: !root.narrow && root.width >= 860px && root.goals.goals.length > 1;
+
     background: Theme.panel;
     border-radius: 12px;
     border-width: 1px;
     border-color: Theme.border;
+    min-width: 0px;
+    preferred-width: 0px;
+    max-width: 100000px;
+    horizontal-stretch: 1;
     height: body.preferred-height;
 
-    body := VerticalLayout {
+    Rectangle {
+        x: 0px;
+        y: 0px;
         width: parent.width;
-        padding-left: root.narrow ? Theme.page-pad : 30px;
-        padding-right: root.narrow ? Theme.page-pad : 30px;
+        height: parent.height;
+        body := VerticalLayout {
+        width: parent.width;
+        padding-left: root.compact-panel ? Theme.page-pad : 30px;
+        padding-right: root.compact-panel ? Theme.page-pad : 30px;
         padding-top: 26px;
         padding-bottom: 24px;
         spacing: 16px;
 
-        if !root.narrow: Fit {
+        if !root.stack-chrome: Fit {
             HorizontalLayout {
                 spacing: 10px;
                 PageTitle {
@@ -630,7 +802,7 @@ export component GoalsPanel inherits Rectangle {
                 }
             }
         }
-        if root.narrow: Fit {
+        if root.stack-chrome: Fit {
             spacing: 10px;
             PageTitle {
                 text: @tr("Quality goals");
@@ -647,7 +819,7 @@ export component GoalsPanel inherits Rectangle {
             }
         }
 
-        if !root.narrow: HorizontalLayout {
+        if !root.stack-chrome: HorizontalLayout {
             spacing: 10px;
             SummaryPill {
                 label: @tr("Goals");
@@ -670,7 +842,7 @@ export component GoalsPanel inherits Rectangle {
                 tint: root.goals.unassessed-count > 0 ? Theme.warning : Theme.muted;
             }
         }
-        if root.narrow: VerticalLayout {
+        if root.stack-chrome: VerticalLayout {
             spacing: 8px;
             HorizontalLayout {
                 spacing: 8px;
@@ -729,12 +901,62 @@ export component GoalsPanel inherits Rectangle {
             }
         }
 
-        for g in root.goals.goals: Fit {
-            GoalCard {
-                goal: g;
-                narrow: root.narrow;
-                open-source(file, line) => { root.open-source(file, line); }
+        if root.two-col: Fit {
+            spacing: 14px;
+            for r in floor((root.goals.goals.length + 1) / 2): HorizontalLayout {
+                spacing: 14px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    min-width: 0px;
+                    preferred-height: left-card.preferred-height;
+                    min-height: left-card.preferred-height;
+                    left-card := GoalCard {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        goal: root.goals.goals[r * 2];
+                        narrow: false;
+                        compact-card: true;
+                        open-source(file, line) => { root.open-source(file, line); }
+                    }
+                }
+                if r * 2 + 1 < root.goals.goals.length: Rectangle {
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    min-width: 0px;
+                    preferred-height: right-card.preferred-height;
+                    min-height: right-card.preferred-height;
+                    right-card := GoalCard {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        goal: root.goals.goals[r * 2 + 1];
+                        narrow: false;
+                        compact-card: true;
+                        open-source(file, line) => { root.open-source(file, line); }
+                    }
+                }
+                if r * 2 + 1 >= root.goals.goals.length: Rectangle {
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    min-width: 0px;
+                }
             }
         }
+        if !root.two-col: Fit {
+            spacing: 12px;
+            for g in root.goals.goals: Fit {
+                GoalCard {
+                    goal: g;
+                    narrow: root.narrow;
+                    compact-card: root.narrow || root.width < 520px;
+                    open-source(file, line) => { root.open-source(file, line); }
+                }
+            }
+        }
+    }
     }
 }
