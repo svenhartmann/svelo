@@ -901,3 +901,177 @@ fn rendered_cockpit_cards_render_distinctly_across_all_four_theme_families_light
         "all 4 theme families × Light/Dark must render distinct theme backgrounds: {backgrounds:?}"
     );
 }
+
+fn overflow_and_column_balance_fixture() -> ArcGoals {
+    let mut cfg = Config::default();
+    let specs = [
+        ("G0 graph", "high-priority", true, "Left row 0"),
+        ("G1 images", "high-priority", true, "Right row 0"),
+        ("G2 modular", "high", false, "Left row 1"),
+        ("G3 latency", "high-priority", true, "Right row 1"),
+    ];
+    let mut assessments = Vec::new();
+    for (name, prio, enforce, scenario) in specs {
+        let mut g = ArchitectureGoal {
+            name: name.into(),
+            enforce,
+            ..Default::default()
+        };
+        (g.priority, g.scenario) = (prio.into(), scenario.into());
+        cfg.architecture.goals.push(g);
+        assessments.push(sample_goal_assessment(
+            name,
+            GoalStatus::NotAssessable,
+            vec![kpi("propagation_cost_max", 0.25)],
+            sources_with(4, 5),
+        ));
+    }
+    goals::build_model(&cfg, &assessments, &cockpit_fixture().2)
+}
+
+fn asymmetric_sibling_height_fixture() -> ArcGoals {
+    let goal = |n: &str| ArchitectureGoal {
+        name: n.into(),
+        ..Default::default()
+    };
+    let mut cfg = Config::default();
+    cfg.architecture.goals = vec![goal("Compact sibling"), goal("Tall sibling")];
+    let mut short = sample_goal_assessment(
+        "Compact sibling",
+        GoalStatus::NoFindings,
+        vec![kpi("propagation_cost_max", 0.2)],
+        sources_with(2, 2),
+    );
+    short.gaps.push("Compact card footer".into());
+    let zeros = [
+        "review.tangledness",
+        "sdp_violations",
+        "cycle_groups",
+        "layer_violations",
+    ]
+    .map(|n| kpi(n, 0.0))
+    .to_vec();
+    let mut tall = sample_goal_assessment(
+        "Tall sibling",
+        GoalStatus::Findings,
+        zeros,
+        sources_with(2, 2),
+    );
+    let mut report = cockpit_fixture().2;
+    let mut base_f = report.findings[0].clone();
+    report.findings.clear();
+    for i in 0..10 {
+        base_f.id = format!("tall-finding-{i}");
+        tall.findings.push(base_f.id.clone());
+        report.findings.push(base_f.clone());
+    }
+    goals::build_model(&cfg, &[short, tall], &report)
+}
+
+// SPEC: R5
+#[test]
+fn goals_960px_fits_without_overflow_and_wide_two_col_keeps_equal_widths() {
+    let h = GoalsHarness::mount(960, 1600, overflow_and_column_balance_fixture());
+    h.frame(960, 1600);
+    let pos = |l| {
+        h.visible(l)
+            .unwrap_or_else(|| panic!("missing {l}"))
+            .absolute_position()
+    };
+    let wid = |l| {
+        h.visible(l)
+            .unwrap_or_else(|| panic!("missing {l}"))
+            .size()
+            .width
+    };
+    for label in ["Edit in Settings", "Unassessed", "Right row 0"] {
+        let right = pos(label).x + wid(label);
+        assert!(
+            right <= 944.0,
+            "{label} clipped at 960px: right={right} > 944.0"
+        );
+    }
+    let (g0, g1) = (pos("G0 graph"), pos("G1 images"));
+    assert!(
+        (g1.x - g0.x).abs() < 20.0 && g1.y > g0.y + 80.0,
+        "960px must stack 1-col: {g0:?} {g1:?}"
+    );
+
+    h.resize(1480, 2000);
+    h.frame(1480, 2000);
+    let (w0, w1, w3) = (pos("G0 graph"), pos("G1 images"), pos("G3 latency"));
+    assert!(
+        w1.x > w0.x + 200.0 && (w1.x - w3.x).abs() < 2.0,
+        "aligned 2-col: {w0:?} {w1:?} {w3:?}"
+    );
+    let (s2, s3) = (wid("Left row 1"), wid("Right row 1"));
+    assert!(
+        (s2 - s3).abs() < 2.0,
+        "2-col cards must keep equal 50/50 widths: {s2} vs {s3}"
+    );
+    let left_of = |l: &str| {
+        ElementHandle::find_by_accessible_label(&h.ui, l)
+            .find(|e| e.size().width > 0.0 && e.absolute_position().x < w1.x)
+            .unwrap_or_else(|| panic!("missing left-col {l:?}"))
+            .absolute_position()
+    };
+    let (src0, src1, enf) = (
+        left_of("Static analysis"),
+        left_of("Testability signals"),
+        left_of("Enforced"),
+    );
+    assert!(
+        (src1.x - src0.x).abs() < 10.0 && src1.y > src0.y + 10.0,
+        "tight 1-col sources: {src0:?} {src1:?}"
+    );
+    assert!(
+        enf.x < w0.x - 40.0,
+        "tight Enforced below ring+title: {enf:?} vs {w0:?}"
+    );
+}
+
+// SPEC: R5
+#[test]
+fn two_col_row_keeps_short_sibling_card_at_natural_height_beside_tall_neighbor() {
+    let (w, h_px) = (1480usize, 2200usize);
+    let h = GoalsHarness::mount(w, h_px, asymmetric_sibling_height_fixture());
+    let buf = h.frame(w, h_px);
+    let bot = |l| {
+        let e = h.visible(l).unwrap_or_else(|| panic!("missing {l}"));
+        (e.absolute_position().y + e.size().height) as usize
+    };
+    let (footer_bottom, tall_bottom) = (bot("• Compact card footer"), bot("tall-finding-9"));
+    assert!(
+        tall_bottom > footer_bottom + 400,
+        "tall sibling must exceed short sibling"
+    );
+    let title = h
+        .visible("Compact sibling")
+        .expect("title")
+        .absolute_position();
+    let accent = h.ui.global::<Theme>().get_accent();
+    let is_accent = |p: PremultipliedRgbaColor| {
+        (p.red, p.green, p.blue) == (accent.red(), accent.green(), accent.blue())
+    };
+    let (probe_y, x0) = ((title.y + 16.0) as usize, title.x as usize);
+    let bar_x = (x0.saturating_sub(110)..x0.saturating_sub(60))
+        .find(|&x| is_accent(buf[probe_y * w + x]))
+        .expect("expected left accent bar on compact card");
+    let accent_end = |f: &[PremultipliedRgbaColor]| {
+        (probe_y..h_px)
+            .rev()
+            .find(|&y| is_accent(f[y * w + bar_x]))
+            .unwrap_or(0)
+    };
+    let before = accent_end(&buf);
+    assert!(
+        before <= footer_bottom + 35,
+        "short card stretched: accent_end={before}, footer={footer_bottom}, tall={tall_bottom}"
+    );
+    h.click("4 defect KPIs at 0", h_px);
+    let after = accent_end(&h.frame(w, h_px));
+    assert!(
+        after <= footer_bottom + 35,
+        "sibling pill expand stretched short card: after={after}, footer={footer_bottom}"
+    );
+}
