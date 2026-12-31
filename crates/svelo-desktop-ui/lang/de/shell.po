@@ -121,12 +121,6 @@ msgstr "Wird erneut analysiert; die Ansichten aktualisieren sich danach."
 msgid "Command palette"
 msgstr "Befehlspalette"
 
-msgid "Score"
-msgstr "Score"
-
-msgid "Decoupling"
-msgstr "Entkopplung"
-
 msgid "LOC"
 msgstr "LOC"
 

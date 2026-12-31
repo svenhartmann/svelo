@@ -713,12 +713,6 @@ msgstr "Isoliert"
 msgid "Core telemetry"
 msgstr "Kerntelemetrie"
 
-msgid "Score"
-msgstr "Score"
-
-msgid "Decoupling"
-msgstr "Entkopplung"
-
 msgid "Propagation"
 msgstr "Propagation"
 
