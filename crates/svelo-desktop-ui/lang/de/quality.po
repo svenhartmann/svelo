@@ -617,3 +617,30 @@ msgstr "Statische Testzuordnung ({{tested}} / {{total}})"
 
 msgid "Static test-file association heuristics do not replace measured test coverage."
 msgstr "Statische Heuristiken zur Testdatei-Zuordnung ersetzen keine gemessene Testabdeckung."
+
+msgid "Concrete fan-out distribution"
+msgstr "Verteilung des konkreten Fan-out"
+
+msgid "Project-wide summary"
+msgstr "Projektweite Zusammenfassung"
+
+msgid "Threshold >= 12"
+msgstr "Schwellwert >= 12"
+
+msgid "Static test association"
+msgstr "Statische Testzuordnung"
+
+msgid "Testability findings"
+msgstr "Testbarkeits-Befunde"
+
+msgid "No testability findings detected for the analyzed production modules."
+msgstr "Keine Testbarkeits-Befunde für die analysierten Produktionsmodule festgestellt."
+
+msgid "Rule"
+msgstr "Regel"
+
+msgid "Metric ratio"
+msgstr "Messwert-Verhältnis"
+
+msgid "Click a row to inspect details"
+msgstr "Zeile anklicken für Details"

@@ -25,6 +25,44 @@ pub const HIGH_CONCRETE_FAN_OUT_THRESHOLD: usize = 12;
 pub const TESTABILITY_LIMITATION: &str =
     "Static test-file association heuristics do not replace measured test coverage.";
 
+/// One fixed concrete fan-out histogram bucket across production modules.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FanOutBucket {
+    pub label: String,
+    pub min: usize,
+    pub max: Option<usize>,
+    pub count: usize,
+    pub exceeds_threshold: bool,
+}
+
+impl FanOutBucket {
+    /// Fixed 5 zero-count buckets covering `0-3`, `4-7`, `8-11`, `12-15`, and `16+`.
+    pub fn empty_set() -> Vec<Self> {
+        [
+            ("0-3", 0, Some(3)),
+            ("4-7", 4, Some(7)),
+            ("8-11", 8, Some(11)),
+            ("12-15", 12, Some(15)),
+            ("16+", 16, None),
+        ]
+        .into_iter()
+        .map(|(label, min, max)| Self {
+            label: label.to_string(),
+            min,
+            max,
+            count: 0,
+            exceeds_threshold: min >= HIGH_CONCRETE_FAN_OUT_THRESHOLD,
+        })
+        .collect()
+    }
+
+    /// Bucket index in `0..5` for a concrete fan-out count in `O(1)`.
+    pub const fn bucket_index(fan_out: usize) -> usize {
+        let idx = fan_out / 4;
+        if idx < 4 { idx } else { 4 }
+    }
+}
+
 /// A deterministic static testability finding for a production file node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TestabilityFinding {
@@ -35,6 +73,10 @@ pub struct TestabilityFinding {
     pub sub_attribute: QualitySubAttribute,
     pub message: String,
     pub fingerprint: String,
+    #[serde(default)]
+    pub metric_value: Option<usize>,
+    #[serde(default)]
+    pub metric_threshold: Option<usize>,
 }
 
 /// Aggregated static testability KPIs, limitation note, and sorted findings.
@@ -46,6 +88,9 @@ pub struct TestabilityReport {
     pub untested_high_fan_in: usize,
     /// Production modules with `fan_out >= 12` concrete internal/external dependencies.
     pub high_concrete_fan_out: usize,
+    /// Fixed 5-bucket concrete fan-out histogram across all `production_modules`.
+    #[serde(default)]
+    pub fan_out_buckets: Vec<FanOutBucket>,
     pub limitation: String,
     pub findings: Vec<TestabilityFinding>,
 }
@@ -303,6 +348,7 @@ fn analyze_with(graph: &Graph, report: &Report, hints: HintsRef<'_>) -> Testabil
         modules_with_tests: 0,
         untested_high_fan_in: 0,
         high_concrete_fan_out: 0,
+        fan_out_buckets: FanOutBucket::empty_set(),
         limitation: TESTABILITY_LIMITATION.to_string(),
         findings: Vec::new(),
     };
@@ -384,6 +430,7 @@ fn index_graph<'a>(
 }
 
 fn evaluate_node(node_name: &str, eval: NodeEval, out: &mut TestabilityReport) {
+    out.fan_out_buckets[FanOutBucket::bucket_index(eval.fan_out)].count += 1;
     if eval.tested {
         out.modules_with_tests += 1;
     } else if !eval.suppress_untested {
@@ -393,8 +440,13 @@ fn evaluate_node(node_name: &str, eval: NodeEval, out: &mut TestabilityReport) {
         }
         if high_fi || eval.in_cycle {
             let message = untested_message(node_name, eval.fan_in, high_fi, eval.in_cycle);
-            out.findings
-                .push(build_finding(RULE_UNTESTED_MODULE, node_name, message));
+            out.findings.push(build_finding(
+                RULE_UNTESTED_MODULE,
+                node_name,
+                message,
+                eval.fan_in,
+                HIGH_FAN_IN_THRESHOLD,
+            ));
         }
     }
     if eval.fan_out >= HIGH_CONCRETE_FAN_OUT_THRESHOLD {
@@ -407,6 +459,8 @@ fn evaluate_node(node_name: &str, eval: NodeEval, out: &mut TestabilityReport) {
             RULE_HIGH_CONCRETE_FAN_OUT,
             node_name,
             message,
+            eval.fan_out,
+            HIGH_CONCRETE_FAN_OUT_THRESHOLD,
         ));
     }
 }
@@ -717,7 +771,13 @@ fn prod_root_prefix(dir: &str) -> &str {
     ""
 }
 
-fn build_finding(rule: &str, node: &str, message: String) -> TestabilityFinding {
+fn build_finding(
+    rule: &str,
+    node: &str,
+    message: String,
+    metric_value: usize,
+    metric_threshold: usize,
+) -> TestabilityFinding {
     let mut digest = Sha256::new();
     for part in [rule, node] {
         digest.update((part.len() as u64).to_be_bytes());
@@ -731,5 +791,7 @@ fn build_finding(rule: &str, node: &str, message: String) -> TestabilityFinding 
         sub_attribute: QualitySubAttribute::Testability,
         message,
         fingerprint: format!("{:x}", digest.finalize()),
+        metric_value: Some(metric_value),
+        metric_threshold: Some(metric_threshold),
     }
 }

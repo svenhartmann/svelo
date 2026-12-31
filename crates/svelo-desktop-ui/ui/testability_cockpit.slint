@@ -1,0 +1,804 @@
+// Quality tab, "Testability" (`SPEC: R6`, ADR 0002, ADR 0003, ADR 0009):
+// Split Analytics Cockpit with a 2-column project-wide Bento analytics row
+// (left: 5-bucket Concrete Fan-Out Histogram with >= 12 threshold marker;
+// right: Static Test Association Ring `tested / total`, strictly without `%`
+// or synthetic score, plus ADR-0003 limitation) above a dense Triage Table
+// with honest engine-computed inline ratio bars, expandable detail boxes,
+// and `Locate in graph`.
+import { Theme } from "theme.slint";
+import { Badge, Button } from "widgets.slint";
+
+export struct TestabilityBucketItem {
+    label: string,
+    count: int,
+    bar-fill: float,
+    exceeds-threshold: bool,
+}
+
+export struct TestabilityRowItem {
+    id: string,
+    rule: string,
+    node: string,
+    raw-node: string,
+    message: string,
+    severity: string,
+    severity-variant: string,
+    ratio-label: string,
+    ratio-fill: float,
+    ratio-exceeds: bool,
+    can-locate: bool,
+}
+
+export struct TestabilityCockpitData {
+    shown: bool,
+    production-modules: int,
+    modules-with-tests: int,
+    untested-high-fan-in: int,
+    high-concrete-fan-out: int,
+    association-label: string,
+    ring-path: string,
+    limitation: string,
+    buckets: [TestabilityBucketItem],
+    rows: [TestabilityRowItem],
+    total-findings: int,
+    filtered: bool,
+}
+
+// Left Bento Card: 5-bucket Concrete Fan-Out Histogram with >= 12 threshold marker.
+component HistogramCard inherits Rectangle {
+    in property <[TestabilityBucketItem]> buckets;
+    in property <int> high-concrete-fan-out;
+
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 6px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.card-shadow;
+    clip: true;
+    preferred-height: body.preferred-height;
+    min-height: body.preferred-height;
+
+    Rectangle {
+        x: Theme.radius;
+        y: 1px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: @tr("Concrete fan-out distribution");
+                    color: Theme.text;
+                    font-size: Theme.font-section;
+                    font-weight: Theme.weight-strong;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("Project-wide summary");
+                    color: Theme.muted;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 0;
+                height: threshold-row.preferred-height;
+                y: 2px;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.warning.with-alpha(0.38);
+                background: Theme.warning.with-alpha(0.12);
+                threshold-row := HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 3px;
+                    padding-bottom: 3px;
+                    spacing: 5px;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 3px;
+                        background: Theme.warning;
+                    }
+                    Text {
+                        text: @tr("Threshold >= 12");
+                        color: Theme.warning;
+                        font-family: Theme.mono-family;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-strong;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        plot := Rectangle {
+            height: 88px;
+            background: transparent;
+            property <int> count: max(1, root.buckets.length);
+            property <length> col-w: self.width / self.count;
+            property <length> baseline-y: 66px;
+            property <length> max-bar-h: 46px;
+
+            // Baseline beneath the 5 bars.
+            Rectangle {
+                x: 0px;
+                y: plot.baseline-y;
+                width: parent.width;
+                height: 1px;
+                background: Theme.border;
+            }
+            // Vertical threshold divider between 8-11 and 12-15 (>= 12).
+            if root.buckets.length == 5: Rectangle {
+                x: plot.col-w * 3 - 0.5px;
+                y: 4px;
+                width: 1px;
+                height: plot.baseline-y - 4px;
+                background: Theme.warning.with-alpha(0.65);
+            }
+
+            for b[i] in root.buckets: Rectangle {
+                x: i * plot.col-w;
+                y: 0px;
+                width: plot.col-w;
+                height: parent.height;
+                property <length> bar-h: b.count > 0 ? max(4px, plot.max-bar-h * max(0.0, min(1.0, b.bar-fill))) : 2px;
+                property <length> bar-w: min(44px, max(16px, self.width - 14px));
+
+                Text {
+                    x: 2px;
+                    y: max(0px, plot.baseline-y - parent.bar-h - 17px);
+                    width: parent.width - 4px;
+                    height: 15px;
+                    text: b.count;
+                    color: b.exceeds-threshold && b.count > 0 ? Theme.warning : Theme.text;
+                    font-family: Theme.mono-family;
+                    font-size: Theme.font-caption;
+                    font-weight: Theme.weight-strong;
+                    horizontal-alignment: center;
+                    vertical-alignment: bottom;
+                }
+                Rectangle {
+                    x: (parent.width - parent.bar-w) / 2;
+                    y: plot.baseline-y - parent.bar-h;
+                    width: parent.bar-w;
+                    height: parent.bar-h;
+                    border-radius: 3px;
+                    background: b.exceeds-threshold ? Theme.warning : Theme.accent;
+                    opacity: b.count > 0 ? 0.9 : 0.22;
+                }
+                Text {
+                    x: 2px;
+                    y: plot.baseline-y + 5px;
+                    width: parent.width - 4px;
+                    height: 16px;
+                    text: b.label;
+                    color: b.exceeds-threshold ? Theme.warning : Theme.muted;
+                    font-family: Theme.mono-family;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+// Right Bento Card: Static Test Association Ring (`tested / total`, no `%`/score)
+// plus key counts and ADR-0003 limitation note.
+component AssociationCard inherits Rectangle {
+    in property <string> association-label;
+    in property <string> ring-path;
+    in property <int> untested-high-fan-in;
+    in property <int> high-concrete-fan-out;
+    in property <string> limitation;
+
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 6px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.card-shadow;
+    clip: true;
+    preferred-height: body.preferred-height;
+    min-height: body.preferred-height;
+
+    Rectangle {
+        x: Theme.radius;
+        y: 1px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+
+    body := VerticalLayout {
+        width: parent.width;
+        padding: 14px;
+        spacing: 10px;
+
+        VerticalLayout {
+            spacing: 2px;
+            Text {
+                text: @tr("Static test association");
+                color: Theme.text;
+                font-size: Theme.font-section;
+                font-weight: Theme.weight-strong;
+                wrap: word-wrap;
+            }
+            Text {
+                text: @tr("Project-wide summary");
+                color: Theme.muted;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            Rectangle {
+                width: 84px;
+                height: 84px;
+                horizontal-stretch: 0;
+                Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: "M 50 10 A 40 40 0 1 1 50 90 A 40 40 0 1 1 50 10";
+                    fill: transparent;
+                    stroke: Theme.border;
+                    stroke-width: 9px;
+                    opacity: 0.45;
+                }
+                if root.ring-path != "": Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: root.ring-path;
+                    fill: transparent;
+                    stroke: Theme.accent;
+                    stroke-width: 9px;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+
+                Text {
+                    text: root.association-label;
+                    color: Theme.text;
+                    font-family: Theme.mono-family;
+                    font-size: Theme.font-display;
+                    font-weight: Theme.weight-strong;
+                    overflow: elide;
+                }
+                Text {
+                    text: @tr("Modules with tests");
+                    color: Theme.muted;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                min-width: 0px;
+                background: Theme.panel-2;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+                preferred-height: stat-u.preferred-height;
+                min-height: stat-u.preferred-height;
+                stat-u := VerticalLayout {
+                    width: parent.width;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 2px;
+                    Text {
+                        text: root.untested-high-fan-in;
+                        color: root.untested-high-fan-in > 0 ? Theme.warning : Theme.text;
+                        font-family: Theme.mono-family;
+                        font-size: Theme.font-section;
+                        font-weight: Theme.weight-strong;
+                    }
+                    Text {
+                        text: @tr("Untested high fan-in");
+                        color: Theme.muted;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                min-width: 0px;
+                background: Theme.panel-2;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+                preferred-height: stat-f.preferred-height;
+                min-height: stat-f.preferred-height;
+                stat-f := VerticalLayout {
+                    width: parent.width;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 2px;
+                    Text {
+                        text: root.high-concrete-fan-out;
+                        color: root.high-concrete-fan-out > 0 ? Theme.warning : Theme.text;
+                        font-family: Theme.mono-family;
+                        font-size: Theme.font-section;
+                        font-weight: Theme.weight-strong;
+                    }
+                    Text {
+                        text: @tr("High concrete fan-out");
+                        color: Theme.muted;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        if root.limitation != "": Rectangle {
+            background: Theme.panel-2;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            height: lim-body.preferred-height;
+            lim-body := VerticalLayout {
+                width: parent.width;
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                Text {
+                    text: root.limitation;
+                    color: Theme.muted;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
+component TriageRowView inherits Rectangle {
+    in property <TestabilityRowItem> item;
+    in property <bool> compact;
+    in property <bool> selected;
+    in property <length> rule-col-w: 256px;
+    callback toggled();
+    callback locate(string);
+
+    property <color> sev-color: root.item.severity-variant == "danger" ? Theme.danger
+        : root.item.severity-variant == "warning" ? Theme.warning : Theme.accent;
+
+    background: transparent;
+    preferred-height: row-body.preferred-height;
+    min-height: row-body.preferred-height;
+
+    row-body := VerticalLayout {
+        width: parent.width;
+        spacing: 0px;
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border.with-alpha(0.7);
+        }
+
+        header := Rectangle {
+            background: root.selected ? Theme.accent.with-alpha(0.08)
+                : row-touch.has-hover ? Theme.panel-2 : transparent;
+            height: header-content.preferred-height;
+            animate background { duration: 100ms; }
+
+            header-content := VerticalLayout {
+                width: parent.width;
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 4px;
+
+                if !root.compact: HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: root.sev-color;
+                        horizontal-stretch: 0;
+                    }
+                    Text {
+                        text: root.item.node;
+                        color: Theme.text;
+                        font-family: Theme.mono-family;
+                        font-size: Theme.font-mono;
+                        font-weight: Theme.weight-medium;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        width: root.rule-col-w;
+                        horizontal-stretch: 0;
+                        text: root.item.rule;
+                        color: Theme.muted;
+                        font-family: Theme.mono-family;
+                        font-size: Theme.font-caption;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        width: 156px;
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        spacing: 3px;
+                        if root.item.ratio-label != "": Text {
+                            text: root.item.ratio-label;
+                            color: root.item.ratio-exceeds ? Theme.warning : Theme.text;
+                            font-family: Theme.mono-family;
+                            font-size: Theme.font-caption;
+                            font-weight: Theme.weight-strong;
+                            overflow: elide;
+                        }
+                        if root.item.ratio-fill >= 0.0: Rectangle {
+                            height: 4px;
+                            border-radius: 2px;
+                            background: Theme.border.with-alpha(0.6);
+                            clip: true;
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                height: parent.height;
+                                width: parent.width * max(0.0, min(1.0, root.item.ratio-fill));
+                                border-radius: 2px;
+                                background: root.item.ratio-exceeds ? Theme.warning : Theme.accent;
+                            }
+                        }
+                    }
+                    Text {
+                        width: 12px;
+                        horizontal-stretch: 0;
+                        text: root.selected ? "▾" : "▸";
+                        color: Theme.muted;
+                        font-size: Theme.font-caption;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if root.compact: VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            y: 4px;
+                            border-radius: 4px;
+                            background: root.sev-color;
+                            horizontal-stretch: 0;
+                        }
+                        Text {
+                            text: root.item.node;
+                            color: Theme.text;
+                            font-family: Theme.mono-family;
+                            font-size: Theme.font-mono;
+                            font-weight: Theme.weight-medium;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            width: 12px;
+                            horizontal-stretch: 0;
+                            text: root.selected ? "▾" : "▸";
+                            color: Theme.muted;
+                            font-size: Theme.font-caption;
+                            horizontal-alignment: center;
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        spacing: 8px;
+                        Text {
+                            text: root.item.rule;
+                            color: Theme.muted;
+                            font-family: Theme.mono-family;
+                            font-size: Theme.font-caption;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        if root.item.ratio-label != "": Text {
+                            text: root.item.ratio-label;
+                            color: root.item.ratio-exceeds ? Theme.warning : Theme.text;
+                            font-family: Theme.mono-family;
+                            font-size: Theme.font-caption;
+                            font-weight: Theme.weight-strong;
+                            horizontal-stretch: 0;
+                            vertical-alignment: center;
+                        }
+                    }
+                    if root.item.ratio-fill >= 0.0: HorizontalLayout {
+                        padding-left: 16px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 4px;
+                            border-radius: 2px;
+                            background: Theme.border.with-alpha(0.6);
+                            clip: true;
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                height: parent.height;
+                                width: parent.width * max(0.0, min(1.0, root.item.ratio-fill));
+                                border-radius: 2px;
+                                background: root.item.ratio-exceeds ? Theme.warning : Theme.accent;
+                            }
+                        }
+                    }
+                }
+            }
+
+            row-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.toggled(); }
+            }
+        }
+
+        if root.selected: Rectangle {
+            background: Theme.panel-2;
+            height: detail-body.preferred-height;
+            detail-body := VerticalLayout {
+                width: parent.width;
+                padding-left: 28px;
+                padding-right: 12px;
+                padding-top: 8px;
+                padding-bottom: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Badge {
+                        text: root.item.severity;
+                        variant: root.item.severity-variant != "" ? root.item.severity-variant : "warning";
+                    }
+                    Text {
+                        text: root.item.rule;
+                        color: Theme.muted;
+                        font-family: Theme.mono-family;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    text: root.item.message;
+                    color: Theme.text;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                if root.item.can-locate: HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        compact: true;
+                        text: @tr("Locate in graph");
+                        clicked => { root.locate(root.item.raw-node); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component TestabilityCockpit inherits Rectangle {
+    in property <TestabilityCockpitData> data;
+    callback locate(string);
+
+    property <bool> two-col: root.width >= 700px;
+    property <bool> compact: root.width < 740px;
+    property <length> rule-col-w: 256px;
+    property <string> selected-id;
+
+    background: transparent;
+    min-width: 0px;
+    preferred-width: 0px;
+    max-width: 100000px;
+    horizontal-stretch: 1;
+    height: cockpit-body.preferred-height;
+
+    cockpit-body := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        spacing: 12px;
+
+        // Upper Bento Analytics row: independent heights in 2-col mode so a tall
+        // right limitation note never stretches the left histogram card panel.
+        if root.two-col: HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                min-width: 0px;
+                preferred-height: left-card.preferred-height;
+                min-height: left-card.preferred-height;
+                left-card := HistogramCard {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    buckets: root.data.buckets;
+                    high-concrete-fan-out: root.data.high-concrete-fan-out;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                min-width: 0px;
+                preferred-height: right-card.preferred-height;
+                min-height: right-card.preferred-height;
+                right-card := AssociationCard {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    association-label: root.data.association-label;
+                    ring-path: root.data.ring-path;
+                    untested-high-fan-in: root.data.untested-high-fan-in;
+                    high-concrete-fan-out: root.data.high-concrete-fan-out;
+                    limitation: root.data.limitation;
+                }
+            }
+        }
+
+        if !root.two-col: VerticalLayout {
+            spacing: 12px;
+            HistogramCard {
+                buckets: root.data.buckets;
+                high-concrete-fan-out: root.data.high-concrete-fan-out;
+            }
+            AssociationCard {
+                association-label: root.data.association-label;
+                ring-path: root.data.ring-path;
+                untested-high-fan-in: root.data.untested-high-fan-in;
+                high-concrete-fan-out: root.data.high-concrete-fan-out;
+                limitation: root.data.limitation;
+            }
+        }
+
+        // Dense Triage Table preserving active scope, search, and 20-per-page pagination.
+        if root.data.rows.length > 0 || !root.data.filtered: Rectangle {
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 6px;
+            drop-shadow-offset-y: 1px;
+            drop-shadow-color: Theme.card-shadow;
+            clip: true;
+            height: table-body.preferred-height;
+
+            table-body := VerticalLayout {
+                width: parent.width;
+                spacing: 0px;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 10px;
+                    padding-bottom: 8px;
+                    spacing: 8px;
+                    Text {
+                        text: @tr("Testability findings");
+                        color: Theme.text;
+                        font-size: Theme.font-section;
+                        font-weight: Theme.weight-strong;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.data.rows.length > 0 && !root.compact: Text {
+                        text: @tr("Click a row to inspect details");
+                        color: Theme.muted;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                        horizontal-stretch: 0;
+                    }
+                }
+
+                if root.data.rows.length == 0 && !root.data.filtered: VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-bottom: 12px;
+                    Text {
+                        text: @tr("No testability findings detected for the analyzed production modules.");
+                        color: Theme.muted;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if root.data.rows.length > 0 && !root.compact: HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 4px;
+                    padding-bottom: 6px;
+                    spacing: 10px;
+                    Rectangle { width: 8px; horizontal-stretch: 0; }
+                    Text {
+                        text: @tr("Module");
+                        color: Theme.muted;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-strong;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        width: root.rule-col-w;
+                        horizontal-stretch: 0;
+                        text: @tr("Rule");
+                        color: Theme.muted;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-strong;
+                    }
+                    Text {
+                        width: 156px;
+                        horizontal-stretch: 0;
+                        text: @tr("Metric ratio");
+                        color: Theme.muted;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-strong;
+                    }
+                    Rectangle { width: 12px; horizontal-stretch: 0; }
+                }
+
+                for r in root.data.rows: TriageRowView {
+                    item: r;
+                    compact: root.compact;
+                    rule-col-w: root.rule-col-w;
+                    selected: r.id != "" && root.selected-id == r.id;
+                    toggled => {
+                        root.selected-id = root.selected-id == r.id ? "" : r.id;
+                    }
+                    locate(n) => { root.locate(n); }
+                }
+            }
+        }
+    }
+}

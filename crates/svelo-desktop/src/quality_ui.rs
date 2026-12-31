@@ -19,6 +19,9 @@ mod notes;
 mod rows;
 mod state;
 mod testability;
+mod testability_cockpit;
+#[cfg(test)]
+mod testability_cockpit_tests;
 
 use slint::{ComponentHandle, Model, SharedString};
 
@@ -257,7 +260,8 @@ pub fn push(ui: &AppWindow, s: &mut QualityState) {
     let mut m = page_model(&s.lang, page, &old);
     m.query = s.view.query.as_str().into();
     m.target_query = s.view.target_query.as_str().into();
-    if let Some(code) = s.inputs.as_ref().map(|i| &i.code) {
+    if let Some(inputs) = s.inputs.as_ref() {
+        let code = &inputs.code;
         let classes = matches!(s.view.section, Section::Heatmap | Section::Classes);
         if classes && code.status != "ready" {
             m.status_reason = heatmap::gaps(&s.lang, &code.classes).into();
@@ -272,6 +276,27 @@ pub fn push(ui: &AppWindow, s: &mut QualityState) {
             .collect::<Vec<_>>()
             .join(" · ")
             .into();
+        if s.view.section == Section::Testability {
+            let scope = rows::scope(&inputs.source, &s.view.target);
+            let cockpit = testability_cockpit::build_model(
+                &s.lang,
+                &s.names,
+                &inputs.testability,
+                &scope,
+                &s.view.query,
+                s.view.limit,
+            );
+            let total = cockpit.total_findings.max(0) as usize;
+            let shown = cockpit.rows.row_count();
+            let ratio = s.lang.locale().ratio(shown as i64, total as i64);
+            m.status_detail = s
+                .lang
+                .f("{ratio} matching records", &[("ratio", ratio)])
+                .into();
+            m.more = shown < total;
+            m.cards = sync_rows_with(&old.cards, std::iter::empty(), adopt_card);
+            m.testability = cockpit;
+        }
     }
     ui.global::<QualityData>().set_model(m);
 }
@@ -489,6 +514,7 @@ mod tests {
             modules_with_tests: 3,
             untested_high_fan_in: 1,
             high_concrete_fan_out: 2,
+            fan_out_buckets: Vec::new(),
             limitation: TESTABILITY_LIMITATION.into(),
             findings: Vec::new(),
         };
@@ -505,6 +531,8 @@ mod tests {
             sub_attribute: QualitySubAttribute::Testability,
             message: "untested".into(),
             fingerprint: "fp1".into(),
+            metric_value: None,
+            metric_threshold: None,
         };
         let mapped_finding =
             card_model(finding_card(&Texts::default(), &BTreeSet::new(), &finding));
