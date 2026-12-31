@@ -586,3 +586,132 @@ fn start_world_edge_hierarchy_flow_contrast_and_arch_dimming_invariant() {
         "view.rs Arch-World cycle hot-edge partition must stay intact"
     );
 }
+
+/// Build a `ServicesWorld` with duplicate deployment labels (`dev::shop` and
+/// `prod::shop`, both `"shop"`) and a project whose `title()` differs from its
+/// pin `label()` (`"com.acme:checkout-service"` vs `"checkout"`).
+fn make_ambiguous_pin_world() -> ServicesWorld {
+    let project = |path: &str, name: &str| ServiceProject {
+        id: format!("project:{path}/pom.xml"),
+        name: name.into(),
+        path: path.into(),
+        manifest: format!("{path}/pom.xml"),
+        ecosystem: "maven".into(),
+        kind: "application".into(),
+        runtime: None,
+        evidence: Vec::new(),
+    };
+    let shop = project("services/shop", "shop");
+    let checkout = project("services/checkout", "com.acme:checkout-service");
+    let service = |id: &str, compose: &str| Service {
+        id: id.into(),
+        name: "shop".into(),
+        compose_file: compose.into(),
+        build_context: None,
+        networks: Vec::new(),
+        profiles: Vec::new(),
+        project: Some(shop.id.clone()),
+    };
+    let topology = ServiceTopology {
+        schema_version: 1,
+        root: "/repo".into(),
+        monorepo: true,
+        services: vec![
+            service("dev::shop", "dev/compose.yaml"),
+            service("prod::shop", "prod/compose.yaml"),
+        ],
+        projects: vec![shop, checkout],
+        complete: true,
+        ..Default::default()
+    };
+    let mut w = ServicesWorld::new(Arc::new(Ok(topology))).expect("services world");
+    w.set_islands(None, true);
+    w
+}
+
+// SPEC: R4
+#[test]
+fn services_pin_selection_uses_selected_area_for_distinct_and_duplicate_labels() {
+    let mut state = services_state(make_ambiguous_pin_world());
+    let fill_for = |st: &mut StartState, area: Option<usize>| -> StartModel {
+        st.services.as_mut().expect("world").select_area(area);
+        let world = st.services.as_ref().expect("world");
+        let mut m = StartModel::default();
+        services_view::fill(&mut m, &StartModel::default(), st, world, "demo");
+        m
+    };
+    let highlighted = |m: &StartModel| -> Vec<i32> {
+        m.pins
+            .iter()
+            .filter(|p| m.services.selected_area == p.area + 1)
+            .map(|p| p.area)
+            .collect()
+    };
+
+    // Unselected: selected_area == 0 and no pin matches.
+    let none = fill_for(&mut state, None);
+    assert_eq!(none.services.selected.as_str(), "");
+    assert_eq!(none.services.selected_area, 0);
+    assert!(highlighted(&none).is_empty());
+
+    // Island::title() != Island::label() ("com.acme:checkout-service" vs "checkout").
+    let checkout_area = 2usize;
+    let w = state.services.as_ref().expect("world");
+    assert_ne!(
+        w.island(checkout_area).title(),
+        w.island(checkout_area).label()
+    );
+    let distinct = fill_for(&mut state, Some(checkout_area));
+    let pin = distinct
+        .pins
+        .iter()
+        .find(|p| p.area == checkout_area as i32)
+        .expect("checkout pin");
+    assert_ne!(distinct.services.selected.as_str(), pin.name.as_str());
+    assert_eq!(distinct.services.selected_area, pin.area + 1);
+    assert_eq!(highlighted(&distinct), vec![checkout_area as i32]);
+
+    // Duplicate deployment labels ("shop" for dev::shop & prod::shop): only active area matches.
+    let shops: Vec<i32> = distinct
+        .pins
+        .iter()
+        .filter(|p| p.name.as_str() == "shop")
+        .map(|p| p.area)
+        .collect();
+    assert_eq!(shops, vec![0, 1]);
+    for active in [0usize, 1usize] {
+        let m = fill_for(&mut state, Some(active));
+        assert_eq!(m.services.selected_area, active as i32 + 1);
+        assert_eq!(highlighted(&m), vec![active as i32]);
+    }
+}
+
+// SPEC: R4
+#[test]
+fn start_world_binds_services_pin_selection_by_selected_area() {
+    let data = ui_file("../svelo-desktop-ui/ui/start_data.slint");
+    let sv_start = data
+        .find("export struct StartServices")
+        .expect("StartServices");
+    let sv_end = sv_start + data[sv_start..].find('}').expect("StartServices end");
+    assert!(
+        data[sv_start..=sv_end].contains("selected-area: int"),
+        "StartServices must expose 1-based `selected-area: int`"
+    );
+
+    let world = ui_file("../svelo-desktop-ui/ui/start_world.slint");
+    let stage = &world[world
+        .find("export component StartStage")
+        .expect("StartStage")..];
+    assert_eq!(
+        stage
+            .matches("StartData.model.services.selected-area == p.area + 1")
+            .count(),
+        2,
+        "PinDot and Pin must both bind Services selection by 1-based selected-area"
+    );
+    assert!(
+        !stage.contains("services.selected == p.name"),
+        "Services pin selection must not compare title string against pin label"
+    );
+}

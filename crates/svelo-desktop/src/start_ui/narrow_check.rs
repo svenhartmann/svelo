@@ -190,6 +190,7 @@ fn bento_data(with_trend: bool) -> StartBentoData {
 fn world_visual_model() -> StartModel {
     let mut base = model(0, 0, true);
     base.services.selected = "api".into();
+    base.services.selected_area = 1;
     base.services.edges = ModelRc::new(VecModel::from(vec![
         StartEdges {
             curves: "M 90 150 Q 210 120 330 150".into(),
