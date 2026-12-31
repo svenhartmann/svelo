@@ -49,6 +49,8 @@ mod state;
 pub(crate) mod timelapse;
 pub(crate) mod timelapse_ui;
 mod view;
+#[cfg(test)]
+mod world_visual_tests;
 
 use std::path::PathBuf;
 

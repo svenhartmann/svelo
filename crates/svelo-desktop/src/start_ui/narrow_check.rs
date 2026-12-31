@@ -186,6 +186,68 @@ fn bento_data(with_trend: bool) -> StartBentoData {
     }
 }
 
+/// Services World model exercising upgraded Pins, tiered StartEdges, and Layer-0 grid (`SPEC: R4`).
+fn world_visual_model() -> StartModel {
+    let mut base = model(0, 0, true);
+    base.services.selected = "api".into();
+    base.services.edges = ModelRc::new(VecModel::from(vec![
+        StartEdges {
+            curves: "M 90 150 Q 210 120 330 150".into(),
+            heads: "M 260 138 L 252 134 L 252 142 Z".into(),
+            tone: 2,
+            dimmed: true,
+            opacity: 0.18,
+        },
+        StartEdges {
+            curves: "M 90 110 Q 210 80 330 110".into(),
+            heads: "M 260 98 L 252 94 L 252 102 Z".into(),
+            tone: 1,
+            dimmed: false,
+            opacity: 0.95,
+        },
+    ]));
+    base.pins = ModelRc::new(VecModel::from(vec![
+        StartPin {
+            area: 0,
+            name: "api".into(),
+            module: true,
+            entries: 1,
+            svc: 1,
+            path: "rust".into(),
+            x: 64.0,
+            y: 72.0,
+            w: 132.0,
+            ..Default::default()
+        },
+        StartPin {
+            area: 1,
+            name: "billing".into(),
+            module: true,
+            entries: 1,
+            cyclic: true,
+            svc: 1,
+            path: "rust".into(),
+            x: 224.0,
+            y: 72.0,
+            w: 136.0,
+            ..Default::default()
+        },
+        StartPin {
+            area: 2,
+            name: "worker".into(),
+            module: true,
+            entries: 1,
+            svc: 2,
+            path: "rust".into(),
+            x: 144.0,
+            y: 160.0,
+            w: 132.0,
+            ..Default::default()
+        },
+    ]));
+    base
+}
+
 #[test]
 fn the_start_card_fits_a_narrow_pane() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -212,4 +274,15 @@ fn the_start_card_fits_a_narrow_pane() {
         let rows = cut_off(&buf);
         assert!(rows.is_empty(), "{name}: cut off at y {rows:?}");
     }
+    // SPEC: R4 — verify Layer-0 vector grid, refined Pins, and tiered StartEdges at 500 px.
+    let grid =
+        super::world_grid::grid_path((W - 38) as f64, 420.0, super::world_grid::DEFAULT_STEP);
+    page.global::<StartData>().set_grid(grid.into());
+    page.global::<StartData>().set_model(world_visual_model());
+    let buf = frame(&window);
+    let rows = cut_off(&buf);
+    assert!(
+        rows.is_empty(),
+        "world visual cockpit: cut off at y {rows:?}"
+    );
 }
