@@ -9,6 +9,7 @@ import { StartData, StartTones, StartPin, StartFlow, StartHover } from "start_da
 component Pin inherits Rectangle {
     in property <StartPin> pin;
     in property <int> kpi;
+    in property <bool> selected;
     // Top-left corner; a collapsed pin's hover card sets it relative to its dot.
     in property <length> at-x: pin.x * 1px;
     in property <length> at-y: pin.y * 1px;
@@ -17,24 +18,42 @@ component Pin inherits Rectangle {
     pure function join(a: string, b: string) -> string {
         return a == "" ? b : b == "" ? a : a + " · " + b;
     }
+    property <bool> alert: pin.cyclic || pin.findings > 0;
+    property <bool> active: touch.has-hover || root.selected;
+    property <color> accent-tone: alert ? Theme.cycle
+        : active ? Theme.accent
+        : pin.svc == 1 || (pin.svc == 0 && pin.module) ? Theme.incoming
+        : Theme.border;
     property <string> cycle: !pin.cyclic ? "" : pin.partners == 0 ? @tr("Package cycle")
         : pin.partners == 1 ? @tr("Cycle with {}", pin.partner) : @tr("Cycle with {} +{}", pin.partner, pin.partners - 1);
     property <string> marks: join(join(cycle,
             pin.findings > 0 ? @tr("{0} finding" | "{0} findings" % pin.findings, Fmt.int(pin.findings)) : ""),
         pin.max == "" ? "" : kpi > 0 ? @tr("{} max. {}", StartTones.kpi-label(kpi), pin.max) : @tr("max {}", pin.max));
     x: at-x;
-    y: at-y - (touch.has-hover ? 2px : 0);
+    y: at-y - (touch.has-hover ? 3px : root.selected ? 1px : 0);
     width: pin.w * 1px;
     height: 50px;
     border-radius: 9px;
-    background: Theme.panel;
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.accent : Theme.border;
-    drop-shadow-blur: touch.has-hover ? 14px : 8px;
-    drop-shadow-offset-y: 2px;
+    background: root.selected ? Theme.package-selected : Theme.panel;
+    border-width: root.selected ? 1.5px : 1px;
+    border-color: root.selected ? (alert ? Theme.cycle : Theme.accent)
+        : touch.has-hover ? Theme.accent
+        : alert ? Theme.cycle.with-alpha(0.6)
+        : Theme.border;
+    drop-shadow-blur: touch.has-hover ? 20px : root.selected ? 14px : 8px;
+    drop-shadow-offset-y: touch.has-hover ? 4px : 2px;
     drop-shadow-color: Theme.shadow;
+    // Cockpit type/status accent strip along the left edge.
+    Rectangle {
+        x: 3px;
+        y: 7px;
+        width: 3px;
+        height: parent.height - 14px;
+        border-radius: 1.5px;
+        background: root.accent-tone;
+    }
     VerticalLayout {
-        padding-left: 12px;
+        padding-left: 13px;
         padding-right: pin.module ? 28px : 12px;
         padding-top: 7px;
         padding-bottom: 7px;
@@ -63,7 +82,7 @@ component Pin inherits Rectangle {
         width: 14px;
         height: 14px;
         icon: Icons.chevron-right;
-        tint: Theme.accent;
+        tint: alert ? Theme.cycle : Theme.accent;
         stroke-w: 2.4px;
     }
     touch := TouchArea {
@@ -80,9 +99,10 @@ component Pin inherits Rectangle {
 component PinDot inherits Rectangle {
     in property <StartPin> pin;
     in property <int> kpi;
+    in property <bool> selected;
     callback open();
     callback enter();
-    private property <bool> seen: t.has-hover || pin.waiting;
+    private property <bool> seen: t.has-hover || pin.waiting || root.selected;
     x: pin.ax * 1px - 7px;
     y: pin.ay * 1px - 7px;
     width: 14px;
@@ -101,6 +121,7 @@ component PinDot inherits Rectangle {
     if t.has-hover: Pin {
         pin: root.pin;
         kpi: root.kpi;
+        selected: root.selected;
         at-x: root.width / 2 - root.pin.w * 1px / 2;
         at-y: -56px;
         open => { root.open(); }
@@ -114,22 +135,25 @@ component FlowDot inherits Rectangle {
     in property <StartFlow> flow;
     in property <float> start;
     in property <float> secs;
+    in property <bool> focused;
     property <float> t: Math.mod(secs * 108 / max(1, flow.length) + start, 1);
     property <float> s: 1 - t;
-    x: (s * s * flow.px + 2 * s * t * flow.cx + t * t * flow.qx) * 1px - 3.2px;
-    y: (s * s * flow.py + 2 * s * t * flow.cy + t * t * flow.qy) * 1px - 3.2px;
-    width: 6.4px;
-    height: 6.4px;
-    border-radius: 3.2px;
+    property <length> dot-size: root.focused ? 7.6px : 6.4px;
+    x: (s * s * flow.px + 2 * s * t * flow.cx + t * t * flow.qx) * 1px - self.dot-size / 2;
+    y: (s * s * flow.py + 2 * s * t * flow.cy + t * t * flow.qy) * 1px - self.dot-size / 2;
+    width: self.dot-size;
+    height: self.dot-size;
+    border-radius: self.dot-size / 2;
     background: StartTones.edge(flow.tone);
-    border-width: 1px;
-    border-color: Theme.panel;
+    border-width: root.focused ? 1.5px : 1px;
+    border-color: root.focused ? Theme.text : Theme.panel;
     opacity: sin(t * 180deg);
 }
 
 // The data flow: Rust pushes the curves, the dots move here every frame.
 component FlowDots inherits Rectangle {
     property <float> secs: animation-tick() / 1s;
+    property <bool> has-focus: StartData.model.services.selected != "";
     for f in StartData.model.services.flows: Rectangle {
         x: 0;
         y: 0;
@@ -139,6 +163,7 @@ component FlowDots inherits Rectangle {
             flow: f;
             start: f.offset + i / f.count;
             secs: root.secs;
+            focused: root.has-focus;
         }
     }
 }
@@ -233,6 +258,13 @@ export component StartStage inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
+    // Layer 0: subtle screen-space cockpit coordinate grid behind the world (ADR 0009).
+    if StartData.grid != "": PixelPath {
+        commands: StartData.grid;
+        stroke: Theme.border;
+        stroke-width: 1px;
+        opacity: 0.07;
+    }
     UnitPath {
         commands: StartData.model.lattice;
         fill: transparent;
@@ -290,17 +322,17 @@ export component StartStage inherits Rectangle {
         fill: Theme.cycle;
         opacity: 0.95;
     }
-    // The services World's connections, one path per tone (`worldDraw`).
+    // The services World's connections, tiered dimmed-under-focused per tone (`worldDraw`).
     for e in StartData.model.services.edges: PixelPath {
         commands: e.curves;
         stroke: StartTones.edge(e.tone);
-        stroke-width: 1.7px;
-        opacity: 0.85;
+        stroke-width: e.dimmed ? 1.2px : 2.0px;
+        opacity: e.opacity;
     }
     for e in StartData.model.services.edges: PixelPath {
         commands: e.heads;
         fill: StartTones.edge(e.tone);
-        opacity: 0.85;
+        opacity: e.opacity;
     }
     if StartData.model.services.flow: FlowDots {
         x: 0;
@@ -388,12 +420,18 @@ export component StartStage inherits Rectangle {
         if p.collapsed: PinDot {
             pin: p;
             kpi: StartData.model.lens == 1 ? StartData.model.kpi : 0;
+            selected: StartData.model.services.shown
+                ? (StartData.model.services.selected != "" && StartData.model.services.selected == p.name)
+                : (StartData.model.has-selection && StartData.model.area-index == p.area + 1);
             open => { StartData.open-area(p.area); }
             enter => { StartData.enter-area(p.area); }
         }
         if !p.collapsed: Pin {
             pin: p;
             kpi: StartData.model.lens == 1 ? StartData.model.kpi : 0;
+            selected: StartData.model.services.shown
+                ? (StartData.model.services.selected != "" && StartData.model.services.selected == p.name)
+                : (StartData.model.has-selection && StartData.model.area-index == p.area + 1);
             open => { StartData.open-area(p.area); }
             enter => { StartData.enter-area(p.area); }
         }

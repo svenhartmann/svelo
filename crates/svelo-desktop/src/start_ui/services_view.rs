@@ -206,18 +206,24 @@ fn pins(
     place_pins(m, old, plan, v, rows, anchors);
 }
 
-/// The connections, one row per tone, and the flow curves.
+/// The connections, ordered dimmed-under-focused per tone, and the flow curves.
 fn edges(m: &mut StartModel, old: &StartModel, drawn: Drawn) {
-    let strokes = drawn
-        .strokes
+    let mut rows: Vec<StartEdges> = drawn
+        .dimmed
         .into_iter()
         .enumerate()
+        .chain(drawn.strokes.into_iter().enumerate())
+        .filter(|(_, s)| !s.curves.is_empty() || !s.heads.is_empty())
         .map(|(tone, s)| StartEdges {
             curves: s.curves.into(),
             heads: s.heads.into(),
             tone: tone as i32,
-        });
-    m.services.edges = sync_rows(&old.services.edges, strokes);
+            dimmed: s.dimmed,
+            opacity: s.opacity,
+        })
+        .collect();
+    rows.sort_by_key(|e| !e.dimmed);
+    m.services.edges = sync_rows(&old.services.edges, rows);
     let flows = drawn.flows.into_iter().map(|f| StartFlow {
         px: f.p.0 as f32,
         py: f.p.1 as f32,

@@ -7,6 +7,42 @@ use std::fmt::Write;
 
 pub type Point = (f64, f64);
 
+/// Arrow count above which unselected neutral edges attenuate so cycles stand out.
+pub const DENSE_ARROW_THRESHOLD: usize = 20;
+/// Opacity for focused incident edges and cycles in dense unselected worlds.
+pub const OPACITY_FOCUSED: f32 = 0.95;
+/// Standard legible opacity in unselected small worlds (`<= DENSE_ARROW_THRESHOLD`).
+pub const OPACITY_STANDARD: f32 = 0.85;
+/// Attenuated opacity for neutral non-cyclic edges in dense unselected worlds (`> 20`).
+pub const OPACITY_DENSE_NEUTRAL: f32 = 0.42;
+/// Background opacity for non-incident edges while a service is selected.
+pub const OPACITY_DIMMED: f32 = 0.18;
+
+/// Classify an edge's visual tier as `(dimmed, opacity)` from selection,
+/// incidence, cycle membership, and total drawn arrow count.
+pub fn edge_tier(
+    has_selection: bool,
+    incident: bool,
+    cyclic: bool,
+    total_arrows: usize,
+) -> (bool, f32) {
+    if has_selection {
+        if incident {
+            (false, OPACITY_FOCUSED)
+        } else {
+            (true, OPACITY_DIMMED)
+        }
+    } else if total_arrows > DENSE_ARROW_THRESHOLD {
+        if cyclic {
+            (false, OPACITY_FOCUSED)
+        } else {
+            (true, OPACITY_DENSE_NEUTRAL)
+        }
+    } else {
+        (false, OPACITY_STANDARD)
+    }
+}
+
 /// The control point of the curve from `p` to `q`.
 pub fn control(p: Point, q: Point) -> Point {
     let (dx, dy) = (q.0 - p.0, q.1 - p.1);
