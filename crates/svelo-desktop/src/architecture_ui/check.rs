@@ -771,13 +771,13 @@ fn mission_control_rail_and_telemetry_header_replace_top_view_bar() {
     );
     assert_eq!(
         top_level_prop(exported, "width").as_deref(),
-        Some("56px"),
-        "cockpit_rail.slint exported rail must be 56px wide"
+        Some("root.expanded ? 224px : 66px"),
+        "cockpit_rail.slint exported rail must switch between 224px expanded and 66px collapsed"
     );
     let rail_bg = top_level_prop(exported, "background").expect("rail background");
     assert!(
-        rail_bg == "Theme.panel" || rail_bg == "Theme.panel-2",
-        "cockpit_rail.slint surface must use Theme.panel or Theme.panel-2, got {rail_bg}"
+        rail_bg == "Theme.surface-rail" || rail_bg == "Theme.panel" || rail_bg == "Theme.panel-2",
+        "cockpit_rail.slint surface must use Theme.surface-rail/panel/panel-2, got {rail_bg}"
     );
 }
 

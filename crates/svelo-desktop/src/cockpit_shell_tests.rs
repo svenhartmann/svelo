@@ -315,7 +315,10 @@ fn cockpit_rail_defines_56px_four_groups_icons_a11y_tips_context_menu_and_cmd_k(
     let compact: String = clean.chars().filter(|c| !c.is_whitespace()).collect();
     let exported = brace_block(&clean, "export component");
     let exp_compact: String = exported.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(exp_compact.contains("width:56px"), "rail must be 56px wide");
+    assert!(
+        exp_compact.contains("width:root.expanded?224px:66px"),
+        "rail must switch between 224px expanded and 66px collapsed"
+    );
 
     let (groups, dividers) = parse_rail_groups(exported);
     let got: Vec<Vec<&str>> = groups
@@ -406,7 +409,8 @@ fn app_body_left_rail_guard_projects_menu_and_export_crop_wiring() {
     );
     assert!(
         ac.contains("outproperty<length>body-left:")
-            && ac.contains("56px")
+            && ac.contains("224px")
+            && ac.contains("66px")
             && ac.contains("outproperty<length>body-top:"),
         "app.slint must export `out property <length> body-left` alongside body-top"
     );
@@ -457,7 +461,19 @@ fn runtime_body_left_and_eager_telemetry_populate_without_visiting_start() {
         id
     });
     crate::documents_ui::refresh(&ui);
-    assert_eq!(ui.get_body_left(), 56.0, "open doc must set body-left = 56");
+    assert_eq!(ui.get_body_left(), 224.0, "open doc defaults to 224px rail");
+    ui.set_rail_expanded(false);
+    assert_eq!(
+        ui.get_body_left(),
+        66.0,
+        "collapsed rail sets body-left = 66"
+    );
+    ui.set_rail_expanded(true);
+    assert_eq!(
+        ui.get_body_left(),
+        224.0,
+        "re-expanded rail sets body-left = 224"
+    );
     assert_eq!(ui.get_tab(), "graph", "Start tab was not visited");
     assert!(
         documents::with_active_state(|_: &mut crate::start_ui::StartState| ()).is_none(),
@@ -476,7 +492,11 @@ fn runtime_body_left_and_eager_telemetry_populate_without_visiting_start() {
     crate::documents_ui::refresh(&ui);
     let loading = ui.get_telemetry();
     assert!(!loading.measured && !loading.cycles_known && loading.score.is_empty());
-    assert_eq!(ui.get_body_left(), 56.0, "loading open doc keeps 56px rail");
+    assert_eq!(
+        ui.get_body_left(),
+        224.0,
+        "loading open doc keeps 224px rail"
+    );
 
     documents::with_store(|s| *s = Store::default());
     crate::documents_ui::refresh(&ui);

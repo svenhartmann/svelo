@@ -307,6 +307,12 @@ export component HelpDialog inherits Rectangle {
                 font-size: Theme.font-small;
                 wrap: word-wrap;
             }
+            Text {
+                text: @tr("Sidebar: press ⇧⌘B on macOS or Ctrl+Shift+B on Windows/Linux to expand or collapse the navigation rail.");
+                color: Theme.muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
             ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {

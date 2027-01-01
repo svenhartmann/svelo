@@ -205,12 +205,15 @@ export component AppWindow inherits Window {
     property <bool> export-svg: root.focused-view == "services"
         || (root.focused-view == "graph" && root.graph-panes[root.focused-pane].display == 0);
     // The panes' top and left edges in the window, for the PNG of a pane.
-    out property <length> body-left: root.docs.length > 0 ? 56px : 0px;
+    in-out property <bool> rail-expanded: true;
+    property <bool> rail-open: root.rail-expanded && root.width >= 760px;
+    out property <length> body-left: root.docs.length > 0 ? (root.rail-open ? 224px : 66px) : 0px;
     out property <length> body-top: strip.height + header.height
         + (root.notice != "" ? 32px : 0) + (UpdateNotice.kind != 0 ? 36px : 0);
     // Compact header telemetry populated eagerly on document load/refresh.
     in property <HeaderTelemetry> telemetry;
     callback open-command-palette();
+    callback toggle-rail();
     // The window's content height: below a menu bar Slint draws itself
     // (not the native one), so the PNG crop can add the bar.
     out property <length> content-height: self.height;
@@ -497,6 +500,11 @@ export component AppWindow inherits Window {
                 title: @tr("Command palette…");
                 shortcut: @keys(Control + K);
                 activated => { root.open-command-palette(); }
+            }
+            MenuItem {
+                title: @tr("Toggle sidebar");
+                shortcut: @keys(Control + Shift + B);
+                activated => { root.toggle-rail(); }
             }
             MenuSeparator { }
             MenuItem {
@@ -898,10 +906,15 @@ export component AppWindow inherits Window {
         if UpdateNotice.kind != 0: UpdateBar { }
 
         // --------------------------------------------------------- body
-        HorizontalLayout {
+        // Placed inside an explicit Rectangle so rail width never feeds back
+        // into AppWindow's layoutinfo-h (avoiding Slint binding loops).
+        workspace := Rectangle {
             vertical-stretch: 1;
-            spacing: 0px;
             if root.docs.length > 0: CockpitRail {
+                x: 0px;
+                y: 0px;
+                height: workspace.height;
+                expanded: root.rail-open;
                 tab: root.tab;
                 empty-services: root.empty-reason("services");
                 empty-database: root.empty-reason("database");
@@ -913,15 +926,22 @@ export component AppWindow inherits Window {
                 open-tab(v) => { root.open-view-tab(v); }
                 open-side(v) => { root.split-view(v); }
                 open-command-palette => { root.open-command-palette(); }
+                toggle-expanded => { root.toggle-rail(); }
             }
             if !root.has-doc: EmptyStart {
-                horizontal-stretch: 1;
+                x: root.body-left;
+                y: 0px;
+                width: max(0px, workspace.width - root.body-left);
+                height: workspace.height;
                 recent: root.recent;
                 open-project => { root.add-doc(); }
                 open-recent(i) => { root.open-recent(i); }
             }
             if root.has-doc && !root.ready: Rectangle {
-                horizontal-stretch: 1;
+                x: root.body-left;
+                y: 0px;
+                width: max(0px, workspace.width - root.body-left);
+                height: workspace.height;
                 background: Theme.bg;
                 VerticalLayout {
                     alignment: center;
@@ -948,7 +968,10 @@ export component AppWindow inherits Window {
             }
 
             if root.ready: body := Rectangle {
-                horizontal-stretch: 1;
+                x: root.body-left;
+                y: 0px;
+                width: max(0px, workspace.width - root.body-left);
+                height: workspace.height;
                 property <length> gap: 5px;
                 property <length> min-pane: 380px;
                 property <length> left-w: root.panes.length > 1

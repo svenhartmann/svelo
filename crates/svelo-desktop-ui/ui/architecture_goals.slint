@@ -76,13 +76,13 @@ component SummaryPill inherits Rectangle {
     in property <string> label;
     in property <string> value;
     in property <color> tint: Theme.text;
-    background: Theme.panel;
+    background: Theme.surface-card;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.border;
-    drop-shadow-blur: 6px;
-    drop-shadow-offset-y: 1px;
-    drop-shadow-color: Theme.card-shadow;
+    drop-shadow-blur: 12px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.shadow-elevated;
     clip: true;
     horizontal-stretch: 1;
     preferred-width: 0px;
@@ -91,11 +91,18 @@ component SummaryPill inherits Rectangle {
     min-height: body.preferred-height;
     Rectangle {
         x: Theme.radius;
+        y: 0px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 1px;
+        background: Theme.specular-edge;
+    }
+    Rectangle {
+        x: Theme.radius;
         y: 1px;
         width: max(0px, parent.width - 2 * Theme.radius);
         height: 3px;
         border-radius: 1.5px;
-        background: root.tint;
+        background: @linear-gradient(90deg, root.tint 0%, root.tint.with-alpha(0.22) 72%, transparent 100%);
     }
     body := VerticalLayout {
         width: parent.width;
@@ -131,6 +138,12 @@ component EvidenceRingView inherits Rectangle {
     width: 56px;
     height: 56px;
     horizontal-stretch: 0;
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 28px;
+        background: @radial-gradient(circle, root.stroke-tint.with-alpha(0.18) 0%, transparent 72%);
+    }
     Path {
         width: 100%;
         height: 100%;
@@ -172,7 +185,7 @@ component KpiMetricRow inherits Rectangle {
     in property <ArcGoalMetric> item;
     in property <color> bar-tint: Theme.accent;
 
-    background: Theme.panel-2;
+    background: Theme.surface-inset;
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: Theme.border;
@@ -218,7 +231,7 @@ component KpiMetricRow inherits Rectangle {
                 height: parent.height;
                 width: parent.width * max(0.0, min(1.0, root.item.bar-fill));
                 border-radius: 2px;
-                background: root.bar-tint;
+                background: @linear-gradient(90deg, root.bar-tint 0%, Theme.success 100%);
             }
         }
     }
@@ -226,7 +239,7 @@ component KpiMetricRow inherits Rectangle {
 
 component KpiChip inherits Rectangle {
     in property <ArcGoalKpi> item;
-    background: Theme.panel-2;
+    background: Theme.surface-inset;
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: Theme.border;
@@ -447,16 +460,24 @@ component GoalCard inherits Rectangle {
 
     property <int> source-cols: root.tight ? 1 : 2;
 
-    background: Theme.panel;
+    background: Theme.surface-card;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.border;
-    drop-shadow-blur: 6px;
-    drop-shadow-offset-y: 1px;
-    drop-shadow-color: Theme.card-shadow;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.shadow-elevated;
     clip: true;
     preferred-height: body.preferred-height;
     min-height: body.preferred-height;
+
+    Rectangle {
+        x: Theme.radius;
+        y: 0px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 1px;
+        background: Theme.specular-edge;
+    }
 
     Rectangle {
         x: 1px;
@@ -465,6 +486,8 @@ component GoalCard inherits Rectangle {
         height: max(0px, parent.height - 2 * Theme.radius);
         border-radius: 1.5px;
         background: root.status-accent(root.goal.status);
+        drop-shadow-blur: 6px;
+        drop-shadow-color: root.status-accent(root.goal.status).with-alpha(0.45);
     }
 
     body := VerticalLayout {

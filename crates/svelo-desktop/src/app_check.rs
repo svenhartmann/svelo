@@ -306,8 +306,8 @@ fn step_ready(
     second_project: &Path,
 ) -> Option<Result<Walk, String>> {
     if VIEWS_SHOWN.with_borrow(Option::is_none) {
-        // SPEC: R2 — eager telemetry populates on load before Start is visited.
-        assert_eq!(ui.get_body_left(), 56.0, "ready doc keeps 56px body-left");
+        // SPEC: R2, R3 — eager telemetry populates on load; expanded rail is 224px wide.
+        assert_eq!(ui.get_body_left(), 224.0, "ready doc keeps 224px body-left");
         let telemetry = ui.get_telemetry();
         assert!(
             telemetry.measured && telemetry.cycles_known,
@@ -401,8 +401,8 @@ fn check_empty_start(ui: &AppWindow, config: &Path, missing: &Path, recent_label
     assert!(ui.get_has_doc(), "clicking a recent project opens it");
     assert_eq!(
         ui.get_body_left(),
-        56.0,
-        "opening a project must expose 56px body-left"
+        224.0,
+        "opening a project must expose 224px expanded rail body-left"
     );
 }
 

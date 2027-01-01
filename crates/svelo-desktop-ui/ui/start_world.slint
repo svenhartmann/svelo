@@ -33,16 +33,16 @@ component Pin inherits Rectangle {
     y: at-y - (touch.has-hover ? 3px : root.selected ? 1px : 0);
     width: pin.w * 1px;
     height: 50px;
-    border-radius: 9px;
-    background: root.selected ? Theme.package-selected : Theme.panel;
+    border-radius: 10px;
+    background: root.selected ? Theme.package-selected : Theme.surface-card;
     border-width: root.selected ? 1.5px : 1px;
     border-color: root.selected ? (alert ? Theme.cycle : Theme.accent)
         : touch.has-hover ? Theme.accent
         : alert ? Theme.cycle.with-alpha(0.6)
         : Theme.border;
-    drop-shadow-blur: touch.has-hover ? 20px : root.selected ? 14px : 8px;
+    drop-shadow-blur: touch.has-hover ? 22px : root.selected ? 16px : 10px;
     drop-shadow-offset-y: touch.has-hover ? 4px : 2px;
-    drop-shadow-color: Theme.shadow;
+    drop-shadow-color: Theme.shadow-elevated;
     // Cockpit type/status accent strip along the left edge.
     Rectangle {
         x: 3px;
@@ -51,6 +51,8 @@ component Pin inherits Rectangle {
         height: parent.height - 14px;
         border-radius: 1.5px;
         background: root.accent-tone;
+        drop-shadow-blur: 5px;
+        drop-shadow-color: root.accent-tone.with-alpha(0.45);
     }
     VerticalLayout {
         padding-left: 13px;
@@ -239,7 +241,7 @@ component OrbitButton inherits Rectangle {
 
 export component StartStage inherits Rectangle {
     property <bool> empty: StartData.model.empty;
-    background: @radial-gradient(circle, Theme.panel-2 0%, Theme.panel 72%);
+    background: @radial-gradient(circle, Theme.accent.with-alpha(Theme.dark ? 0.12 : 0.08) 0%, Theme.panel-2 48%, Theme.bg 100%);
     clip: true;
 
     function report() {
@@ -450,11 +452,19 @@ export component StartStage inherits Rectangle {
         width: orbit.preferred-width;
         height: 44px;
         border-radius: 12px;
-        background: Theme.panel;
+        background: Theme.surface-card;
         border-width: 1px;
         border-color: Theme.border;
-        drop-shadow-blur: 10px;
-        drop-shadow-color: Theme.shadow;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-elevated;
+        Rectangle {
+            x: 10px;
+            y: 0px;
+            width: max(0px, parent.width - 20px);
+            height: 1px;
+            background: Theme.specular-edge;
+        }
         orbit := HorizontalLayout {
             padding: 4px;
             spacing: 2px;
@@ -498,11 +508,19 @@ export component StartStage inherits Rectangle {
         width: controls.preferred-width;
         height: 46px;
         border-radius: 12px;
-        background: Theme.panel;
+        background: Theme.surface-card;
         border-width: 1px;
         border-color: Theme.border;
-        drop-shadow-blur: 10px;
-        drop-shadow-color: Theme.shadow;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-elevated;
+        Rectangle {
+            x: 10px;
+            y: 0px;
+            width: max(0px, parent.width - 20px);
+            height: 1px;
+            background: Theme.specular-edge;
+        }
         controls := HorizontalLayout {
             padding: 5px;
             spacing: 5px;

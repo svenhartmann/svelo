@@ -168,3 +168,24 @@ msgstr "Keine passenden Ansichten, Module oder Aktionen."
 
 msgid "↑↓ navigate · Enter open · Esc close"
 msgstr "↑↓ navigieren · Enter öffnen · Esc schließen"
+
+msgid "Navigation"
+msgstr "Navigation"
+
+msgid "Structure"
+msgstr "Struktur"
+
+msgid "System"
+msgstr "System"
+
+msgid "Governance"
+msgstr "Governance"
+
+msgid "Collapse sidebar"
+msgstr "Seitenleiste einklappen"
+
+msgid "Expand sidebar"
+msgstr "Seitenleiste ausklappen"
+
+msgid "Toggle sidebar"
+msgstr "Seitenleiste ein-/ausklappen"
