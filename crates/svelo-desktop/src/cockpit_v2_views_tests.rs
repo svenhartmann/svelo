@@ -277,3 +277,27 @@ fn r4_goals_testability_and_palette_adopt_glass_depth_and_preserve_adr_0003() {
         );
     }
 }
+
+// SPEC: R4
+#[test]
+fn r4_matrix_view_adopts_start_dsm_heatmap_aesthetics_and_compact_square_mode() {
+    let matrix = ui_file("ui/matrix_view.slint");
+    for token in [
+        "cell-intensity: [float]",
+        "cell-cyclic: [bool]",
+        "in-out property <bool> compact: true;",
+        "Theme.surface-card",
+        "Theme.specular-edge",
+        "Theme.shadow-elevated",
+        "Theme.surface-inset",
+        "Theme.cycle.with-alpha(",
+        "Theme.accent.with-alpha(",
+        "@tr(\"Cyclic\")",
+        "@tr(\"Coupling\")",
+    ] {
+        assert!(
+            matrix.contains(token),
+            "matrix_view.slint missing heatmap token `{token}`"
+        );
+    }
+}
