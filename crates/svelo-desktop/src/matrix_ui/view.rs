@@ -183,3 +183,38 @@ pub(super) fn evidence(m: &MatrixState, locale: Locale) -> Option<(String, Vec<S
     let (title, lines) = evidence_entries(m, locale)?;
     Some((title, lines.into_iter().map(SharedString::from).collect()))
 }
+
+#[cfg(test)]
+mod heatmap_tests {
+    use super::*;
+
+    #[test]
+    fn row_items_populate_normalized_heatmap_intensity_and_cyclic_flags() {
+        let m = MatrixState::new(Rc::new(crate::matrix::tests::tree()), "p".into());
+        let rows = m.visible_rows();
+        let items = row_items(&m, &rows, Locale::En, &slint::ModelRc::default());
+        assert!(!items.is_empty(), "matrix rows must be populated");
+        let mut saw_positive = false;
+        for row in &items {
+            assert_eq!(row.cell_intensity.row_count(), row.cells.row_count());
+            assert_eq!(row.cell_cyclic.row_count(), row.cells.row_count());
+            for col in 0..row.cells.row_count() {
+                let text = row.cells.row_data(col).unwrap_or_default();
+                let intensity = row.cell_intensity.row_data(col).unwrap_or_default();
+                let cyclic = row.cell_cyclic.row_data(col).unwrap_or_default();
+                let own = col as i32 == row.own_col;
+                if text.is_empty() || own {
+                    assert_eq!(intensity, 0.0, "empty/diagonal cells stay intensity 0");
+                    assert!(!cyclic, "empty/diagonal cells are not cyclic");
+                } else {
+                    assert!(
+                        (0.22..=1.0).contains(&intensity),
+                        "off-diagonal intensity out of range: {intensity}"
+                    );
+                    saw_positive = true;
+                }
+            }
+        }
+        assert!(saw_positive, "expected at least one off-diagonal coupling");
+    }
+}
