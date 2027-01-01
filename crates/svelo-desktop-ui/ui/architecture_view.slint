@@ -381,9 +381,9 @@ component ChapterButton inherits Rectangle {
     animate background { duration: 100ms; }
     if current: Rectangle { x: 0; y: 4px; width: 3px; height: parent.height - 8px; border-radius: 1.5px; background: Theme.accent; }
     HorizontalLayout {
-        padding-left: root.compact ? 12px : 10px;
-        padding-right: root.compact ? 12px : 10px;
-        spacing: root.compact ? 0px : 10px;
+        padding-left: root.compact ? 12px : 8px;
+        padding-right: root.compact ? 12px : 8px;
+        spacing: root.compact ? 0px : 7px;
         if root.icon != "": Rectangle {
             width: 18px;
             Icon {
@@ -406,7 +406,7 @@ component ChapterButton inherits Rectangle {
             visible: !root.compact;
             text: chapter.title;
             color: current ? Theme.accent : Theme.text;
-            font-size: Theme.font-body;
+            font-size: Theme.font-caption;
             font-weight: current ? Theme.weight-strong : Theme.weight-regular;
             wrap: word-wrap;
             vertical-alignment: center;
@@ -429,8 +429,8 @@ export component ArchitectureView inherits Rectangle {
     // Tabs must not change the window's preferred size; a split pane can
     // be narrow.
     min-width: 360px;
-    // A split pane: chapter numbers only, download buttons below the title.
-    property <bool> narrow: root.width < 900px;
+    // A split or compact pane: chapter numbers only, download buttons below the title.
+    property <bool> narrow: root.width < 1080px;
     // A chapter's text shows, not its Diagrams tab.
     property <bool> on-text: ArchitectureData.chapter-tab == 0;
     preferred-width: 1480px;
@@ -494,7 +494,7 @@ export component ArchitectureView inherits Rectangle {
                     drop-shadow-offset-y: 1px;
                     drop-shadow-color: Theme.card-shadow;
                     VerticalLayout {
-                        padding: 8px;
+                        padding: 6px;
                         spacing: 3px;
                         if !root.narrow: HorizontalLayout {
                             padding-left: 10px;
@@ -767,7 +767,7 @@ export component ArchitectureView inherits Rectangle {
                                         }
                                     }
                                     if root.map-open: ArcVisual {
-                                        compact: root.narrow;
+                                        compact: root.narrow || root.width < 1480px;
                                         map: ArchitectureData.model.map;
                                         doc-id: ArchitectureData.model.map-id;
                                         doc-shown: ArchitectureData.model.map-shown;

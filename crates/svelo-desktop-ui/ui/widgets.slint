@@ -278,11 +278,13 @@ export component Tab inherits Rectangle {
     in property <string> tip;
     // Horizontal room around the label; narrow windows pass less.
     in property <length> pad: 24px;
+    // Smaller type & height for dense side-panel tab bars (e.g. Graph explorer).
+    in property <bool> compact;
     callback clicked;
     // Right button, at a point inside the tab: the TouchArea takes the
     // press, so a surrounding ContextMenuArea would never see it.
     callback context-menu(length, length);
-    height: Theme.control-h-sm + 2px;
+    height: root.compact ? Theme.control-h-sm - 2px : Theme.control-h-sm + 2px;
     // Sized by the bold label, so the tab keeps its width when it becomes
     // active and the tabs beside it do not move.
     width: bold.preferred-width + root.pad;
@@ -297,7 +299,7 @@ export component Tab inherits Rectangle {
     label := Text {
         text: root.text;
         color: active ? Theme.accent : dim ? Theme.muted : Theme.text;
-        font-size: Theme.font-body;
+        font-size: root.compact ? Theme.font-micro : Theme.font-body;
         font-weight: active ? Theme.weight-strong : Theme.weight-regular;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -305,7 +307,7 @@ export component Tab inherits Rectangle {
     bold := Text {
         visible: false;
         text: root.text;
-        font-size: Theme.font-body;
+        font-size: root.compact ? Theme.font-micro : Theme.font-body;
         font-weight: Theme.weight-strong;
     }
     touch := TouchArea {

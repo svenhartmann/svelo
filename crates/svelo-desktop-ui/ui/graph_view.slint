@@ -293,16 +293,33 @@ export component GraphView inherits HorizontalLayout {
         background: Theme.panel;
         Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
         VerticalLayout {
-            padding: 14px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            padding-left: 10px;
+            padding-right: 10px;
             spacing: 10px;
             Text { text: @tr("Explorer"); color: Theme.text; font-size: Theme.font-section; font-weight: Theme.weight-title; }
-            HorizontalLayout {
-                spacing: 2px;
-                alignment: start;
-                Tab { text: @tr("Modules"); pad: GraphPanels.explorer-w < 240px ? 6px : 10px; active: root.data.explorer-tab == 0; clicked => { root.set-explorer-tab(0); } }
-                Tab { text: @tr("Cycles"); pad: GraphPanels.explorer-w < 240px ? 6px : 10px; active: root.data.explorer-tab == 1; clicked => { root.set-explorer-tab(1); } }
-                Tab { text: @tr("Review"); pad: GraphPanels.explorer-w < 240px ? 6px : 10px; active: root.data.explorer-tab == 2; clicked => { root.set-explorer-tab(2); } }
-                Tab { text: @tr("Clusters"); pad: GraphPanels.explorer-w < 240px ? 6px : 10px; active: root.data.explorer-tab == 3; clicked => { root.set-explorer-tab(3); } }
+            exp-tabs := Rectangle {
+                property <length> pad: GraphPanels.explorer-w < 240px ? 4px : 6px;
+                property <length> gap: 2px;
+                property <length> row-h: exp-t0.height + 4px;
+                pure function fits(end: length, w: length) -> bool { return end + self.gap + w <= self.width; }
+                pure function fx(end: length, w: length) -> length { return self.fits(end, w) ? end + self.gap : 0; }
+                pure function fr(end: length, w: length, r: int) -> int { return self.fits(end, w) ? r : r + 1; }
+                property <length> e0: exp-t0.width;
+                property <length> x1: self.fx(self.e0, exp-t1.width);
+                property <int> r1: self.fr(self.e0, exp-t1.width, 0);
+                property <length> e1: self.x1 + exp-t1.width;
+                property <length> x2: self.fx(self.e1, exp-t2.width);
+                property <int> r2: self.fr(self.e1, exp-t2.width, self.r1);
+                property <length> e2: self.x2 + exp-t2.width;
+                property <length> x3: self.fx(self.e2, exp-t3.width);
+                property <int> r3: self.fr(self.e2, exp-t3.width, self.r2);
+                height: self.r3 * self.row-h + exp-t0.height;
+                exp-t0 := Tab { x: 0; y: 0; compact: true; text: @tr("Modules"); pad: exp-tabs.pad; active: root.data.explorer-tab == 0; clicked => { root.set-explorer-tab(0); } }
+                exp-t1 := Tab { x: exp-tabs.x1; y: exp-tabs.r1 * exp-tabs.row-h; compact: true; text: @tr("Cycles"); pad: exp-tabs.pad; active: root.data.explorer-tab == 1; clicked => { root.set-explorer-tab(1); } }
+                exp-t2 := Tab { x: exp-tabs.x2; y: exp-tabs.r2 * exp-tabs.row-h; compact: true; text: @tr("Review"); pad: exp-tabs.pad; active: root.data.explorer-tab == 2; clicked => { root.set-explorer-tab(2); } }
+                exp-t3 := Tab { x: exp-tabs.x3; y: exp-tabs.r3 * exp-tabs.row-h; compact: true; text: @tr("Clusters"); pad: exp-tabs.pad; active: root.data.explorer-tab == 3; clicked => { root.set-explorer-tab(3); } }
             }
             if root.data.explorer-tab == 0: HorizontalLayout {
                 spacing: 8px;
@@ -456,53 +473,61 @@ export component GraphView inherits HorizontalLayout {
         // Scope bar: breadcrumbs and metrics.
         Rectangle {
             height: 44px;
+            min-width: 0px;
             background: Theme.bg;
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 14px;
-                spacing: 16px;
-                crumbs := HorizontalLayout {
-                    spacing: 4px;
-                    for c[i] in root.data.crumbs: HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    clip: true;
+                    crumbs := HorizontalLayout {
+                        x: 0;
+                        width: self.preferred-width;
+                        height: parent.height;
                         spacing: 4px;
-                        if i > 0: Text { text: "›"; color: Theme.muted; vertical-alignment: center; }
-                        Rectangle {
-                            width: crumb.preferred-width + 12px;
-                            height: 26px;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 6px;
-                            background: ct.has-hover ? Theme.panel : Theme.panel-2;
-                            crumb := Text {
-                                text: c.label;
-                                color: i == root.data.crumbs.length - 1 ? Theme.text : Theme.accent;
-                                font-family: Theme.mono-family;
-                                font-size: Theme.font-body;
-                                font-weight: Theme.weight-strong;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            ct := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { if (c.node >= 0) { root.open-node(c.node); } else { root.reset-tree(); } }
+                        for c[i] in root.data.crumbs: HorizontalLayout {
+                            spacing: 4px;
+                            if i > 0: Text { text: "›"; color: Theme.muted; vertical-alignment: center; }
+                            Rectangle {
+                                width: crumb.preferred-width + 12px;
+                                height: 26px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 6px;
+                                background: ct.has-hover ? Theme.panel : Theme.panel-2;
+                                crumb := Text {
+                                    text: c.label;
+                                    color: i == root.data.crumbs.length - 1 ? Theme.text : Theme.accent;
+                                    font-family: Theme.mono-family;
+                                    font-size: Theme.font-body;
+                                    font-weight: Theme.weight-strong;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                ct := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { if (c.node >= 0) { root.open-node(c.node); } else { root.reset-tree(); } }
+                                }
                             }
                         }
                     }
                 }
-                Rectangle { horizontal-stretch: 1; }
-                // The key figures only when they fit beside the crumbs.
+                // The key figures only when they fit beside the crumbs and the "More metrics" button.
                 Rectangle {
-                    width: root.main-w - 26px >= crumbs.preferred-width + kpis.preferred-width + 32px ? kpis.preferred-width : 0;
+                    width: root.main-w - 26px >= crumbs.preferred-width + kpis.preferred-width + more-btn.preferred-width + 36px ? kpis.preferred-width : 0;
                     clip: true;
                     kpis := HorizontalLayout {
                         x: 0;
                         width: self.preferred-width;
                         height: parent.height;
-                        spacing: 16px;
+                        spacing: 14px;
                         for k in root.data.kpis: StatInline { kpi: k; }
                     }
                 }
-                Button {
+                more-btn := Button {
                     compact: true;
                     text: @tr("More metrics");
                     pressed-state: root.more-open;
@@ -516,23 +541,38 @@ export component GraphView inherits HorizontalLayout {
         // placed by hand and flow into further rows when the pane is too
         // narrow (positions follow the pane's width, never the content).
         bar := Rectangle {
+            min-width: 0px;
             property <length> pad: 12px;
             property <length> gap: 14px;
             property <length> row-h: 40px;
             property <length> avail: self.width - self.pad;
+            pure function fits(end: length, sp: length, w: length) -> bool {
+                return end == self.pad || end + sp + w <= self.avail;
+            }
+            pure function fx(end: length, sp: length, w: length) -> length {
+                return self.fits(end, sp, w) ? (end == self.pad ? self.pad : end + sp) : self.pad;
+            }
+            pure function fr(end: length, sp: length, w: length, r: int) -> int {
+                return self.fits(end, sp, w) ? r : r + 1;
+            }
+            property <length> e0: self.pad + display.preferred-width;
             property <length> w1: root.data.display == 0 ? sort.preferred-width : 0;
-            property <bool> f1: display.preferred-width + self.pad + self.gap + self.w1 <= self.avail;
-            property <length> x1: self.f1 ? self.pad + display.preferred-width + self.gap : self.pad;
-            property <int> r1: self.f1 ? 0 : 1;
-            property <length> e1: self.x1 + self.w1 + (self.w1 > 0 ? self.gap : 0);
-            property <bool> f2: self.e1 + edges-a.preferred-width <= self.avail || self.e1 == self.pad;
-            property <length> x2: self.f2 ? self.e1 : self.pad;
-            property <int> r2: self.f2 ? self.r1 : self.r1 + 1;
-            property <bool> f3: self.x2 + edges-a.preferred-width + 6px + edges-b.preferred-width <= self.avail;
-            property <length> x3: self.f3 ? self.x2 + edges-a.preferred-width + 6px : self.pad;
-            property <int> r3: self.f3 ? self.r2 : self.r2 + 1;
+            property <length> x1: self.w1 > 0 ? self.fx(self.e0, self.gap, self.w1) : self.e0;
+            property <int> r1: self.w1 > 0 ? self.fr(self.e0, self.gap, self.w1, 0) : 0;
+            property <length> e1: self.w1 > 0 ? self.x1 + self.w1 : self.e0;
+            property <length> x2: self.fx(self.e1, self.gap, edges-a.preferred-width);
+            property <int> r2: self.fr(self.e1, self.gap, edges-a.preferred-width, self.r1);
+            property <length> e2: self.x2 + edges-a.preferred-width;
+            property <length> x3: self.fx(self.e2, 6px, edges-b.preferred-width);
+            property <int> r3: self.fr(self.e2, 6px, edges-b.preferred-width, self.r2);
+            property <length> e3: self.x3 + edges-b.preferred-width;
+            property <length> x4: self.fx(self.e3, 6px, sim-grp.preferred-width);
+            property <int> r4: self.fr(self.e3, 6px, sim-grp.preferred-width, self.r3);
+            property <length> e4: self.x4 + sim-grp.preferred-width;
+            property <length> x5: self.fx(self.e4, 6px, prio-grp.preferred-width);
+            property <int> r5: self.fr(self.e4, 6px, prio-grp.preferred-width, self.r4);
             pure function row-y(r: int) -> length { return r * self.row-h + (self.row-h - Theme.control-h-sm) / 2 + 4px; }
-            height: (self.r3 + 1) * self.row-h + 8px;
+            height: (self.r5 + 1) * self.row-h + 8px;
             background: Theme.bg;
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
             display := HorizontalLayout {
@@ -563,7 +603,6 @@ export component GraphView inherits HorizontalLayout {
                 spacing: 6px;
                 Button { compact: true; text: @tr("Used by ({})", Fmt.int(root.data.count-in)); pressed-state: root.data.edge-mode == 0; enabled: root.data.selected-row >= 0; clicked => { root.set-edge-mode(0); } }
                 Button { compact: true; text: @tr("Depends on ({})", Fmt.int(root.data.count-out)); pressed-state: root.data.edge-mode == 1; enabled: root.data.selected-row >= 0; clicked => { root.set-edge-mode(1); } }
-                Button { compact: true; text: @tr("Both ({})", Fmt.int(root.data.count-both)); pressed-state: root.data.edge-mode == 2; enabled: root.data.selected-row >= 0; clicked => { root.set-edge-mode(2); } }
             }
             edges-b := HorizontalLayout {
                 x: bar.x3;
@@ -571,9 +610,24 @@ export component GraphView inherits HorizontalLayout {
                 width: self.preferred-width;
                 height: Theme.control-h-sm;
                 spacing: 6px;
+                Button { compact: true; text: @tr("Both ({})", Fmt.int(root.data.count-both)); pressed-state: root.data.edge-mode == 2; enabled: root.data.selected-row >= 0; clicked => { root.set-edge-mode(2); } }
                 Button { compact: true; text: @tr("All ({})", Fmt.int(root.data.count-all)); pressed-state: root.data.edge-mode == 3; clicked => { root.set-edge-mode(3); } }
                 Button { compact: true; text: @tr("Cycles only"); pressed-state: root.data.edge-mode == 4; clicked => { root.set-edge-mode(4); } }
+            }
+            sim-grp := HorizontalLayout {
+                x: bar.x4;
+                y: bar.row-y(bar.r4);
+                width: self.preferred-width;
+                height: Theme.control-h-sm;
+                spacing: 6px;
                 SimToggle { sim: root.data.sim; action(a, b) => { root.action(a, b); } }
+            }
+            prio-grp := HorizontalLayout {
+                x: bar.x5;
+                y: bar.row-y(bar.r5);
+                width: self.preferred-width;
+                height: Theme.control-h-sm;
+                spacing: 6px;
                 // The web viewer's "Highlight priorities", for every Graph.
                 Button {
                     compact: true;
@@ -588,9 +642,9 @@ export component GraphView inherits HorizontalLayout {
             }
             // The reference takes the rest of the last row.
             Text {
-                property <length> left: bar.x3 + edges-b.preferred-width + bar.gap;
+                property <length> left: bar.x5 + prio-grp.preferred-width + bar.gap;
                 x: self.left;
-                y: bar.row-y(bar.r3);
+                y: bar.row-y(bar.r5);
                 width: max(0, bar.avail - self.left);
                 height: Theme.control-h-sm;
                 text: root.data.reference == "" ? @tr("Select a package or file for its incoming and outgoing dependencies.") : @tr("Reference: {}", root.data.reference);
@@ -663,7 +717,12 @@ export component GraphView inherits HorizontalLayout {
                 }
             }
         }
-        SimStrip { sim: root.data.sim; action(a, b) => { root.action(a, b); } }
+        SimStrip {
+            min-width: 0px;
+            clip: true;
+            sim: root.data.sim;
+            action(a, b) => { root.action(a, b); }
+        }
     }
 
     // ------------------------------------------------- details
@@ -680,15 +739,15 @@ export component GraphView inherits HorizontalLayout {
             }
             Text { text: root.data.reference; color: Theme.muted; font-size: Theme.font-caption; font-family: Theme.mono-family; overflow: elide; }
             // The selected node as a view of its own (`FileView`).
-            // Side by side in the wide panel, stacked in the narrow one.
-            if root.details-w >= 320px: HorizontalLayout {
+            // Side by side in a wide enough panel, stacked in the default one.
+            if root.details-w >= 480px: HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
                 Button { text: @tr("Open in new tab"); compact: true; clicked => { root.node-tab("file", root.data.selected-node, false); } }
                 Button { text: @tr("Open to the side"); compact: true; clicked => { root.node-tab("file", root.data.selected-node, true); } }
                 Button { text: @tr("Analyze impact"); compact: true; clicked => { ImpactData.analyze-node(root.data.selected-node); } }
             }
-            if root.details-w < 320px: VerticalLayout {
+            if root.details-w < 480px: VerticalLayout {
                 spacing: 6px;
                 Button { text: @tr("Open in new tab"); compact: true; clicked => { root.node-tab("file", root.data.selected-node, false); } }
                 Button { text: @tr("Open to the side"); compact: true; clicked => { root.node-tab("file", root.data.selected-node, true); } }
