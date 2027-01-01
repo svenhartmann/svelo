@@ -49,24 +49,31 @@ component HistogramCard inherits Rectangle {
     in property <[TestabilityBucketItem]> buckets;
     in property <int> high-concrete-fan-out;
 
-    background: Theme.panel;
+    background: Theme.surface-card;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.border;
-    drop-shadow-blur: 6px;
-    drop-shadow-offset-y: 1px;
-    drop-shadow-color: Theme.card-shadow;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.shadow-elevated;
     clip: true;
     preferred-height: body.preferred-height;
     min-height: body.preferred-height;
 
     Rectangle {
         x: Theme.radius;
+        y: 0px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 1px;
+        background: Theme.specular-edge;
+    }
+    Rectangle {
+        x: Theme.radius;
         y: 1px;
         width: max(0px, parent.width - 2 * Theme.radius);
         height: 2px;
         border-radius: 1px;
-        background: Theme.accent;
+        background: @linear-gradient(90deg, Theme.accent 0%, Theme.warning.with-alpha(0.6) 65%, transparent 100%);
     }
 
     body := VerticalLayout {
@@ -128,7 +135,10 @@ component HistogramCard inherits Rectangle {
 
         plot := Rectangle {
             height: 88px;
-            background: transparent;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border.with-alpha(0.7);
+            background: Theme.surface-inset;
             property <int> count: max(1, root.buckets.length);
             property <length> col-w: self.width / self.count;
             property <length> baseline-y: 66px;
@@ -178,8 +188,10 @@ component HistogramCard inherits Rectangle {
                     width: parent.bar-w;
                     height: parent.bar-h;
                     border-radius: 3px;
-                    background: b.exceeds-threshold ? Theme.warning : Theme.accent;
-                    opacity: b.count > 0 ? 0.9 : 0.22;
+                    background: b.exceeds-threshold
+                        ? @linear-gradient(180deg, Theme.warning 0%, Theme.danger 100%)
+                        : @linear-gradient(180deg, Theme.accent 0%, Theme.accent.darker(0.22) 100%);
+                    opacity: b.count > 0 ? 0.94 : 0.22;
                 }
                 Text {
                     x: 2px;
@@ -207,24 +219,31 @@ component AssociationCard inherits Rectangle {
     in property <int> high-concrete-fan-out;
     in property <string> limitation;
 
-    background: Theme.panel;
+    background: Theme.surface-card;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.border;
-    drop-shadow-blur: 6px;
-    drop-shadow-offset-y: 1px;
-    drop-shadow-color: Theme.card-shadow;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.shadow-elevated;
     clip: true;
     preferred-height: body.preferred-height;
     min-height: body.preferred-height;
 
     Rectangle {
         x: Theme.radius;
+        y: 0px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 1px;
+        background: Theme.specular-edge;
+    }
+    Rectangle {
+        x: Theme.radius;
         y: 1px;
         width: max(0px, parent.width - 2 * Theme.radius);
         height: 2px;
         border-radius: 1px;
-        background: Theme.accent;
+        background: @linear-gradient(90deg, Theme.accent 0%, Theme.success.with-alpha(0.6) 65%, transparent 100%);
     }
 
     body := VerticalLayout {
@@ -256,6 +275,12 @@ component AssociationCard inherits Rectangle {
                 width: 84px;
                 height: 84px;
                 horizontal-stretch: 0;
+                Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: 42px;
+                    background: @radial-gradient(circle, Theme.glow-accent 0%, transparent 72%);
+                }
                 Path {
                     width: 100%;
                     height: 100%;
@@ -307,7 +332,7 @@ component AssociationCard inherits Rectangle {
                 horizontal-stretch: 1;
                 preferred-width: 0px;
                 min-width: 0px;
-                background: Theme.panel-2;
+                background: Theme.surface-inset;
                 border-radius: Theme.radius-sm;
                 border-width: 1px;
                 border-color: Theme.border;
@@ -340,7 +365,7 @@ component AssociationCard inherits Rectangle {
                 horizontal-stretch: 1;
                 preferred-width: 0px;
                 min-width: 0px;
-                background: Theme.panel-2;
+                background: Theme.surface-inset;
                 border-radius: Theme.radius-sm;
                 border-width: 1px;
                 border-color: Theme.border;
@@ -372,7 +397,7 @@ component AssociationCard inherits Rectangle {
         }
 
         if root.limitation != "": Rectangle {
-            background: Theme.panel-2;
+            background: Theme.surface-inset;
             border-radius: Theme.radius-sm;
             border-width: 1px;
             border-color: Theme.border;
@@ -398,7 +423,7 @@ component TriageRowView inherits Rectangle {
     in property <TestabilityRowItem> item;
     in property <bool> compact;
     in property <bool> selected;
-    in property <length> rule-col-w: 256px;
+    in property <length> rule-col-w: 304px;
     callback toggled();
     callback locate(string);
 
@@ -419,8 +444,8 @@ component TriageRowView inherits Rectangle {
         }
 
         header := Rectangle {
-            background: root.selected ? Theme.accent.with-alpha(0.08)
-                : row-touch.has-hover ? Theme.panel-2 : transparent;
+            background: root.selected ? Theme.accent.with-alpha(0.11)
+                : row-touch.has-hover ? Theme.accent.with-alpha(0.06) : transparent;
             height: header-content.preferred-height;
             animate background { duration: 100ms; }
 
@@ -486,7 +511,9 @@ component TriageRowView inherits Rectangle {
                                 height: parent.height;
                                 width: parent.width * max(0.0, min(1.0, root.item.ratio-fill));
                                 border-radius: 2px;
-                                background: root.item.ratio-exceeds ? Theme.warning : Theme.accent;
+                                background: root.item.ratio-exceeds
+                                    ? @linear-gradient(90deg, Theme.warning 0%, Theme.danger 100%)
+                                    : @linear-gradient(90deg, Theme.accent 0%, Theme.success 100%);
                             }
                         }
                     }
@@ -567,7 +594,9 @@ component TriageRowView inherits Rectangle {
                                 height: parent.height;
                                 width: parent.width * max(0.0, min(1.0, root.item.ratio-fill));
                                 border-radius: 2px;
-                                background: root.item.ratio-exceeds ? Theme.warning : Theme.accent;
+                                background: root.item.ratio-exceeds
+                                    ? @linear-gradient(90deg, Theme.warning 0%, Theme.danger 100%)
+                                    : @linear-gradient(90deg, Theme.accent 0%, Theme.success 100%);
                             }
                         }
                     }
@@ -633,7 +662,7 @@ export component TestabilityCockpit inherits Rectangle {
 
     property <bool> two-col: root.width >= 700px;
     property <bool> compact: root.width < 740px;
-    property <length> rule-col-w: 256px;
+    property <length> rule-col-w: 304px;
     property <string> selected-id;
 
     background: transparent;
@@ -705,15 +734,23 @@ export component TestabilityCockpit inherits Rectangle {
 
         // Dense Triage Table preserving active scope, search, and 20-per-page pagination.
         if root.data.rows.length > 0 || !root.data.filtered: Rectangle {
-            background: Theme.panel;
+            background: Theme.surface-card;
             border-radius: Theme.radius;
             border-width: 1px;
             border-color: Theme.border;
-            drop-shadow-blur: 6px;
-            drop-shadow-offset-y: 1px;
-            drop-shadow-color: Theme.card-shadow;
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: Theme.shadow-elevated;
             clip: true;
             height: table-body.preferred-height;
+
+            Rectangle {
+                x: Theme.radius;
+                y: 0px;
+                width: max(0px, parent.width - 2 * Theme.radius);
+                height: 1px;
+                background: Theme.specular-edge;
+            }
 
             table-body := VerticalLayout {
                 width: parent.width;

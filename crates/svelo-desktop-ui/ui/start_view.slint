@@ -145,8 +145,19 @@ export component StartView inherits Rectangle {
         border-radius: 18px;
         border-width: 1px;
         border-color: Theme.border;
-        background: Theme.panel;
+        background: Theme.surface-card;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-elevated;
         clip: true;
+
+        Rectangle {
+            x: 18px;
+            y: 0px;
+            width: max(0px, parent.width - 36px);
+            height: 1px;
+            background: Theme.specular-edge;
+        }
 
         inner := VerticalLayout {
             HorizontalLayout {

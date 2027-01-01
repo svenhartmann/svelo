@@ -235,6 +235,9 @@ pub struct Settings {
     /// by default where it runs confined (ADR 0007); the key is only read,
     /// never written.
     pub distrust_project_compiler: bool,
+    /// `rail_expanded = false` collapses the left sidebar to 66px icons-only;
+    /// default `false` means the sidebar starts expanded (`224px` with labels).
+    pub rail_collapsed: bool,
 }
 
 impl Settings {
@@ -347,6 +350,7 @@ fn read(doc: &DocumentMut) -> Settings {
         projects: read_projects(doc.get("projects")),
         distrust_project_compiler: doc.get("trust_project_compiler").and_then(Item::as_bool)
             == Some(false),
+        rail_collapsed: doc.get("rail_expanded").and_then(Item::as_bool) == Some(false),
     }
 }
 
@@ -406,6 +410,13 @@ pub fn render(doc: &mut DocumentMut, settings: &Settings) -> String {
             doc.as_table_mut(),
             "language",
             value(settings.language.as_str()),
+        );
+    }
+    if settings.rail_collapsed || doc.get("rail_expanded").is_some() {
+        set(
+            doc.as_table_mut(),
+            "rail_expanded",
+            value(!settings.rail_collapsed),
         );
     }
     set(

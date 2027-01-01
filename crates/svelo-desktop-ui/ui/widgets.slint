@@ -219,17 +219,19 @@ export component Button inherits Rectangle {
     accessible-label: root.text != "" ? root.text : root.tip;
     accessible-enabled: root.enabled;
     background: accent
-        ? (touch.pressed ? Theme.accent.darker(0.14) : touch.has-hover ? Theme.accent.darker(0.06) : Theme.accent)
+        ? (touch.pressed ? @linear-gradient(180deg, Theme.accent.darker(0.08) 0%, Theme.accent.darker(0.24) 100%)
+            : touch.has-hover ? @linear-gradient(180deg, Theme.accent.brighter(0.08) 0%, Theme.accent.darker(0.10) 100%)
+            : @linear-gradient(180deg, Theme.accent 0%, Theme.accent.darker(0.16) 100%))
         : pressed-state ? Theme.accent.with-alpha(0.16)
         : touch.pressed ? Theme.panel-2.mix(Theme.border, 0.7)
         : touch.has-hover ? Theme.panel-2 : Theme.panel;
     border-width: 1px;
     border-color: accent ? Theme.accent
         : pressed-state ? Theme.accent
-        : touch.has-hover ? Theme.border.mix(Theme.muted, 0.65) : Theme.border;
-    drop-shadow-blur: accent ? 4px : 0px;
-    drop-shadow-offset-y: accent ? 1px : 0px;
-    drop-shadow-color: accent ? Theme.card-shadow : transparent;
+        : touch.has-hover ? Theme.accent.with-alpha(0.65) : Theme.border;
+    drop-shadow-blur: accent ? 10px : touch.has-hover ? 4px : 0px;
+    drop-shadow-offset-y: accent ? 2px : touch.has-hover ? 1px : 0px;
+    drop-shadow-color: accent ? Theme.glow-accent : touch.has-hover ? Theme.card-shadow : transparent;
     opacity: enabled ? 1 : 0.5;
     animate background, border-color { duration: 100ms; }
     content := HorizontalLayout {
@@ -276,26 +278,28 @@ export component Tab inherits Rectangle {
     in property <string> tip;
     // Horizontal room around the label; narrow windows pass less.
     in property <length> pad: 24px;
+    // Smaller type & height for dense side-panel tab bars (e.g. Graph explorer).
+    in property <bool> compact;
     callback clicked;
     // Right button, at a point inside the tab: the TouchArea takes the
     // press, so a surrounding ContextMenuArea would never see it.
     callback context-menu(length, length);
-    height: Theme.control-h-sm + 2px;
+    height: root.compact ? Theme.control-h-sm - 2px : Theme.control-h-sm + 2px;
     // Sized by the bold label, so the tab keeps its width when it becomes
     // active and the tabs beside it do not move.
     width: bold.preferred-width + root.pad;
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: active ? Theme.border : transparent;
-    background: active ? Theme.panel : touch.has-hover ? Theme.panel-2 : transparent;
-    drop-shadow-blur: active ? 4px : 0px;
-    drop-shadow-offset-y: active ? 1px : 0px;
-    drop-shadow-color: active ? Theme.card-shadow : transparent;
+    background: active ? Theme.surface-card : touch.has-hover ? Theme.panel-2 : transparent;
+    drop-shadow-blur: active ? 6px : 0px;
+    drop-shadow-offset-y: active ? 2px : 0px;
+    drop-shadow-color: active ? Theme.shadow-elevated : transparent;
     animate background, border-color { duration: 100ms; }
     label := Text {
         text: root.text;
         color: active ? Theme.accent : dim ? Theme.muted : Theme.text;
-        font-size: Theme.font-body;
+        font-size: root.compact ? Theme.font-micro : Theme.font-body;
         font-weight: active ? Theme.weight-strong : Theme.weight-regular;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -303,7 +307,7 @@ export component Tab inherits Rectangle {
     bold := Text {
         visible: false;
         text: root.text;
-        font-size: Theme.font-body;
+        font-size: root.compact ? Theme.font-micro : Theme.font-body;
         font-weight: Theme.weight-strong;
     }
     touch := TouchArea {
@@ -379,7 +383,7 @@ export component SearchField inherits Rectangle {
     height: Theme.control-h;
     forward-focus: input;
     border-radius: Theme.radius-sm;
-    background: input.has-focus ? Theme.panel : Theme.panel-2;
+    background: input.has-focus ? Theme.panel : Theme.surface-inset;
     border-width: 1px;
     border-color: input.has-focus ? Theme.accent : Theme.border;
     animate background, border-color { duration: 120ms; }
@@ -507,14 +511,24 @@ export component StatCard inherits Rectangle {
     horizontal-stretch: 1;
     // Equal columns, whatever the label widths.
     preferred-width: 0px;
+    preferred-height: body.preferred-height;
+    min-height: body.preferred-height;
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: Theme.border;
-    background: Theme.panel;
-    drop-shadow-blur: 6px;
-    drop-shadow-offset-y: 1px;
-    drop-shadow-color: Theme.card-shadow;
-    VerticalLayout {
+    background: Theme.surface-card;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.shadow-elevated;
+    Rectangle {
+        x: Theme.radius-sm;
+        y: 1px;
+        width: max(0px, parent.width - 2 * Theme.radius-sm);
+        height: 1px;
+        background: Theme.specular-edge;
+    }
+    body := VerticalLayout {
+        width: parent.width;
         padding: 12px;
         spacing: 4px;
         Text { text: root.kpi.value; color: Theme.text; font-size: Theme.font-display; font-weight: Theme.weight-strong; }
@@ -824,7 +838,7 @@ export component ZoomControls inherits HorizontalLayout {
     // zoom never resizes its own controls (no binding loop).
     Rectangle {
         width: 58px;
-        height: root.compact ? 28px : 34px;
+        height: root.compact ? Theme.control-h-sm : Theme.control-h;
         y: (parent.height - self.height) / 2;
         border-radius: Theme.radius-sm;
         border-width: 1px;

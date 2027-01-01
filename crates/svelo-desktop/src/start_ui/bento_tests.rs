@@ -974,8 +974,8 @@ fn multi_ring_gauge_keeps_inner_hole_clear_for_five_char_score() {
     let gauge_end = slint.find("component DsmBentoCard").expect("DsmBentoCard");
     let gauge = &slint[gauge_start..gauge_end];
     assert!(
-        gauge.contains("width: 104px;") && gauge.contains("height: 104px;"),
-        "GaugeBentoCard must use a 104px x 104px gauge box"
+        gauge.contains("width: 112px;") && gauge.contains("height: 112px;"),
+        "GaugeBentoCard must use a 112px x 112px gauge box"
     );
     for r in [outer.r, mid.r, inner.r] {
         let frag = format!("A {} {}", r as i32, r as i32);
@@ -987,8 +987,8 @@ fn multi_ring_gauge_keeps_inner_hole_clear_for_five_char_score() {
     let score_pos = gauge.find("b.score-value : \"—\"").expect("center score");
     let score_block = &gauge[score_pos..score_pos + 260];
     assert!(
-        score_block.contains("Theme.font-caption"),
-        "center score must use Theme.font-caption for clear inner-ring margin"
+        score_block.contains("Theme.font-small"),
+        "center score must use Theme.font-small for clear inner-ring readability"
     );
 }
 

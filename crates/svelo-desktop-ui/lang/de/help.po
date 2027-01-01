@@ -648,3 +648,6 @@ msgstr "Git-Historie rein lesend per Bisect durchsuchen, um den einführenden Co
 
 msgid "Quick jump: press ⌘K on macOS or Ctrl+K on Windows/Linux to open the command palette for views, modules, and actions."
 msgstr "Schnellsprung: ⌘K unter macOS oder Ctrl+K unter Windows/Linux öffnet die Befehlspalette für Ansichten, Module und Aktionen."
+
+msgid "Sidebar: press ⇧⌘B on macOS or Ctrl+Shift+B on Windows/Linux to expand or collapse the navigation rail."
+msgstr "Seitenleiste: ⇧⌘B unter macOS oder Ctrl+Shift+B unter Windows/Linux klappt die Navigationsleiste ein oder aus."

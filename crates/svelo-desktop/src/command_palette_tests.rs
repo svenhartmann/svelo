@@ -29,8 +29,9 @@ use crate::tab_support::{Texts, texts_check::po_de};
 use crate::tree::Tree;
 use crate::ui::{AppWindow, CommandPaletteData, HelpData, Theme};
 
-const ALL_ACTIONS: [Action; 8] = [
+const ALL_ACTIONS: [Action; 9] = [
     Action::ToggleDarkLight,
+    Action::ToggleSidebar,
     Action::ThemeCockpit,
     Action::ThemeGraphite,
     Action::ThemeStandard,

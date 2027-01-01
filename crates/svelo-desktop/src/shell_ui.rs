@@ -51,7 +51,8 @@ pub fn start(ui: &AppWindow, args: Vec<PathBuf>, settings_path: Option<PathBuf>)
 /// Theme, language and window size. The environment
 /// (`SVELO_DESKTOP_THEME`, `SVELO_DESKTOP_LANG`) wins.
 fn apply_settings(ui: &AppWindow) {
-    let (theme, language, window) = settings_file::get(|s| (s.theme, s.language.clone(), s.window));
+    let (theme, language, window, rail_collapsed) =
+        settings_file::get(|s| (s.theme, s.language.clone(), s.window, s.rail_collapsed));
     // An unknown name in the environment means dark, as before.
     let theme = match std::env::var("SVELO_DESKTOP_THEME") {
         Ok(name) => Theme::parse(&name).unwrap_or(Theme::Dark),
@@ -60,6 +61,7 @@ fn apply_settings(ui: &AppWindow) {
     if let Some((family, dark)) = theme.look() {
         ui.invoke_set_look(family, dark);
     }
+    ui.set_rail_expanded(!rail_collapsed);
     select_language(ui, &language);
     crate::graph_panels_ui::apply(ui);
     if let Some((w, h)) = window {
@@ -99,6 +101,12 @@ pub fn wire(ui: &AppWindow) {
         settings_file::update(|s| s.theme = Theme::from_look(family, dark));
     });
     ui.on_follow_system_theme(|| settings_file::update(|s| s.theme = Theme::System));
+    let toggle_rail = with_ui(ui, |ui, ()| {
+        let next = !ui.get_rail_expanded();
+        ui.set_rail_expanded(next);
+        settings_file::update(|s| s.rail_collapsed = !next);
+    });
+    ui.on_toggle_rail(move || toggle_rail(()));
     ui.on_choose_language(with_ui(ui, |ui, lang: SharedString| {
         settings_file::update(|s| s.language = lang.to_string());
         select_language(ui, &lang);

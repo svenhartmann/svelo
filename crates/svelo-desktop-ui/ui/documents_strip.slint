@@ -31,15 +31,15 @@ component DocTab inherits Rectangle {
     in property <bool> active;
     callback select();
     callback close();
-    height: 30px;
+    height: 34px;
     width: row.preferred-width;
     border-radius: 7px;
-    background: active ? Theme.panel : touch.has-hover ? Theme.text.with-alpha(0.06) : transparent;
+    background: active ? Theme.surface-card : touch.has-hover ? Theme.text.with-alpha(0.06) : transparent;
     border-width: active ? 1px : 0px;
     border-color: Theme.border;
     drop-shadow-blur: active ? 4px : 0px;
     drop-shadow-offset-y: active ? 1px : 0px;
-    drop-shadow-color: active ? Theme.card-shadow : transparent;
+    drop-shadow-color: active ? Theme.shadow-elevated : transparent;
     animate background { duration: 100ms; }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -50,11 +50,15 @@ component DocTab inherits Rectangle {
         padding-right: 4px;
         spacing: 7px;
         Rectangle {
-            width: 7px;
-            height: 7px;
+            width: 8px;
+            height: 8px;
             y: (parent.height - self.height) / 2;
-            border-radius: 3.5px;
+            border-radius: 4px;
             background: root.item.failed ? Theme.danger : root.item.loading ? Theme.warning : root.active ? Theme.accent : Theme.dim;
+            drop-shadow-blur: root.active || root.item.failed || root.item.loading ? 6px : 0px;
+            drop-shadow-color: root.item.failed ? Theme.glow-danger
+                : root.item.loading ? Theme.glow-warning
+                : root.active ? Theme.glow-accent : transparent;
         }
         Text {
             text: root.item.name;

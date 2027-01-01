@@ -540,7 +540,12 @@ impl Checks {
         vp_h: usize,
         ctx: &str,
     ) {
-        assert_eq!(h.ui.get_body_left(), 56.0, "{ctx}: body-left must be 56px");
+        let rail_w = if h.ui.get_rail_expanded() && w >= 760 {
+            224.0
+        } else {
+            66.0
+        };
+        assert_eq!(h.ui.get_body_left(), rail_w, "{ctx}: body-left mismatch");
         let body_top = h.abs_body_top(vp_h);
         let mut prev_y = body_top;
         for label in RAIL_LABELS {
@@ -550,7 +555,7 @@ impl Checks {
             let (p, s) = (item.absolute_position(), item.size());
             assert!(
                 p.x >= 0.0
-                    && p.x + s.width <= 56.5
+                    && p.x + s.width <= rail_w + 0.5
                     && p.y >= prev_y - 0.5
                     && p.y + s.height <= vp_h as f32,
                 "{ctx}: rail item {label:?} out of bounds: {p:?} {s:?}"
@@ -558,18 +563,24 @@ impl Checks {
             prev_y = p.y + s.height;
         }
         let cmd = ElementHandle::find_by_accessible_label(&h.ui, "Command palette")
-            .find(|e| e.size().width > 0.0 && e.size().width <= 56.5)
+            .find(|e| e.size().width > 0.0 && e.size().width <= rail_w + 0.5)
             .unwrap_or_else(|| panic!("{ctx}: missing rail Command palette trigger"));
         let (cp, cs) = (cmd.absolute_position(), cmd.size());
         assert!(
             cp.x >= 0.0
-                && cp.x + cs.width <= 56.5
+                && cp.x + cs.width <= rail_w + 0.5
                 && cp.y >= prev_y - 0.5
                 && cp.y + cs.height <= vp_h as f32,
             "{ctx}: rail Command palette button out of bounds: {cp:?} {cs:?}"
         );
         let panel_bg = rgb(buf[(body_top as usize + 2) * w + 2]);
-        let rail_ink = ink_in_rect(buf, w, 8..48, body_top as usize + 6..460, panel_bg);
+        let rail_ink = ink_in_rect(
+            buf,
+            w,
+            8..(rail_w as usize - 8),
+            body_top as usize + 6..460,
+            panel_bg,
+        );
         assert!(
             rail_ink > 150,
             "{ctx}: rail drew too little ink ({rail_ink})"
@@ -606,9 +617,9 @@ impl Checks {
         ctx: &str,
     ) -> (Rgb, Rgb) {
         let body_top = h.abs_body_top(vp_h);
-        let header_top = body_top - 44.0;
-        assert!(header_top >= 0.0, "{ctx}: header height < 44px");
-        let expected_pill_h = if platform == 0 { 24.0 } else { 28.0 };
+        let header_top = body_top - 48.0;
+        assert!(header_top >= 0.0, "{ctx}: header height < 48px");
+        let expected_pill_h = if platform == 0 { 28.0 } else { 30.0 };
         let mut prev_right = 0.0_f32;
         for pill in [
             "Score: 74.5",
@@ -660,7 +671,7 @@ impl Checks {
 
     fn compact_header_no_overflow(h: &MatrixHarness, w: usize, vp_h: usize, ctx: &str) {
         let body_top = h.abs_body_top(vp_h);
-        let header_top = body_top - 44.0;
+        let header_top = body_top - 48.0;
         let mut prev_right = 0.0_f32;
         for pill in [
             "Score: 74.5",
@@ -724,7 +735,7 @@ impl Checks {
         ctx: &str,
     ) -> (Rgb, Rgb) {
         let card = ElementHandle::find_by_accessible_label(&h.ui, "Command palette")
-            .find(|e| e.size().width > 200.0)
+            .find(|e| e.size().width > 260.0)
             .unwrap_or_else(|| panic!("{ctx}: missing CommandPalette modal card"));
         let (cp, cs) = (card.absolute_position(), card.size());
         let right_margin = w as f32 - (cp.x + cs.width);
@@ -806,7 +817,7 @@ impl Checks {
             assert!(h.visible(req).is_some(), "{ctx}: missing {req:?}");
         }
         let body_top = h.abs_body_top(vp_h);
-        for (txt, el) in h.texts_in(56.0, body_top, vp_h as f32) {
+        for (txt, el) in h.texts_in(h.ui.get_body_left(), body_top, vp_h as f32) {
             let right = el.absolute_position().x + el.size().width;
             assert!(
                 right <= w as f32 - 8.0,
@@ -854,7 +865,7 @@ impl Checks {
             "{ctx}: unbounded raw count must NOT render a bar"
         );
         let limit = w as f32 - 12.0;
-        for (txt, el) in h.texts_in(56.0, h.abs_body_top(vp_h), vp_h as f32) {
+        for (txt, el) in h.texts_in(h.ui.get_body_left(), h.abs_body_top(vp_h), vp_h as f32) {
             let right = el.absolute_position().x + el.size().width;
             assert!(right <= limit, "{ctx}: overflow {txt:?} right={right:.1}");
         }
@@ -964,7 +975,7 @@ impl Checks {
         Self::histogram_symmetry(h, ctx);
         let top = hist.absolute_position().y.min(ring.absolute_position().y) - 60.0;
         let margin = if wide { 12.0 } else { 8.0 };
-        for (txt, el) in h.texts_in(56.0, top, vp_h as f32) {
+        for (txt, el) in h.texts_in(h.ui.get_body_left(), top, vp_h as f32) {
             let low = txt.to_ascii_lowercase();
             assert!(
                 !txt.contains('%') && !low.contains("score") && low != "pass",
@@ -1249,25 +1260,27 @@ fn rail_command_button_matches_platform_shortcut_without_clipping() {
     let h = MatrixHarness::new(w, vp_h);
     h.load_project("graph", Fixtures::telemetry());
 
+    // Collapsed 66px rail: centered shortcut pill without clipping.
+    h.ui.set_rail_expanded(false);
     for (platform, pname) in PLATFORMS {
         for (family, dark, lname) in COCKPIT_LOOKS {
             h.set_look(platform, family, dark);
             let buf = h.frame(w, vp_h);
-            let ctx = format!("{pname} {lname} rail cmd");
+            let ctx = format!("{pname} {lname} collapsed rail cmd");
             let cmd = ElementHandle::find_by_accessible_label(&h.ui, "Command palette")
-                .find(|e| e.size().width > 0.0 && e.size().width <= 56.5)
+                .find(|e| e.size().width > 0.0 && e.size().width <= 66.5)
                 .unwrap_or_else(|| panic!("{ctx}: missing rail Command palette trigger"));
             let (bp, bs) = (cmd.absolute_position(), cmd.size());
             let (y0, y1) = (bp.y - 1.0, bp.y + bs.height + 1.0);
             let rail_texts: Vec<_> = h
-                .texts_in(0.0, h.abs_body_top(vp_h), vp_h as f32)
+                .texts_in(0.0, y0, y1)
                 .into_iter()
-                .filter(|(_, el)| el.absolute_position().x < 56.0)
+                .filter(|(_, el)| el.absolute_position().x < 66.0)
                 .collect();
             let icons = ElementHandle::find_by_element_type_name(&h.ui, "Icon")
                 .filter(|e| {
                     let p = e.absolute_position();
-                    e.size().width > 0.0 && p.x < 56.0 && p.y >= y0 && p.y < y1
+                    e.size().width > 0.0 && p.x < 66.0 && p.y >= y0 && p.y < y1
                 })
                 .count();
             let expected = if platform == 0 { "K" } else { "Ctrl+K" };
@@ -1284,13 +1297,13 @@ fn rail_command_button_matches_platform_shortcut_without_clipping() {
             );
             let (tp, ts) = (rail_texts[0].1.absolute_position(), rail_texts[0].1.size());
             let min_w = if platform == 0 { 4.0 } else { 24.0 };
-            let centered = platform == 0 || ((tp.x + ts.width / 2.0) - 28.0).abs() <= 2.0;
+            let centered = platform == 0 || ((tp.x + ts.width / 2.0) - 33.0).abs() <= 2.5;
             assert!(
-                ts.width >= min_w && tp.x >= 5.0 && tp.x + ts.width <= 51.0 && centered,
-                "{ctx}: {expected:?} clipped or off-center in 56px rail: {tp:?} {ts:?}"
+                ts.width >= min_w && tp.x >= 5.0 && tp.x + ts.width <= 61.0 && centered,
+                "{ctx}: {expected:?} clipped or off-center in 66px rail: {tp:?} {ts:?}"
             );
-            let pill_bg = rgb(buf[(bp.y as usize + 2) * w + 10]);
-            let (px0, px1) = if platform == 0 { (10, 46) } else { (6, 50) };
+            let pill_bg = rgb(buf[(bp.y as usize + 3) * w + 12]);
+            let (px0, px1) = if platform == 0 { (12, 54) } else { (6, 60) };
             let ink = ink_in_rect(
                 &buf,
                 w,
@@ -1299,6 +1312,37 @@ fn rail_command_button_matches_platform_shortcut_without_clipping() {
                 pill_bg,
             );
             assert!(ink > 20, "{ctx}: pill drew too little ink ({ink})");
+        }
+    }
+
+    // Expanded 224px rail: full-width command trigger + platform keycap fit cleanly.
+    h.ui.set_rail_expanded(true);
+    for (platform, pname) in PLATFORMS {
+        h.set_look(platform, 3, true);
+        let _ = h.frame(w, vp_h);
+        let ctx = format!("{pname} expanded rail cmd");
+        let cmd = ElementHandle::find_by_accessible_label(&h.ui, "Command palette")
+            .find(|e| e.size().width > 100.0 && e.size().width <= 224.5)
+            .unwrap_or_else(|| panic!("{ctx}: missing expanded rail Command palette trigger"));
+        let (bp, bs) = (cmd.absolute_position(), cmd.size());
+        let texts: Vec<_> = h
+            .texts_in(0.0, bp.y - 1.0, bp.y + bs.height + 1.0)
+            .into_iter()
+            .filter(|(_, el)| el.absolute_position().x < 224.0)
+            .collect();
+        let expected = if platform == 0 { "K" } else { "Ctrl+K" };
+        assert!(
+            texts.iter().any(|(t, _)| t == "Command palette")
+                && texts.iter().any(|(t, _)| t == expected),
+            "{ctx}: expected Command palette + {expected:?}, got {:?}",
+            texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+        );
+        for (txt, el) in &texts {
+            let (tp, ts) = (el.absolute_position(), el.size());
+            assert!(
+                tp.x >= 4.0 && tp.x + ts.width <= 218.0,
+                "{ctx}: {txt:?} clipped in 224px rail: {tp:?} {ts:?}"
+            );
         }
     }
 }

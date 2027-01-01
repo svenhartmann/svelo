@@ -16,54 +16,71 @@ component BentoCard inherits Rectangle {
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: interactive && hovered ? Theme.accent : Theme.border;
-    background: interactive && hovered ? Theme.accent.mix(Theme.panel, 0.05) : Theme.panel;
-    drop-shadow-blur: 6px;
-    drop-shadow-offset-y: 1px;
-    drop-shadow-color: Theme.card-shadow;
+    background: interactive && hovered ? Theme.accent.mix(Theme.panel, 0.08) : Theme.surface-card;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.shadow-elevated;
     clip: true;
     animate background, border-color { duration: 120ms; }
-    // Subtle Mission Control top-edge highlight, symmetric left/right.
+    // Crisp specular top highlight + semantic gradient beam.
+    Rectangle {
+        x: Theme.radius;
+        y: 0px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 1px;
+        background: Theme.specular-edge;
+    }
     Rectangle {
         x: Theme.radius;
         y: 1px;
         width: max(0px, parent.width - 2 * Theme.radius);
         height: 2px;
         border-radius: 1px;
-        background: root.accent-line;
-        opacity: 0.7;
+        background: @linear-gradient(90deg, root.accent-line 0%, root.accent-line.with-alpha(0.22) 72%, transparent 100%);
+        opacity: 0.9;
     }
     @children
 }
 
-component RingLegendRow inherits HorizontalLayout {
+component RingLegendRow inherits Rectangle {
     in property <color> dot;
     in property <string> label;
     in property <string> value;
     in property <bool> measured;
-    spacing: 6px;
-    Rectangle {
-        width: 8px;
-        height: 8px;
-        y: (parent.height - self.height) / 2;
-        border-radius: 4px;
-        background: root.measured ? root.dot : Theme.border;
-    }
-    Text {
-        text: root.label;
-        color: Theme.muted;
-        font-size: Theme.font-caption;
-        vertical-alignment: center;
-        overflow: elide;
-        horizontal-stretch: 1;
-    }
-    Text {
-        text: root.measured ? root.value : "—";
-        color: root.measured ? Theme.text : Theme.muted;
-        font-family: Theme.mono-family;
-        font-size: Theme.font-small;
-        font-weight: Theme.weight-strong;
-        vertical-alignment: center;
-        horizontal-stretch: 0;
+    height: 28px;
+    border-radius: Theme.radius-sm;
+    background: Theme.surface-inset;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 7px;
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            background: root.measured ? root.dot : Theme.border;
+            drop-shadow-blur: root.measured ? 5px : 0px;
+            drop-shadow-color: root.measured ? root.dot.with-alpha(0.5) : transparent;
+        }
+        Text {
+            text: root.label;
+            color: Theme.muted;
+            font-size: Theme.font-caption;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.measured ? root.value : "—";
+            color: root.measured ? Theme.text : Theme.muted;
+            font-family: Theme.mono-family;
+            font-size: Theme.font-small;
+            font-weight: Theme.weight-strong;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+        }
     }
 }
 
@@ -109,11 +126,18 @@ component GaugeBentoCard inherits BentoCard {
             }
         }
         HorizontalLayout {
-            spacing: 12px;
+            spacing: 14px;
             Rectangle {
-                width: 104px;
-                height: 104px;
+                width: 112px;
+                height: 112px;
                 horizontal-stretch: 0;
+                // Soft ambient radial halo behind the concentric telemetry rings.
+                Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: 56px;
+                    background: @radial-gradient(circle, root.score-color.with-alpha(0.20) 0%, Theme.accent.with-alpha(0.08) 50%, transparent 72%);
+                }
                 // Concentric track circles (100x100 viewbox, matching stroke widths per ring).
                 Path {
                     width: 100%;
@@ -185,7 +209,7 @@ component GaugeBentoCard inherits BentoCard {
                     text: b.score-measured ? b.score-value : "—";
                     color: b.score-measured ? Theme.text : Theme.muted;
                     font-family: Theme.mono-family;
-                    font-size: Theme.font-caption;
+                    font-size: Theme.font-small;
                     font-weight: Theme.weight-strong;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -248,13 +272,25 @@ component DsmBentoCard inherits BentoCard {
                 overflow: elide;
                 horizontal-stretch: 1;
             }
-            Text {
-                text: @tr("Open Matrix →");
-                color: Theme.accent;
-                font-size: Theme.font-caption;
-                font-weight: Theme.weight-medium;
-                vertical-alignment: center;
+            Rectangle {
                 horizontal-stretch: 0;
+                border-radius: Theme.radius-sm;
+                background: Theme.accent.with-alpha(0.13);
+                border-width: 1px;
+                border-color: Theme.accent.with-alpha(0.32);
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+                    Text {
+                        text: @tr("Open Matrix →");
+                        color: Theme.accent;
+                        font-size: Theme.font-caption;
+                        font-weight: Theme.weight-strong;
+                        vertical-alignment: center;
+                    }
+                }
             }
         }
         if b.dsm-size == 0: VerticalLayout {
@@ -274,12 +310,12 @@ component DsmBentoCard inherits BentoCard {
                 horizontal-stretch: 0;
                 alignment: center;
                 Rectangle {
-                    width: 88px;
-                    height: 88px;
+                    width: 92px;
+                    height: 92px;
                     border-radius: Theme.radius-sm;
                     border-width: 1px;
                     border-color: Theme.border;
-                    background: Theme.panel-2;
+                    background: Theme.surface-inset;
                     clip: true;
                     Rectangle {
                         x: 4px;
@@ -412,12 +448,26 @@ component TrendBentoCard inherits BentoCard {
             alignment: center;
             spacing: 4px;
             Rectangle {
-                height: 68px;
+                height: 70px;
                 border-radius: Theme.radius-sm;
                 border-width: 1px;
-                border-color: Theme.border.with-alpha(0.65);
-                background: Theme.panel-2.with-alpha(0.6);
+                border-color: Theme.border.with-alpha(0.75);
+                background: Theme.surface-inset;
                 clip: true;
+                Rectangle {
+                    y: parent.height * 0.34;
+                    x: 6px;
+                    width: max(0px, parent.width - 12px);
+                    height: 1px;
+                    background: Theme.border.with-alpha(0.32);
+                }
+                Rectangle {
+                    y: parent.height * 0.66;
+                    x: 6px;
+                    width: max(0px, parent.width - 12px);
+                    height: 1px;
+                    background: Theme.border.with-alpha(0.32);
+                }
                 Rectangle {
                     y: parent.height - 7px;
                     x: 6px;
@@ -495,10 +545,56 @@ component TrendBentoCard inherits BentoCard {
             vertical-stretch: 1;
             spacing: 8px;
             alignment: center;
+            Rectangle {
+                height: 54px;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border.with-alpha(0.7);
+                background: Theme.surface-inset;
+                clip: true;
+                Rectangle {
+                    x: 8px;
+                    y: 18px;
+                    width: max(0px, parent.width - 16px);
+                    height: 1px;
+                    background: Theme.border.with-alpha(0.35);
+                }
+                Rectangle {
+                    x: 8px;
+                    y: 36px;
+                    width: max(0px, parent.width - 16px);
+                    height: 1px;
+                    background: Theme.border.with-alpha(0.35);
+                }
+                Path {
+                    x: 6px;
+                    y: 6px;
+                    width: max(0px, parent.width - 12px);
+                    height: max(0px, parent.height - 12px);
+                    viewbox-width: 260;
+                    viewbox-height: 48;
+                    commands: "M 0 38 C 52 34 86 28 132 25 C 178 22 212 14 260 10 L 260 48 L 0 48 Z";
+                    fill: @linear-gradient(180deg, Theme.accent.with-alpha(0.24) 0%, Theme.accent.with-alpha(0.0) 100%);
+                    stroke: transparent;
+                    stroke-width: 1.8px;
+                }
+                Path {
+                    x: 6px;
+                    y: 6px;
+                    width: max(0px, parent.width - 12px);
+                    height: max(0px, parent.height - 12px);
+                    viewbox-width: 260;
+                    viewbox-height: 48;
+                    commands: "M 0 38 C 52 34 86 28 132 25 C 178 22 212 14 260 10";
+                    fill: transparent;
+                    stroke: Theme.accent.with-alpha(0.55);
+                    stroke-width: 1.8px;
+                }
+            }
             Text {
                 text: @tr("Trend needs at least two measured snapshots.");
                 color: Theme.muted;
-                font-size: Theme.font-small;
+                font-size: Theme.font-caption;
                 wrap: word-wrap;
             }
             HorizontalLayout {

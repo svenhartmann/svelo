@@ -690,8 +690,8 @@ fn assert_elevated_tab(rel: &str, component_header: &str) {
     let bg = top_level_prop(body, "background")
         .unwrap_or_else(|| panic!("{rel} `{component_header}` missing top-level `background:`"));
     assert!(
-        compact(&bg).contains("active?Theme.panel:"),
-        "{rel} `{component_header}` must elevate active tab with Theme.panel, got: {bg}"
+        compact(&bg).contains("active?Theme.surface-card:"),
+        "{rel} `{component_header}` must elevate active tab with Theme.surface-card, got: {bg}"
     );
     let bw = top_level_prop(body, "border-width")
         .unwrap_or_else(|| panic!("{rel} `{component_header}` missing `border-width:`"));
@@ -715,8 +715,8 @@ fn assert_elevated_tab(rel: &str, component_header: &str) {
     let shadow = top_level_prop(body, "drop-shadow-color")
         .unwrap_or_else(|| panic!("{rel} `{component_header}` missing `drop-shadow-color:`"));
     assert!(
-        shadow.contains("Theme.card-shadow"),
-        "{rel} `{component_header}` must use Theme.card-shadow, got: {shadow}"
+        shadow.contains("Theme.shadow-elevated"),
+        "{rel} `{component_header}` must use Theme.shadow-elevated, got: {shadow}"
     );
     assert!(
         has_top_level_animate_background(body),
@@ -742,8 +742,8 @@ fn mission_control_rail_and_telemetry_header_replace_top_view_bar() {
         .and_then(|n| n.parse().ok())
         .unwrap_or_else(|| panic!("expected literal px header height, got: {h_prop}"));
     assert!(
-        (42..=46).contains(&h_px),
-        "telemetry header height must be 42px..=46px, got {h_px}px"
+        (46..=50).contains(&h_px),
+        "telemetry header height must be 46px..=50px, got {h_px}px"
     );
 
     let rail = strip_comments(&ui_file("ui/cockpit_rail.slint"));
@@ -771,13 +771,13 @@ fn mission_control_rail_and_telemetry_header_replace_top_view_bar() {
     );
     assert_eq!(
         top_level_prop(exported, "width").as_deref(),
-        Some("56px"),
-        "cockpit_rail.slint exported rail must be 56px wide"
+        Some("root.expanded ? 224px : 66px"),
+        "cockpit_rail.slint exported rail must switch between 224px expanded and 66px collapsed"
     );
     let rail_bg = top_level_prop(exported, "background").expect("rail background");
     assert!(
-        rail_bg == "Theme.panel" || rail_bg == "Theme.panel-2",
-        "cockpit_rail.slint surface must use Theme.panel or Theme.panel-2, got {rail_bg}"
+        rail_bg == "Theme.surface-rail" || rail_bg == "Theme.panel" || rail_bg == "Theme.panel-2",
+        "cockpit_rail.slint surface must use Theme.surface-rail/panel/panel-2, got {rail_bg}"
     );
 }
 

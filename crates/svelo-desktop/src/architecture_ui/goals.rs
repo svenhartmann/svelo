@@ -1046,8 +1046,8 @@ mod tests {
         let pill = brace_block(&src, "component SummaryPill inherits Rectangle");
         assert_eq!(
             top_level_prop(pill, "background").as_deref(),
-            Some("Theme.panel"),
-            "Goals SummaryPill must elevate onto Theme.panel"
+            Some("Theme.surface-card"),
+            "Goals SummaryPill must elevate onto Theme.surface-card"
         );
         let pill_blur = top_level_prop(pill, "drop-shadow-blur")
             .expect("Goals SummaryPill must set drop-shadow-blur");
@@ -1058,8 +1058,8 @@ mod tests {
         let pill_shadow = top_level_prop(pill, "drop-shadow-color")
             .expect("Goals SummaryPill must set drop-shadow-color");
         assert!(
-            pill_shadow.contains("Theme.card-shadow"),
-            "Goals SummaryPill must use Theme.card-shadow, got: {pill_shadow}"
+            pill_shadow.contains("Theme.shadow-elevated"),
+            "Goals SummaryPill must use Theme.shadow-elevated, got: {pill_shadow}"
         );
         assert!(
             pill.contains("Theme.font-display"),
@@ -1073,8 +1073,8 @@ mod tests {
         let card = brace_block(&src, "component GoalCard inherits Rectangle");
         assert_eq!(
             top_level_prop(card, "background").as_deref(),
-            Some("Theme.panel"),
-            "GoalCard must elevate onto Theme.panel"
+            Some("Theme.surface-card"),
+            "GoalCard must elevate onto Theme.surface-card"
         );
         assert_eq!(
             top_level_prop(card, "border-radius").as_deref(),
@@ -1090,8 +1090,8 @@ mod tests {
         let card_shadow =
             top_level_prop(card, "drop-shadow-color").expect("GoalCard must set drop-shadow-color");
         assert!(
-            card_shadow.contains("Theme.card-shadow"),
-            "GoalCard must use Theme.card-shadow, got: {card_shadow}"
+            card_shadow.contains("Theme.shadow-elevated"),
+            "GoalCard must use Theme.shadow-elevated, got: {card_shadow}"
         );
         assert!(
             has_accent_strip(card, "width", &[]),

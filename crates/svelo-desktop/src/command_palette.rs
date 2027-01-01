@@ -33,6 +33,7 @@ pub enum Category {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     ToggleDarkLight,
+    ToggleSidebar,
     ThemeCockpit,
     ThemeGraphite,
     ThemeStandard,
@@ -83,8 +84,9 @@ const VIEW_KEYS: [(&str, &str); 13] = [
     ("security", "Security"),
 ];
 
-const ACTION_KEYS: [(Action, &str); 8] = [
+const ACTION_KEYS: [(Action, &str); 9] = [
     (Action::ToggleDarkLight, "Toggle dark/light"),
+    (Action::ToggleSidebar, "Toggle sidebar"),
     (Action::ThemeCockpit, "Theme: Cockpit"),
     (Action::ThemeGraphite, "Theme: Graphite"),
     (Action::ThemeStandard, "Theme: Standard"),
@@ -437,6 +439,7 @@ pub fn dispatch(ui: &AppWindow, target: &Target) {
             let theme = ui.global::<Theme>();
             apply_theme(ui, theme.get_family(), !theme.get_dark());
         }
+        Target::Action(Action::ToggleSidebar) => ui.invoke_toggle_rail(),
         Target::Action(Action::ThemeCockpit) => apply_theme(ui, 3, ui.global::<Theme>().get_dark()),
         Target::Action(Action::ThemeGraphite) => {
             apply_theme(ui, 2, ui.global::<Theme>().get_dark());

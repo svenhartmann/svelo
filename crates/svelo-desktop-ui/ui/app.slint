@@ -96,7 +96,7 @@ component TelemetryPill inherits Rectangle {
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: pill-touch.has-hover ? Theme.accent : Theme.border;
-    background: pill-touch.has-hover ? Theme.accent.with-alpha(0.10) : Theme.panel-2;
+    background: pill-touch.has-hover ? Theme.accent.with-alpha(0.12) : Theme.surface-inset;
     accessible-role: button;
     accessible-label: root.label + ": " + root.value;
     animate background, border-color { duration: 100ms; }
@@ -105,6 +105,13 @@ component TelemetryPill inherits Rectangle {
         padding-left: 8px;
         padding-right: 8px;
         spacing: 5px;
+        Rectangle {
+            width: 6px;
+            height: 6px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3px;
+            background: root.tone;
+        }
         Text {
             text: root.label.to-uppercase();
             color: Theme.muted;
@@ -117,7 +124,7 @@ component TelemetryPill inherits Rectangle {
             text: root.value;
             color: root.tone;
             font-family: Theme.mono-family;
-            font-size: Theme.font-small;
+            font-size: Theme.font-mono;
             font-weight: Theme.weight-strong;
             vertical-alignment: center;
         }
@@ -198,12 +205,15 @@ export component AppWindow inherits Window {
     property <bool> export-svg: root.focused-view == "services"
         || (root.focused-view == "graph" && root.graph-panes[root.focused-pane].display == 0);
     // The panes' top and left edges in the window, for the PNG of a pane.
-    out property <length> body-left: root.docs.length > 0 ? 56px : 0px;
+    in-out property <bool> rail-expanded: true;
+    property <bool> rail-open: root.rail-expanded && root.width >= 760px;
+    out property <length> body-left: root.docs.length > 0 ? (root.rail-open ? 224px : 66px) : 0px;
     out property <length> body-top: strip.height + header.height
         + (root.notice != "" ? 32px : 0) + (UpdateNotice.kind != 0 ? 36px : 0);
     // Compact header telemetry populated eagerly on document load/refresh.
     in property <HeaderTelemetry> telemetry;
     callback open-command-palette();
+    callback toggle-rail();
     // The window's content height: below a menu bar Slint draws itself
     // (not the native one), so the PNG crop can add the bar.
     out property <length> content-height: self.height;
@@ -491,6 +501,11 @@ export component AppWindow inherits Window {
                 shortcut: @keys(Control + K);
                 activated => { root.open-command-palette(); }
             }
+            MenuItem {
+                title: @tr("Toggle sidebar");
+                shortcut: @keys(Control + Shift + B);
+                activated => { root.toggle-rail(); }
+            }
             MenuSeparator { }
             MenuItem {
                 title: @tr("Analyze again");
@@ -641,8 +656,8 @@ export component AppWindow inherits Window {
 
         // ------------------------------------------------------- header
         header := Rectangle {
-            height: 44px;
-            background: Theme.panel;
+            height: 48px;
+            background: Theme.surface-header;
             clip: true;
             // Responsive telemetry header: width decides density (never
             // content -> width, avoiding ADR 0002 layout loops).
@@ -650,18 +665,18 @@ export component AppWindow inherits Window {
             // pills, split, search, graph toggles, command trigger, theme,
             // and About. Level 1 compacts chip/pills and switches the command
             // trigger to icon-only; level 2 moves actions into the "More" menu.
-            property <length> gap: 10px;
+            property <length> gap: 8px;
             property <length> button: Theme.control-h + self.gap;
             property <length> chip: root.sub-projects.length > 0 ? m-count.min-width + self.gap : 0;
             property <length> chip-text: root.sub-projects.length > 0 ? m-chip.min-width - m-count.min-width : 0;
             property <length> cmd-width: m-cmd.min-width + self.gap;
-            property <length> full: 28px + 22px + 18px + min(title.preferred-width, 180px)
-                + self.chip + self.chip-text + 420px + 200px + 5 * self.button + self.cmd-width;
-            property <length> icons: 28px + 22px + 18px + min(title.preferred-width, 180px)
-                + self.chip + 210px + 150px + 6 * self.button;
-            out property <length> tight: 28px + 22px + 18px
-                + (root.sub-projects.length > 0 ? m-count.min-width + 8px : 0)
-                + 100px + 3 * (Theme.control-h + 8px) + 3 * 8px;
+            property <length> full: 26px + 22px + self.gap + 14px + self.gap + min(title.preferred-width, 165px) + self.gap
+                + self.chip + self.chip-text + 530px + 140px + 5 * self.button + self.cmd-width;
+            property <length> icons: 26px + 22px + self.gap + 14px + self.gap + min(title.preferred-width, 165px) + self.gap
+                + self.chip + 250px + 130px + 6 * self.button;
+            out property <length> tight: 26px + 22px + 6px + 14px + 6px
+                + (root.sub-projects.length > 0 ? m-count.min-width + 6px : 0)
+                + 100px + 3 * (Theme.control-h + 6px) + 12px;
             property <int> level: self.width >= self.full ? 0 : self.width >= self.icons ? 1 : 2;
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
             // Indeterminate progress over the whole width: shows that an
@@ -701,7 +716,7 @@ export component AppWindow inherits Window {
                 height: header.height;
                 padding-left: 14px;
                 padding-right: 12px;
-                spacing: header.level == 2 ? 8px : header.gap;
+                spacing: header.level == 2 ? 6px : header.gap;
                 logo := Image {
                     source: @image-url("svelo-mark.svg");
                     width: 22px;
@@ -709,23 +724,34 @@ export component AppWindow inherits Window {
                     y: (parent.height - self.height) / 2;
                     image-fit: contain;
                 }
-                // 4-state live status indicator: busy (pulsing accent),
-                // cycles > 0 (danger), measured & clean (success), unmeasured (muted).
+                // 4-state live status indicator with glowing ambient halo ring:
+                // busy (pulsing accent), cycles > 0 (danger), measured & clean (success), unmeasured (muted).
                 Rectangle {
-                    width: 8px;
-                    height: 8px;
+                    width: 14px;
+                    height: 14px;
                     y: (parent.height - self.height) / 2;
-                    border-radius: 4px;
-                    background: root.analysis-busy ? Theme.accent
-                        : root.telemetry.cycles-known && root.telemetry.cycles > 0 ? Theme.danger
-                        : root.telemetry.measured && root.telemetry.cycles == 0 ? Theme.success
-                        : Theme.muted;
+                    border-radius: 7px;
+                    background: root.analysis-busy ? Theme.glow-accent
+                        : root.telemetry.cycles-known && root.telemetry.cycles > 0 ? Theme.glow-danger
+                        : root.telemetry.measured && root.telemetry.cycles == 0 ? Theme.glow-success
+                        : transparent;
                     opacity: root.analysis-busy
-                        ? (0.4 + 0.6 * sin(Math.mod(animation-tick() / 1200ms, 1) * 180deg))
+                        ? (0.35 + 0.65 * sin(Math.mod(animation-tick() / 1200ms, 1) * 180deg))
                         : 1.0;
+                    Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: root.analysis-busy ? Theme.accent
+                            : root.telemetry.cycles-known && root.telemetry.cycles > 0 ? Theme.danger
+                            : root.telemetry.measured && root.telemetry.cycles == 0 ? Theme.success
+                            : Theme.muted;
+                    }
                 }
                 if header.level < 2: Text {
-                    width: min(title.preferred-width, 180px);
+                    width: min(title.preferred-width, 165px);
                     text: root.project;
                     color: Theme.text;
                     font-size: Theme.font-section;
@@ -784,7 +810,7 @@ export component AppWindow inherits Window {
                 Rectangle { horizontal-stretch: 1; }
                 SearchField {
                     // Preferred, not fixed: the field gives way before a button at the right is cut.
-                    preferred-width: header.level == 0 ? 200px : header.level == 1 ? 150px : 100px;
+                    preferred-width: header.level == 0 ? 180px : header.level == 1 ? 140px : 100px;
                     min-width: 100px;
                     y: (parent.height - self.height) / 2;
                     placeholder: @tr("Search modules");
@@ -880,10 +906,15 @@ export component AppWindow inherits Window {
         if UpdateNotice.kind != 0: UpdateBar { }
 
         // --------------------------------------------------------- body
-        HorizontalLayout {
+        // Placed inside an explicit Rectangle so rail width never feeds back
+        // into AppWindow's layoutinfo-h (avoiding Slint binding loops).
+        workspace := Rectangle {
             vertical-stretch: 1;
-            spacing: 0px;
             if root.docs.length > 0: CockpitRail {
+                x: 0px;
+                y: 0px;
+                height: workspace.height;
+                expanded: root.rail-open;
                 tab: root.tab;
                 empty-services: root.empty-reason("services");
                 empty-database: root.empty-reason("database");
@@ -895,15 +926,22 @@ export component AppWindow inherits Window {
                 open-tab(v) => { root.open-view-tab(v); }
                 open-side(v) => { root.split-view(v); }
                 open-command-palette => { root.open-command-palette(); }
+                toggle-expanded => { root.toggle-rail(); }
             }
             if !root.has-doc: EmptyStart {
-                horizontal-stretch: 1;
+                x: root.body-left;
+                y: 0px;
+                width: max(0px, workspace.width - root.body-left);
+                height: workspace.height;
                 recent: root.recent;
                 open-project => { root.add-doc(); }
                 open-recent(i) => { root.open-recent(i); }
             }
             if root.has-doc && !root.ready: Rectangle {
-                horizontal-stretch: 1;
+                x: root.body-left;
+                y: 0px;
+                width: max(0px, workspace.width - root.body-left);
+                height: workspace.height;
                 background: Theme.bg;
                 VerticalLayout {
                     alignment: center;
@@ -930,7 +968,10 @@ export component AppWindow inherits Window {
             }
 
             if root.ready: body := Rectangle {
-                horizontal-stretch: 1;
+                x: root.body-left;
+                y: 0px;
+                width: max(0px, workspace.width - root.body-left);
+                height: workspace.height;
                 property <length> gap: 5px;
                 property <length> min-pane: 380px;
                 property <length> left-w: root.panes.length > 1
