@@ -13,7 +13,7 @@ use crate::documents::with_store;
 use crate::format::Locale;
 use crate::instances::{self, Instance};
 use crate::kpi::{self, Value};
-use crate::matrix::{Column, MatrixRow};
+use crate::matrix::{Column, Matrix, MatrixRow, Target};
 use crate::model_sync::sync_rows;
 use crate::panes::Layout;
 use crate::tab_support::{self, Texts, model};
@@ -55,6 +55,50 @@ pub(super) fn sync(ui: &AppWindow, layout: &Layout) -> Vec<u32> {
     })
 }
 
+fn max_off_diagonal_count(mx: &Matrix, shown: &[&MatrixRow]) -> u64 {
+    let mut best = 0u64;
+    for r in shown {
+        let own = mx.owner.get(&r.node).copied();
+        let Some(row) = mx.cells.get(&r.node) else {
+            continue;
+        };
+        for (&col, cell) in row {
+            if Some(col) != own {
+                best = best.max(cell.count);
+            }
+        }
+    }
+    best
+}
+
+fn heatmap_intensity(count: u64, own: bool, denom: f64) -> f32 {
+    if own || count == 0 || denom <= 0.0 {
+        return 0.0;
+    }
+    (((count as f64).ln_1p() / denom) as f32).clamp(0.22, 1.0)
+}
+
+fn is_cyclic_cell(mx: &Matrix, node: usize, own: Option<usize>, col: usize, count: u64) -> bool {
+    if count == 0 || Some(col) == own {
+        return false;
+    }
+    let Target::Package(col_node) = mx.columns[col].target else {
+        return false;
+    };
+    let shared_cycle = mx
+        .badges
+        .get(&node)
+        .zip(mx.badges.get(&col_node))
+        .is_some_and(|(row_cycles, col_cycles)| row_cycles.iter().any(|c| col_cycles.contains(c)));
+    let reverse_edge = own.is_some_and(|own_col| {
+        mx.cells
+            .get(&col_node)
+            .and_then(|rev| rev.get(&own_col))
+            .is_some_and(|cell| cell.count > 0)
+    });
+    shared_cycle || reverse_edge
+}
+
 pub(super) fn row_items(
     m: &MatrixState,
     rows: &[MatrixRow],
@@ -68,12 +112,14 @@ pub(super) fn row_items(
         .unwrap_or_default();
     let shown: Vec<_> = rows.iter().skip(m.page * PAGE).take(PAGE).collect();
     let parents = row_parents(&shown);
+    let denom = (max_off_diagonal_count(mx, &shown) as f64).ln_1p();
     shown
         .into_iter()
         .zip(parents)
         .enumerate()
         .map(|(i, (r, parent))| {
             let n = &m.tree.nodes[r.node];
+            let own = mx.owner.get(&r.node).copied();
             let cells = mx.cells.get(&r.node);
             let cell_values = (0..mx.columns.len()).map(|c| {
                 cells
@@ -82,9 +128,26 @@ pub(super) fn row_items(
                     .unwrap_or_default()
                     .into()
             });
-            let cells_model = match old_rows.row_data(i) {
-                Some(prev) => sync_rows(&prev.cells, cell_values),
-                None => model(cell_values),
+            let cell_intensities = (0..mx.columns.len()).map(|c| {
+                let cnt = cells.and_then(|row| row.get(&c)).map_or(0, |x| x.count);
+                heatmap_intensity(cnt, Some(c) == own, denom)
+            });
+            let cell_cyclics = (0..mx.columns.len()).map(|c| {
+                let cnt = cells.and_then(|row| row.get(&c)).map_or(0, |x| x.count);
+                is_cyclic_cell(mx, r.node, own, c, cnt)
+            });
+            let prev = old_rows.row_data(i);
+            let (cells_model, intensity_model, cyclic_model) = match prev {
+                Some(p) => (
+                    sync_rows(&p.cells, cell_values),
+                    sync_rows(&p.cell_intensity, cell_intensities),
+                    sync_rows(&p.cell_cyclic, cell_cyclics),
+                ),
+                None => (
+                    model(cell_values),
+                    model(cell_intensities),
+                    model(cell_cyclics),
+                ),
             };
             MatrixRowItem {
                 node: r.node as i32,
@@ -96,9 +159,11 @@ pub(super) fn row_items(
                 in_cycle_path: path.contains(&r.node),
                 marked: m.marked == Some(r.node),
                 badges: badges(mx, r.node).into(),
-                own_col: mx.owner.get(&r.node).map_or(-1, |&c| c as i32),
+                own_col: own.map_or(-1, |c| c as i32),
                 parent,
                 cells: cells_model,
+                cell_intensity: intensity_model,
+                cell_cyclic: cyclic_model,
             }
         })
         .collect()
@@ -190,7 +255,7 @@ mod heatmap_tests {
 
     #[test]
     fn row_items_populate_normalized_heatmap_intensity_and_cyclic_flags() {
-        let m = MatrixState::new(Rc::new(crate::matrix::tests::tree()), "p".into());
+        let mut m = MatrixState::new(Rc::new(crate::matrix::tests::tree()), "p".into());
         let rows = m.visible_rows();
         let items = row_items(&m, &rows, Locale::En, &slint::ModelRc::default());
         assert!(!items.is_empty(), "matrix rows must be populated");
