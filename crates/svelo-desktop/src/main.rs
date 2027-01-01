@@ -23,6 +23,8 @@ mod cockpit_theme_tests;
 #[cfg(test)]
 mod cockpit_v2_tests;
 #[cfg(test)]
+mod cockpit_v2_views_tests;
+#[cfg(test)]
 mod cockpit_visual_matrix_tests;
 mod command_palette;
 #[cfg(test)]
