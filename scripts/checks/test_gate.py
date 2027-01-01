@@ -560,6 +560,29 @@ class GateTest(unittest.TestCase):
             self.assertEqual(entries[0], ["caffeinate", "-i", "-w", str(pid)])
             self.assertRegex(entries[0][3], r"^\d+\Z")
 
+    def test_shared_target_dir_cleans_on_cargo_101_debug_build_layout_without_deps(self):
+        """SPEC: P1 — Cargo 1.101 debug/build layout without debug/deps triggers stale crate clean."""
+        build_dir = self.dir / "target" / "debug" / "build"
+        build_dir.mkdir(parents=True)
+        self.assertFalse((self.dir / "target" / "debug" / "deps").exists())
+        stamp = self.dir / "target" / ".svelo-worktree-root"
+        stamp.write_text("/tmp/deleted-other-worktree\n", encoding="utf-8")
+
+        first = self.gate("rdeps-lib", "integ/x")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        clean_argvs = [a for a in self.argv_calls() if a[:2] == ["cargo", "clean"]]
+        self.assertEqual(len(clean_argvs), 1, self.argv_calls())
+        cleaned_crates, target_dirs = self._parse_cargo_clean_argv(clean_argvs[0])
+        self.assertEqual(sorted(cleaned_crates), EXPECTED_MANIFEST_DIR_CRATES)
+        self.assertNotIn("svelo-desktop-ui", cleaned_crates)
+        self.assertEqual(target_dirs, [str(self.dir / "target")])
+        self.assertEqual(stamp.read_text(encoding="utf-8").strip(), str(ROOT.resolve()))
+
+        self._clear_logs()
+        second = self.gate("rdeps-lib", "integ/x")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual([a for a in self.argv_calls() if a[:2] == ["cargo", "clean"]], [])
+
 
 if __name__ == "__main__":
     unittest.main()
