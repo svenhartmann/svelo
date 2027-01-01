@@ -19,8 +19,10 @@ use svelo_engine::analysis::RULE_HIGH_CONCRETE_FAN_OUT;
 
 use crate::format::{self, Locale};
 use crate::ui::{
-    AppWindow, DocItem, HeaderTelemetry, PaneItem, QualityData, QualityModel, SubProjectItem,
-    TabItem, TestabilityCockpitData, TestabilityRowItem, Theme,
+    AppWindow, ArcCard, ArcChapter, ArcLevelItem, ArcLine, ArcMap, ArchitectureData,
+    ArchitectureModel, Crumb, DocItem, GraphData, GraphPanels, HeaderTelemetry, KpiItem, PaneItem,
+    QualityData, QualityModel, RichData, SubProjectItem, TabItem, TestabilityCockpitData,
+    TestabilityRowItem, Theme, TreeRow,
 };
 
 type Rgb = (u8, u8, u8);
@@ -660,4 +662,340 @@ fn r1_testability_rule_column_widened_and_unelided_across_platforms() {
         widths.len() >= 2 && widths.iter().all(|&px| px >= 290),
         "rule-col-w must be >= 290px: {widths:?}"
     );
+}
+
+fn set_locale_platform(h: &Harness, platform: i32, lang: &str) {
+    h.ui.global::<Theme>().set_platform(platform);
+    slint::select_bundled_translation(lang).unwrap_or_else(|e| panic!("locale {lang}: {e:?}"));
+    format::set_locale(&h.ui, Locale::from_code(lang));
+}
+
+fn sample_graph_data(lang: &str, selected_row: i32, explorer_tab: i32) -> GraphData {
+    let kpi = |v: &str, l: &str| KpiItem {
+        value: v.into(),
+        label: l.into(),
+        note: SharedString::new(),
+    };
+    let kpis = if lang == "de" {
+        [
+            ("25", "Angezeigte Module"),
+            ("64", "Abhängigkeiten (angezeigte Ebene)"),
+            ("0", "Zyklusgruppen (angezeigte Ebene)"),
+            ("5,16", "ACD (angezeigte Ebene)"),
+        ]
+    } else {
+        [
+            ("25", "Shown modules"),
+            ("64", "Dependencies (shown level)"),
+            ("0", "Cycle groups (shown level)"),
+            ("5.16", "ACD (shown level)"),
+        ]
+    };
+    let row = |i: i32, label: &str| TreeRow {
+        row: i,
+        node: i,
+        label: label.into(),
+        parent: -1,
+        expandable: true,
+        ..Default::default()
+    };
+    let (sel_lbl, sel_ref) = if selected_row >= 0 {
+        ("svelo-core", "crates/svelo-core")
+    } else {
+        ("", "")
+    };
+    GraphData {
+        id: 1,
+        rows: ModelRc::new(VecModel::from(vec![
+            row(0, "svelo-core"),
+            row(1, "svelo-desktop"),
+        ])),
+        crumbs: ModelRc::new(VecModel::from(vec![Crumb {
+            node: -1,
+            label: "svelo-cockpit".into(),
+        }])),
+        kpis: ModelRc::new(VecModel::from(
+            kpis.into_iter().map(|(v, l)| kpi(v, l)).collect::<Vec<_>>(),
+        )),
+        selected_row,
+        selected_node: selected_row,
+        selected_label: sel_lbl.into(),
+        reference: sel_ref.into(),
+        node_total: 25,
+        explorer_tab,
+        cycle: -1,
+        ..Default::default()
+    }
+}
+
+fn sample_arch_model(ch9_title: &str, chapter: i32) -> ArchitectureModel {
+    let titles = [
+        "Einführung und Ziele",
+        "Randbedingungen",
+        "Kontextabgrenzung",
+        "Lösungsstrategie",
+        "Bausteinsicht",
+        "Laufzeitsicht",
+        "Verteilungssicht",
+        "Querschnittliche Konzepte",
+        ch9_title,
+        "Qualitätsanforderungen",
+        "Risiken und technische Schulden",
+        "Glossar",
+    ];
+    let chapters: Vec<ArcChapter> = titles
+        .iter()
+        .enumerate()
+        .map(|(i, t)| ArcChapter {
+            number: (i + 1) as i32,
+            label: format!("{:02}", i + 1).into(),
+            title: (*t).into(),
+        })
+        .collect();
+    let lvl = ArcLevelItem {
+        scope: -1,
+        level: 1,
+        label: "Projektübersicht".into(),
+        current: true,
+    };
+    let card = |index: i32, x: f32| ArcCard {
+        index,
+        x,
+        y: 20.0,
+        w: 220.0,
+        h: 90.0,
+        name1: "svelo-engine".into(),
+        files: 12,
+        ..Default::default()
+    };
+    ArchitectureModel {
+        state: 1,
+        chapters: ModelRc::new(VecModel::from(chapters)),
+        chapter,
+        chapter_title: "5. Bausteinsicht".into(),
+        file: "arc42.md".into(),
+        editing: true,
+        map: ArcMap {
+            kind: 0,
+            level: 1,
+            levels: ModelRc::new(VecModel::from(vec![lvl.clone()])),
+            crumbs: ModelRc::new(VecModel::from(vec![lvl])),
+            scopes: ModelRc::new(VecModel::from(vec![SharedString::from("Projektübersicht")])),
+            total: 64,
+            internal: 42,
+            cycles: KpiItem {
+                value: "0".into(),
+                label: "Paketzyklen".into(),
+                note: SharedString::new(),
+            },
+            cards: ModelRc::new(VecModel::from(vec![card(0, 20.0), card(1, 360.0)])),
+            lines: ModelRc::new(VecModel::from(vec![ArcLine {
+                path: "M 240 60 L 360 60".into(),
+                count: 3,
+                ..Default::default()
+            }])),
+            dw: 620.0,
+            dh: 140.0,
+            relation_total: 1,
+            ..Default::default()
+        },
+        map_id: "packages".into(),
+        map_title: "Pakete".into(),
+        map_shown: true,
+        missing: 1,
+        ..Default::default()
+    }
+}
+
+fn assert_arch_viewport(h: &Harness, platform: i32, w: usize, tab: i32) {
+    let data = h.ui.global::<ArchitectureData>();
+    data.set_model(sample_arch_model("Architekturentscheidungen", 5));
+    data.set_chapter_tab(tab);
+    let _buf = h.render(w, 920);
+    let ctx = format!("p={platform} de w={w} tab={tab}");
+    let body_top = h.ui.get_body_top();
+    let limit = w as f32 - 12.0;
+    for kind in ["Button", "FigureSwitch", "Text"] {
+        for el in ElementHandle::find_by_element_type_name(&h.ui, kind) {
+            let (p, s) = (el.absolute_position(), el.size());
+            if s.width <= 0.0 || p.y < body_top - 0.5 {
+                continue;
+            }
+            assert!(
+                p.x + s.width <= limit,
+                "{ctx}: {kind} {:?} at y={:.1} overflows right edge ({:.1} > {limit:.1})",
+                el.accessible_label(),
+                p.y,
+                p.x + s.width
+            );
+        }
+    }
+}
+
+// SPEC: R1
+#[test]
+fn r1_graph_explorer_four_tabs_fit_default_width_across_platforms_and_locales() {
+    let h = Harness::open(1480, 920, "graph", None);
+    h.ui.global::<GraphPanels>().set_explorer_w(250.0);
+    let cases = ["en", "de"].into_iter().flat_map(|lang| {
+        [0, 1, 2]
+            .into_iter()
+            .flat_map(move |p| [0, 3].into_iter().map(move |a| (lang, p, a)))
+    });
+    for (lang, platform, active) in cases {
+        let data = sample_graph_data(lang, -1, active);
+        h.ui.set_graph_panes(ModelRc::new(VecModel::from(vec![data])));
+        set_locale_platform(&h, platform, lang);
+        let _buf = h.render(1480, 920);
+        let ctx = format!("p={platform} lang={lang} active={active}");
+        let (left, right, body_top) = (
+            h.ui.get_body_left(),
+            h.ui.get_body_left() + 250.0,
+            h.ui.get_body_top(),
+        );
+        let mut tabs: Vec<(f32, f32, f32, f32)> =
+            ElementHandle::find_by_element_type_name(&h.ui, "Tab")
+                .map(|e| (e.absolute_position(), e.size()))
+                .filter(|(p, s)| s.width > 0.0 && p.y >= body_top - 0.5)
+                .map(|(p, s)| (p.x, p.y, p.x + s.width, s.height))
+                .collect();
+        assert_eq!(tabs.len(), 4, "{ctx}: expected 4 explorer tabs");
+        tabs.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0)));
+        for &(x0, _, x1, th) in &tabs {
+            assert!(
+                x0 >= left + 4.0 && x1 <= right - 4.0 && th >= 20.0,
+                "{ctx}: tab [{x0:.1}..{x1:.1}] overflows 250px explorer [{left:.1}..{right:.1}]"
+            );
+        }
+        for pair in tabs.windows(2) {
+            assert!(
+                (pair[0].1 - pair[1].1).abs() >= 4.0 || pair[0].2 <= pair[1].0 + 0.5,
+                "{ctx}: explorer tabs overlap: {pair:?}"
+            );
+        }
+    }
+}
+
+// SPEC: R1
+#[test]
+fn r1_graph_scope_bar_and_toolbar_fit_without_overflow_in_de_and_en() {
+    let h = Harness::open(1480, 920, "graph", None);
+    h.ui.global::<GraphPanels>().set_explorer_w(250.0);
+    h.ui.global::<GraphPanels>().set_details_w(320.0);
+    let cases = [(1480usize, -1i32), (1480, 0), (960, -1), (960, 0)]
+        .into_iter()
+        .flat_map(|(w, sel)| {
+            ["de", "en"]
+                .into_iter()
+                .flat_map(move |lang| [0, 1, 2].into_iter().map(move |p| (w, sel, lang, p)))
+        });
+    for (w, sel, lang, platform) in cases {
+        let data = sample_graph_data(lang, sel, 0);
+        h.ui.set_graph_panes(ModelRc::new(VecModel::from(vec![data])));
+        set_locale_platform(&h, platform, lang);
+        let _buf = h.render(w, 920);
+        let ctx = format!("p={platform} lang={lang} w={w} sel={sel}");
+        let body_top = h.ui.get_body_top();
+        let graph_w = w as f32 - h.ui.get_body_left();
+        let details_w = if sel >= 0 && graph_w >= 600.0 {
+            if graph_w >= 900.0 { 320.0 } else { 240.0 }
+        } else {
+            0.0
+        };
+        let main_right = w as f32 - details_w;
+        let required = if lang == "de" {
+            ["Weitere Kennzahlen", "Wird genutzt von (0)"]
+        } else {
+            ["More metrics", "Used by (0)"]
+        };
+        for lbl in required {
+            let btn = ElementHandle::find_by_accessible_label(&h.ui, lbl)
+                .find(|e| e.size().width > 0.0)
+                .unwrap_or_else(|| panic!("{ctx}: missing {lbl:?}"));
+            let (p, s) = (btn.absolute_position(), btn.size());
+            assert!(
+                p.x + s.width <= main_right - 2.0,
+                "{ctx}: `{lbl}` clipped at {:.1} > main_right {main_right:.1}",
+                p.x + s.width
+            );
+        }
+        for el in ElementHandle::find_by_element_type_name(&h.ui, "Button") {
+            let (p, s) = (el.absolute_position(), el.size());
+            if s.width <= 0.0 || p.y < body_top - 0.5 {
+                continue;
+            }
+            let limit = if details_w > 0.0 && p.x >= main_right - 1.0 {
+                w as f32 - 2.0
+            } else {
+                main_right - 2.0
+            };
+            assert!(
+                p.x + s.width <= limit,
+                "{ctx}: button {:?} clipped at {:.1} > {limit:.1}",
+                el.accessible_label(),
+                p.x + s.width
+            );
+        }
+    }
+}
+
+// SPEC: R1
+#[test]
+fn r1_architecture_header_diagram_and_sidebar_fit_de_linux_960_and_1480() {
+    let h = Harness::open(1480, 920, "architecture", None);
+    h.ui.global::<RichData>().set_reading(true);
+    let data = h.ui.global::<ArchitectureData>();
+    for platform in [0, 2] {
+        set_locale_platform(&h, platform, "de");
+        for (w, tab) in [(960usize, 0), (960, 1), (1480, 0), (1480, 1)] {
+            assert_arch_viewport(&h, platform, w, tab);
+        }
+        for chapter in [5, 9] {
+            data.set_model(sample_arch_model("Architekturentscheidungen", chapter));
+            data.set_chapter_tab(0);
+            let buf_a = h.render(1480, 920);
+            let sidebar_left = h.ui.get_body_left() + 16.0;
+            let sidebar_right = sidebar_left + 236.0;
+            let ctx = format!("p={platform} de w=1480 ch={chapter}");
+            let mut ch_btns: Vec<(f32, f32, f32, f32)> =
+                ElementHandle::find_by_element_type_name(&h.ui, "ChapterButton")
+                    .map(|e| (e.absolute_position(), e.size()))
+                    .filter(|(_, s)| s.width > 0.0)
+                    .map(|(p, s)| (p.x, p.y, p.x + s.width, p.y + s.height))
+                    .collect();
+            ch_btns.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let ch9 = ch_btns
+                .get(8)
+                .unwrap_or_else(|| panic!("{ctx}: missing ch9"));
+            assert!(
+                ch9.2 <= sidebar_right - 4.0,
+                "{ctx}: ch9 right {:.1} > sidebar_right {:.1}",
+                ch9.2,
+                sidebar_right
+            );
+            data.set_model(sample_arch_model("ArchitekturentscheidungXX", chapter));
+            let buf_b = h.render(1480, 920);
+            let (y0, y1) = (ch9.1.floor() as usize, ch9.3.ceil() as usize);
+            let (in_x0, in_x1) = (
+                sidebar_left as usize,
+                (sidebar_right - 4.0).floor() as usize,
+            );
+            let (bl_x0, bl_x1) = (
+                (sidebar_right - 2.0).floor() as usize,
+                (sidebar_right + 16.0).ceil() as usize,
+            );
+            let inside_diff = (y0..y1).any(|y| {
+                buf_a[y * 1480 + in_x0..y * 1480 + in_x1]
+                    != buf_b[y * 1480 + in_x0..y * 1480 + in_x1]
+            });
+            let border_bleed = (y0..y1).any(|y| {
+                buf_a[y * 1480 + bl_x0..y * 1480 + bl_x1]
+                    != buf_b[y * 1480 + bl_x0..y * 1480 + bl_x1]
+            });
+            assert!(
+                inside_diff && !border_bleed,
+                "{ctx}: ch9 title elided or collided with 236px sidebar edge (inside={inside_diff}, bleed={border_bleed})"
+            );
+        }
+    }
 }
