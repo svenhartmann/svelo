@@ -8,6 +8,7 @@
 #   gate.sh rdeps-lib <base>          fast builder check: fmt, --lib tests of
 #                                     touched + reverse-dep crates, checks, arch
 #   gate.sh full                      the workspace as CI checks it (before main)
+#   gate.sh toolchain-check           cached --all-features clippy guard on rustc version change
 #
 # Waits for one of two slots and a calm machine. Logs: $GATE_LOG_DIR.
 # Toolchain-free CLI/MCP smoke scripts (scripts/integration) run here; only
@@ -15,7 +16,7 @@
 set -u
 
 die() { echo "gate: $*" >&2; exit 2; }
-usage() { die "usage: gate.sh crate <base> [crate...] | gate.sh rdeps-lib <base> | gate.sh full"; }
+usage() { die "usage: gate.sh crate <base> [crate...] | gate.sh rdeps-lib <base> | gate.sh full | gate.sh toolchain-check"; }
 
 mode=${1:-}
 [ -f Cargo.lock ] || die "run in the worktree root (no Cargo.lock here)"
@@ -58,9 +59,47 @@ crate|rdeps-lib)
         die "the diff changes files outside docs/, scripts/, .github/ and root *.md but no crate: name the crates or run gate.sh full"
     fi
     ;;
-full) ;;
+full|toolchain-check)
+    [ $# -eq 1 ] || usage
+    ;;
 *) usage ;;
 esac
+
+write_stamp_atomic() {
+    local stamp=$1 value=$2 tmp_stamp
+    if [ -L "$stamp" ] || { [ -e "$stamp" ] && [ ! -f "$stamp" ]; }; then
+        return 1
+    fi
+    tmp_stamp=$(mktemp -- "${stamp}.XXXXXX") || return 1
+    if ! printf '%s\n' "$value" >"$tmp_stamp" || ! mv -f -- "$tmp_stamp" "$stamp"; then
+        rm -f -- "$tmp_stamp"
+        return 1
+    fi
+}
+
+rustc_stamp() {
+    local common
+    common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+    [ -n "$common" ] && [ -d "$common" ] || return 1
+    printf '%s/.svelo-clippy-all-rustc\n' "${common%/}"
+}
+
+toolchain_stamp_matches() {
+    local stamp cur
+    stamp=$(rustc_stamp) || return 1
+    if [ -L "$stamp" ] || { [ -e "$stamp" ] && [ ! -f "$stamp" ]; }; then
+        die "refusing invalid rustc stamp: $stamp"
+    fi
+    [ -f "$stamp" ] || return 1
+    cur=$(rustc --version 2>/dev/null) || return 1
+    [ -n "$cur" ] && [ "$(cat -- "$stamp")" = "$cur" ]
+}
+
+if [ "$mode" = toolchain-check ] && toolchain_stamp_matches; then
+    echo "toolchain-clippy=0 (0s, cached)"
+    echo "gate=0 logs=$logs"
+    exit 0
+fi
 
 slot=
 until [ -n "$slot" ]; do
@@ -70,6 +109,12 @@ done
 trap 'rmdir "$lock.$slot.lock"' EXIT
 trap 'exit 130' INT TERM HUP
 while [ "$(sysctl -n vm.loadavg | awk '{printf "%d",$2}')" -ge "$(sysctl -n hw.ncpu)" ]; do sleep 30; done
+
+# Prevent macOS idle sleep for the exact lifetime of this gate process (exits
+# automatically when $$ terminates; opt-out via GATE_NO_CAFFEINATE=1 for tests).
+if [ "${GATE_NO_CAFFEINATE:-0}" != "1" ] && command -v caffeinate >/dev/null 2>&1; then
+    caffeinate -i -w "$$" </dev/null >/dev/null 2>&1 &
+fi
 
 # lbug (feature `db`, built from source) accepts only OpenSSL 3; Homebrew's default is newer.
 if [ -z "${OPENSSL_ROOT_DIR:-}" ] && [ -d /opt/homebrew/opt/openssl@3 ]; then
@@ -123,9 +168,79 @@ run_mcp_smoke() {
     python3 scripts/integration/test_branch_mcp.py "$bin" || return $?
 }
 
+# Guard against stale compile-time env!("CARGO_MANIFEST_DIR") paths when a
+# warm target/ or shared CARGO_TARGET_DIR is reused across different worktrees.
+# Cleans only workspace crates that embed CARGO_MANIFEST_DIR, preserving
+# external crates (skia-bindings/slint/wgpu/lbug) and svelo-desktop-ui.
+ensure_worktree_target_dir() {
+    local target_dir=${CARGO_TARGET_DIR:-./target}
+    local clean_target=${target_dir%/}
+    [ -n "$clean_target" ] || clean_target="/"
+    local stamp="${clean_target}/.svelo-worktree-root"
+    local root prev=""
+    root=$(pwd -P) || die "cannot determine worktree root"
+    if [ -L "$stamp" ] || { [ -e "$stamp" ] && [ ! -f "$stamp" ]; }; then
+        die "refusing invalid worktree stamp: $stamp"
+    fi
+    if [ -f "$stamp" ]; then
+        prev=$(cat -- "$stamp") || die "cannot read worktree stamp: $stamp"
+    fi
+    if [ "$prev" != "$root" ]; then
+        if [ -d "${clean_target}/debug/deps" ]; then
+            local -a clean_args=()
+            local crate
+            while IFS= read -r crate; do
+                case "$crate" in
+                    ''|-*|*[!A-Za-z0-9_-]*) continue ;;
+                esac
+                if [ -f "crates/$crate/Cargo.toml" ]; then
+                    clean_args+=(-p "$crate")
+                fi
+            done < <(
+                grep -Frl -- 'env!("CARGO_MANIFEST_DIR")' crates/ 2>/dev/null |
+                    sed -n 's#^crates/\([^/]*\)/.*#\1#p' | sort -u
+            )
+            if [ "${#clean_args[@]}" -gt 0 ]; then
+                cargo clean "${clean_args[@]}" --target-dir "$target_dir" >/dev/null 2>&1 ||
+                    die "failed to invalidate stale CARGO_MANIFEST_DIR crates"
+            fi
+        fi
+        mkdir -p -- "$target_dir" || die "cannot create target dir: $target_dir"
+        write_stamp_atomic "$stamp" "$root" || die "cannot update worktree stamp: $stamp"
+    fi
+}
+
+run_clippy_all() {
+    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings || return $?
+    local stamp cur
+    if stamp=$(rustc_stamp); then
+        if [ -L "$stamp" ] || { [ -e "$stamp" ] && [ ! -f "$stamp" ]; }; then
+            echo "gate: refusing invalid rustc stamp: $stamp" >&2
+            return 1
+        fi
+        if cur=$(rustc --version 2>/dev/null) && [ -n "$cur" ]; then
+            write_stamp_atomic "$stamp" "$cur" || true
+        fi
+    fi
+}
+
+if [ "$mode" = toolchain-check ]; then
+    if toolchain_stamp_matches; then
+        echo "toolchain-clippy=0 (0s, cached)"
+        echo "gate=0 logs=$logs"
+        exit 0
+    fi
+    ensure_worktree_target_dir
+    run toolchain-clippy run_clippy_all
+    echo "gate=$failed logs=$logs"
+    exit $failed
+fi
+
+ensure_worktree_target_dir
+
 run fmt cargo fmt --all -- --check
 if [ "$mode" = full ]; then
-    run clippy cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    run clippy run_clippy_all
     run test cargo test --workspace --features svelo-desktop/ui-live --locked --no-fail-fast
     run test-db cargo test --workspace --all-features --locked --no-fail-fast
 elif [ "$mode" = rdeps-lib ]; then
