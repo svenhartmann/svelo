@@ -374,8 +374,8 @@ fn app_telemetry_header_replaces_13_tab_bar_with_status_dot_pills_and_search() {
         .and_then(|n| n.parse().ok())
         .expect("header := Rectangle must declare a literal pixel `height: <N>px;`");
     assert!(
-        (42..=46).contains(&height_px),
-        "telemetry header height must be 42px..=46px, got {height_px}px"
+        (46..=50).contains(&height_px),
+        "telemetry header height must be 46px..=50px, got {height_px}px"
     );
     for token in REQUIRED_HEADER_TOKENS {
         assert!(

@@ -959,8 +959,8 @@ mod tests {
             );
         }
         assert!(
-            widgets_src.contains("Theme.card-shadow"),
-            "widgets.slint should apply Theme.card-shadow to elevated controls"
+            widgets_src.contains("Theme.shadow-elevated"),
+            "widgets.slint should apply Theme.shadow-elevated to elevated controls"
         );
     }
 

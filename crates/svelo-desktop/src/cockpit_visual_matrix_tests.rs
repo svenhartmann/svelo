@@ -606,9 +606,9 @@ impl Checks {
         ctx: &str,
     ) -> (Rgb, Rgb) {
         let body_top = h.abs_body_top(vp_h);
-        let header_top = body_top - 44.0;
-        assert!(header_top >= 0.0, "{ctx}: header height < 44px");
-        let expected_pill_h = if platform == 0 { 24.0 } else { 28.0 };
+        let header_top = body_top - 48.0;
+        assert!(header_top >= 0.0, "{ctx}: header height < 48px");
+        let expected_pill_h = if platform == 0 { 28.0 } else { 30.0 };
         let mut prev_right = 0.0_f32;
         for pill in [
             "Score: 74.5",
@@ -660,7 +660,7 @@ impl Checks {
 
     fn compact_header_no_overflow(h: &MatrixHarness, w: usize, vp_h: usize, ctx: &str) {
         let body_top = h.abs_body_top(vp_h);
-        let header_top = body_top - 44.0;
+        let header_top = body_top - 48.0;
         let mut prev_right = 0.0_f32;
         for pill in [
             "Score: 74.5",

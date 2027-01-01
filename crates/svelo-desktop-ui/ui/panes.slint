@@ -62,15 +62,15 @@ component ViewTabChip inherits Rectangle {
     callback export(string);
     property <bool> data: root.tab.kind == "graph" || root.tab.kind == "dsm" || root.tab.kind == "services"
         || root.tab.kind == "security" || root.tab.kind == "quality" || root.tab.kind == "architecture" || root.tab.kind == "calls" || root.tab.kind == "impact";
-    height: 26px;
+    height: 30px;
     width: row.preferred-width;
     border-radius: 6px;
-    background: active ? Theme.panel : touch.has-hover ? Theme.text.with-alpha(0.06) : transparent;
+    background: active ? Theme.surface-card : touch.has-hover ? Theme.text.with-alpha(0.06) : transparent;
     border-width: active ? 1px : 0px;
     border-color: Theme.border;
     drop-shadow-blur: active ? 4px : 0px;
     drop-shadow-offset-y: active ? 1px : 0px;
-    drop-shadow-color: active ? Theme.card-shadow : transparent;
+    drop-shadow-color: active ? Theme.shadow-elevated : transparent;
     animate background { duration: 100ms; }
     menu := ContextMenuArea {
         Menu {
@@ -207,7 +207,7 @@ export component PaneStrip inherits Rectangle {
     in property <bool> follow;
     in property <bool> follow-blocked;
     callback toggle-follow();
-    height: 34px;
+    height: 38px;
     background: root.pane.focused && root.split ? Theme.panel : Theme.panel-2;
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
     if root.split && root.pane.focused: Rectangle { y: 0; height: 2px; background: Theme.accent; }

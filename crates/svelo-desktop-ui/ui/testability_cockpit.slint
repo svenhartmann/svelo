@@ -398,7 +398,7 @@ component TriageRowView inherits Rectangle {
     in property <TestabilityRowItem> item;
     in property <bool> compact;
     in property <bool> selected;
-    in property <length> rule-col-w: 256px;
+    in property <length> rule-col-w: 304px;
     callback toggled();
     callback locate(string);
 
@@ -633,7 +633,7 @@ export component TestabilityCockpit inherits Rectangle {
 
     property <bool> two-col: root.width >= 700px;
     property <bool> compact: root.width < 740px;
-    property <length> rule-col-w: 256px;
+    property <length> rule-col-w: 304px;
     property <string> selected-id;
 
     background: transparent;

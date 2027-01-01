@@ -62,6 +62,48 @@ export global Theme {
     out property <color> shadow: cockpit ? (dark ? #00000099 : #0F172A1A) : graphite ? (dark ? #00000080 : #14171F1A) : solarized ? (dark ? #00000073 : #586E7524) : (dark ? #00000073 : #17203314);
     out property <color> card-shadow: cockpit ? (dark ? #00000066 : #0F172A14) : graphite ? (dark ? #00000055 : #14171F14) : solarized ? (dark ? #00000052 : #07364218) : (dark ? #00000052 : #17203314);
 
+    // Modern Glass & Depth tokens (Cockpit v2, SPEC: R2) across all 4 theme
+    // families x Light/Dark using native Slint/Skia gradients and alpha layers.
+    out property <brush> surface-card: cockpit
+        ? (dark ? @linear-gradient(180deg, #111D30 0%, #0B1322 100%) : @linear-gradient(180deg, #FFFFFF 0%, #F7FAFD 100%))
+        : graphite
+        ? (dark ? @linear-gradient(180deg, #1C2029 0%, #14171E 100%) : @linear-gradient(180deg, #FFFFFF 0%, #F7F8FA 100%))
+        : solarized
+        ? (dark ? @linear-gradient(180deg, #0A404E 0%, #06323E 100%) : @linear-gradient(180deg, #FFFDF5 0%, #F9F2DF 100%))
+        : (dark ? @linear-gradient(180deg, #1E2A3C 0%, #16202E 100%) : @linear-gradient(180deg, #FFFFFF 0%, #F7F9FC 100%));
+    out property <brush> surface-header: cockpit
+        ? (dark ? @linear-gradient(180deg, #0F1A2C 0%, #0B1321 100%) : @linear-gradient(180deg, #FFFFFF 0%, #F6F9FD 100%))
+        : graphite
+        ? (dark ? @linear-gradient(180deg, #1B1F28 0%, #14171E 100%) : @linear-gradient(180deg, #FFFFFF 0%, #F5F6F9 100%))
+        : solarized
+        ? (dark ? @linear-gradient(180deg, #093D4B 0%, #05303B 100%) : @linear-gradient(180deg, #FFFBF0 0%, #F7F0DC 100%))
+        : (dark ? @linear-gradient(180deg, #1C2738 0%, #151F2D 100%) : @linear-gradient(180deg, #FFFFFF 0%, #F5F8FC 100%));
+    out property <brush> surface-rail: cockpit
+        ? (dark ? @linear-gradient(180deg, #0D1626 0%, #09101C 100%) : @linear-gradient(180deg, #FFFFFF 0%, #F7FAFD 100%))
+        : graphite
+        ? (dark ? @linear-gradient(180deg, #181B23 0%, #12151B 100%) : @linear-gradient(180deg, #FFFFFF 0%, #F6F7F9 100%))
+        : solarized
+        ? (dark ? @linear-gradient(180deg, #083A47 0%, #042E38 100%) : @linear-gradient(180deg, #FDF7E6 0%, #F5EEDB 100%))
+        : (dark ? @linear-gradient(180deg, #1A2434 0%, #131C29 100%) : @linear-gradient(180deg, #FFFFFF 0%, #F6F8FC 100%));
+    out property <color> surface-inset: cockpit ? (dark ? #050A13B8 : #EFF4FA)
+        : graphite ? (dark ? #0C0E13B8 : #F0F2F5)
+        : solarized ? (dark ? #00222BB8 : #F2ECDA)
+        : (dark ? #0D131EB8 : #EFF3F9);
+    out property <brush> specular-edge: dark
+        ? (cockpit ? @linear-gradient(90deg, transparent 4%, #A5D8FF42 50%, transparent 96%)
+            : graphite ? @linear-gradient(90deg, transparent 4%, #E8ECF22E 50%, transparent 96%)
+            : solarized ? @linear-gradient(90deg, transparent 4%, #93A1A138 50%, transparent 96%)
+            : @linear-gradient(90deg, transparent 4%, #93B5E838 50%, transparent 96%))
+        : @linear-gradient(90deg, transparent 4%, #FFFFFFF2 50%, transparent 96%);
+    out property <color> glow-accent: dark ? accent.with-alpha(0.24) : accent.with-alpha(0.16);
+    out property <color> glow-success: dark ? success.with-alpha(0.24) : success.with-alpha(0.14);
+    out property <color> glow-warning: dark ? warning.with-alpha(0.24) : warning.with-alpha(0.14);
+    out property <color> glow-danger: dark ? danger.with-alpha(0.26) : danger.with-alpha(0.14);
+    out property <color> shadow-elevated: cockpit ? (dark ? #000000A6 : #0F172A1F)
+        : graphite ? (dark ? #00000099 : #14171F1F)
+        : solarized ? (dark ? #0000008C : #07364224)
+        : (dark ? #00000094 : #1720331C);
+
     // ---- Platform look, set at start (src/platform.rs): 0 macOS, 1 Windows,
     // 2 Linux. The type scale follows each platform's guidelines, scaled
     // to this dense UI (ADR 0002, 2026-11-06):
@@ -78,23 +120,23 @@ export global Theme {
     property <bool> win: platform == 1;
 
     // Sizes, smallest first. micro: dense diagram and matrix labels only.
-    out property <length> font-micro: mac ? 10px : 11px;
+    out property <length> font-micro: mac ? 11.5px : 12.5px;
     // Notes, legends, badges, secondary lines.
-    out property <length> font-caption: mac ? 11px : 12px;
+    out property <length> font-caption: mac ? 13px : 13.5px;
     // Table cells, dense lists, field labels, compact controls.
-    out property <length> font-small: mac ? 12px : 13px;
+    out property <length> font-small: mac ? 14px : 14.5px;
     // Running text and controls (the window's default size).
-    out property <length> font-body: mac ? 13px : 14px;
+    out property <length> font-body: mac ? 15px : 15.5px;
     // Code, paths and identifiers in `mono-family`.
-    out property <length> font-mono: mac ? 12px : 13px;
+    out property <length> font-mono: mac ? 13.5px : 14.5px;
     // Uppercase group labels (SectionHeading).
-    out property <length> font-heading: mac ? 11px : 12px;
+    out property <length> font-heading: mac ? 12.5px : 13px;
     // Section and panel titles, card titles.
-    out property <length> font-section: mac ? 15px : 16px;
+    out property <length> font-section: mac ? 17px : 18px;
     // A tab's page title.
-    out property <length> font-page: mac ? 17px : 20px;
+    out property <length> font-page: mac ? 20px : 22px;
     // Large key figures (StatCard).
-    out property <length> font-display: mac ? 22px : 24px;
+    out property <length> font-display: mac ? 26px : 28px;
 
     // Weights. strong: emphasis in running text, headings and labels
     // (macOS headline and Fluent body strong are semibold, Adwaita's
@@ -111,8 +153,8 @@ export global Theme {
     // Page padding; control heights follow the platform: macOS regular and
     // small controls, Fluent's standard and compact, Adwaita's buttons.
     out property <length> page-pad: 16px;
-    out property <length> control-h: mac ? 28px : win ? 32px : 34px;
-    out property <length> control-h-sm: mac ? 24px : 28px;
+    out property <length> control-h: mac ? 32px : win ? 34px : 36px;
+    out property <length> control-h-sm: mac ? 28px : 30px;
     // Room a vertical scroll bar takes at the right edge of a ScrollView.
     out property <length> scrollbar-w: 14px;
 

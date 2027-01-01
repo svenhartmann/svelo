@@ -267,12 +267,12 @@ fn choosing_a_kind_reports_its_index() {
     page.on_chosen_kind(move |i| l.borrow_mut().push(i));
     window.dispatch_event(WindowEvent::WindowActiveChanged(true));
     let closed = frame(&window);
-    // The combo sits right of the search field (x 115..270, y 10..38) and opens its popup below.
+    // The combo sits right of the search field (x 115..270, y 10..42) and opens its popup below.
     click(&window, 200.0, 24.0);
     assert!(!same(&closed, &frame(&window)), "the popup opens");
     // Sweep the popup top to bottom, opening it again before each click. The popup's list is a
     // flickable: it forwards a press to a row only after a short delay, so the click is held.
-    for y in (44..=215).step_by(5) {
+    for y in (44..=255).step_by(5) {
         let position = LogicalPosition::new(200.0, y as f32);
         window.dispatch_event(WindowEvent::PointerMoved { position });
         window.dispatch_event(WindowEvent::PointerPressed {
