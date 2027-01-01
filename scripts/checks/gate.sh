@@ -186,7 +186,7 @@ ensure_worktree_target_dir() {
         prev=$(cat -- "$stamp") || die "cannot read worktree stamp: $stamp"
     fi
     if [ "$prev" != "$root" ]; then
-        if [ -d "${clean_target}/debug/deps" ]; then
+        if [ -d "${clean_target}/debug/deps" ] || [ -d "${clean_target}/debug/build" ]; then
             local -a clean_args=()
             local crate
             while IFS= read -r crate; do
