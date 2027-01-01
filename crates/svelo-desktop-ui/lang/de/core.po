@@ -308,3 +308,9 @@ msgstr "Übersicht"
 
 msgid "none"
 msgstr "keine"
+
+msgid "Score"
+msgstr "Score"
+
+msgid "Decoupling"
+msgstr "Entkopplung"

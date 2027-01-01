@@ -85,18 +85,17 @@ fn db_error(err: lbug::Error) -> SveloError {
 }
 
 fn opt_str(value: Option<&str>) -> Value {
-    value.map_or_else(
-        || Value::Null(LogicalType::String),
-        |text| Value::String(text.to_string()),
-    )
+    value.map_or(Value::Null(LogicalType::String), |text| {
+        Value::String(text.to_string())
+    })
 }
 
 fn opt_i64(value: Option<i64>) -> Value {
-    value.map_or_else(|| Value::Null(LogicalType::Int64), Value::Int64)
+    value.map_or(Value::Null(LogicalType::Int64), Value::Int64)
 }
 
 fn opt_bool(value: Option<bool>) -> Value {
-    value.map_or_else(|| Value::Null(LogicalType::Bool), Value::Bool)
+    value.map_or(Value::Null(LogicalType::Bool), Value::Bool)
 }
 
 /// Creates every missing rich-graph table on fresh or pre-existing databases.

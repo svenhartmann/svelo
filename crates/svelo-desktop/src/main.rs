@@ -16,6 +16,15 @@ mod architecture_ui;
 mod bench;
 mod busy;
 mod calls_ui;
+#[cfg(test)]
+mod cockpit_shell_tests;
+#[cfg(test)]
+mod cockpit_theme_tests;
+#[cfg(test)]
+mod cockpit_visual_matrix_tests;
+mod command_palette;
+#[cfg(test)]
+mod command_palette_tests;
 mod compare;
 mod compare_ui;
 mod config_editor;

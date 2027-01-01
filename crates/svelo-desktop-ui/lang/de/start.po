@@ -709,3 +709,50 @@ msgstr "Peripherie"
 
 msgid "Isolated"
 msgstr "Isoliert"
+
+msgid "Core telemetry"
+msgstr "Kerntelemetrie"
+
+msgid "Propagation"
+msgstr "Propagation"
+
+msgid "Three concentric rings: outer Architecture Score (/100), middle Decoupling Level (0–100%), inner System Propagation Cost (0–100%). Unmeasured metrics leave their ring empty and are never zeroed."
+msgstr "Drei konzentrische Ringe: außen Architektur-Score (/100), Mitte Entkopplungsgrad (0–100 %), innen System-Propagationskosten (0–100 %). Nicht gemessene Kennzahlen bleiben leer und werden nie genullt."
+
+msgid "Coupling matrix (DSM)"
+msgstr "Kopplungsmatrix (DSM)"
+
+msgid "Open Matrix →"
+msgstr "Matrix öffnen →"
+
+msgid "No package dependencies recorded."
+msgstr "Keine Paketabhängigkeiten erfasst."
+
+msgid "{} packages total"
+msgstr "{} Pakete gesamt"
+
+msgid "{0} back-edge"
+msgid_plural "{0} back-edges"
+msgstr[0] "{0} Rückkante"
+msgstr[1] "{0} Rückkanten"
+
+msgid "Top 8 of {} packages"
+msgstr "Top 8 von {} Paketen"
+
+msgid "All {} packages shown"
+msgstr "Alle {} Pakete angezeigt"
+
+msgid "Coupling"
+msgstr "Kopplung"
+
+msgid "Package coupling density miniature from the full Dependency Structure Matrix. Totals always reflect all packages; red cells indicate cyclic coupling. Click to open the Matrix view."
+msgstr "Miniatur der Paket-Kopplungsdichte aus der vollständigen Dependency-Structure-Matrix. Summen beziehen sich stets auf alle Pakete; rote Zellen zeigen zyklische Kopplung. Klick öffnet die Matrix-Ansicht."
+
+msgid "Score trend"
+msgstr "Score-Verlauf"
+
+msgid "{} snapshots"
+msgstr "{} Snapshots"
+
+msgid "Architecture score history across recorded snapshots, oldest first."
+msgstr "Verlauf des Architektur-Scores über alle erfassten Snapshots, ältester zuerst."

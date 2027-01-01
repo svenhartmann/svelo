@@ -1,64 +1,66 @@
 // Color tokens. Family 0 is the standard look, family 1 Solarized
 // (ethanschoonover.com/solarized), family 2 Graphite (neutral Zinc/Charcoal),
+// family 3 Cockpit (Obsidian-Navy + Cyan/Emerald, the default),
 // with text and status colors darkened or lightened where the original missed
 // 4.5:1 contrast on `bg`, `panel` and `panel-2`.
 // export/svg.rs repeats the diagram colors; keep both in sync.
 export global Theme {
     in-out property <bool> dark: true;
-    // 0 standard, 1 Solarized, 2 Graphite.
-    in-out property <int> family: 0;
+    // 0 standard, 1 Solarized, 2 Graphite, 3 Cockpit.
+    in-out property <int> family: 3;
     property <bool> solarized: family == 1;
     property <bool> graphite: family == 2;
+    property <bool> cockpit: family == 3;
     // The platform's UI font, set at start (src/platform.rs); empty: Slint's default.
     in-out property <string> font-family;
 
-    out property <color> bg: graphite ? (dark ? #0E1014 : #F6F7F9) : solarized ? (dark ? #002B36 : #EEE8D5) : (dark ? #101722 : #F5F7FB);
-    out property <color> panel: graphite ? (dark ? #161920 : #FFFFFF) : solarized ? (dark ? #073642 : #FDF6E3) : (dark ? #182231 : #FFFFFF);
-    out property <color> panel-2: graphite ? (dark ? #1E222B : #ECEEF2) : solarized ? (dark ? #04303C : #F5EFDC) : (dark ? #131C29 : #EEF2F8);
-    out property <color> text: graphite ? (dark ? #E8ECF2 : #14171F) : solarized ? (dark ? #EEE8D5 : #073642) : (dark ? #E6EDF7 : #172033);
-    out property <color> muted: graphite ? (dark ? #949DAA : #5B6370) : solarized ? (dark ? #93A1A1 : #586E75) : (dark ? #93A1B5 : #5B6472);
-    out property <color> accent: graphite ? (dark ? #5E9BFF : #2563EB) : solarized ? (dark ? #4FA3E0 : #1F6FA8) : (dark ? #5B9CF6 : #2563EB);
-    out property <color> accent-contrast: graphite ? (dark ? #0B1018 : #FFFFFF) : solarized ? (dark ? #002B36 : #FDF6E3) : (dark ? #0B1220 : #FFFFFF);
-    out property <color> border: graphite ? (dark ? #2A2F3B : #DCE0E7) : solarized ? (dark ? #1A4955 : #DDD6C1) : (dark ? #2B3A4E : #DDE3ED);
-    out property <color> node: graphite ? (dark ? #6BA4FF : #2563EB) : solarized ? (dark ? #4FA3E0 : #268BD2) : (dark ? #7FB0F7 : #2563EB);
+    out property <color> bg: cockpit ? (dark ? #070B12 : #F4F7FA) : graphite ? (dark ? #0E1014 : #F6F7F9) : solarized ? (dark ? #002B36 : #EEE8D5) : (dark ? #101722 : #F5F7FB);
+    out property <color> panel: cockpit ? (dark ? #0C1422 : #FFFFFF) : graphite ? (dark ? #161920 : #FFFFFF) : solarized ? (dark ? #073642 : #FDF6E3) : (dark ? #182231 : #FFFFFF);
+    out property <color> panel-2: cockpit ? (dark ? #0A101B : #EBF0F6) : graphite ? (dark ? #1E222B : #ECEEF2) : solarized ? (dark ? #04303C : #F5EFDC) : (dark ? #131C29 : #EEF2F8);
+    out property <color> text: cockpit ? (dark ? #E8F0FA : #0F172A) : graphite ? (dark ? #E8ECF2 : #14171F) : solarized ? (dark ? #EEE8D5 : #073642) : (dark ? #E6EDF7 : #172033);
+    out property <color> muted: cockpit ? (dark ? #8DA2BD : #475569) : graphite ? (dark ? #949DAA : #5B6370) : solarized ? (dark ? #93A1A1 : #586E75) : (dark ? #93A1B5 : #5B6472);
+    out property <color> accent: cockpit ? (dark ? #38BDF8 : #0369A1) : graphite ? (dark ? #5E9BFF : #2563EB) : solarized ? (dark ? #4FA3E0 : #1F6FA8) : (dark ? #5B9CF6 : #2563EB);
+    out property <color> accent-contrast: cockpit ? (dark ? #07101A : #FFFFFF) : graphite ? (dark ? #0B1018 : #FFFFFF) : solarized ? (dark ? #002B36 : #FDF6E3) : (dark ? #0B1220 : #FFFFFF);
+    out property <color> border: cockpit ? (dark ? #1C2E45 : #CFDCE8) : graphite ? (dark ? #2A2F3B : #DCE0E7) : solarized ? (dark ? #1A4955 : #DDD6C1) : (dark ? #2B3A4E : #DDE3ED);
+    out property <color> node: cockpit ? (dark ? #38BDF8 : #0369A1) : graphite ? (dark ? #6BA4FF : #2563EB) : solarized ? (dark ? #4FA3E0 : #268BD2) : (dark ? #7FB0F7 : #2563EB);
     // Cycles only: edges, nodes and groups that form a cycle.
-    out property <color> cycle: graphite ? (dark ? #F87171 : #DC2626) : solarized ? (dark ? #F0605D : #DC322F) : (dark ? #FF6B61 : #D92D20);
+    out property <color> cycle: cockpit ? (dark ? #F87171 : #B91C1C) : graphite ? (dark ? #F87171 : #DC2626) : solarized ? (dark ? #F0605D : #DC322F) : (dark ? #FF6B61 : #D92D20);
     // Opacity of what a focus pushes into the background (class diagram: a field in focus).
     out property <float> dim-alpha: 0.3;
-    out property <color> dim: graphite ? (dark ? #2E3440 : #D4D8E0) : solarized ? (dark ? #12424E : #E6DFCA) : (dark ? #33415A : #D7DEE9);
-    out property <color> edge: graphite ? (dark ? #8E97A6 : #646D7A) : solarized ? (dark ? #839496 : #657B83) : (dark ? #8FA0B5 : #64748B);
-    out property <color> incoming: graphite ? (dark ? #38BDF8 : #0369A1) : solarized ? (dark ? #3DBDB3 : #1A7A73) : (dark ? #38BDF8 : #0369A1);
-    out property <color> outgoing: graphite ? (dark ? #A78BFA : #7C3AED) : solarized ? (dark ? #9A9EE0 : #6C71C4) : (dark ? #C4B5FD : #7C3AED);
+    out property <color> dim: cockpit ? (dark ? #1F3147 : #CBD5E1) : graphite ? (dark ? #2E3440 : #D4D8E0) : solarized ? (dark ? #12424E : #E6DFCA) : (dark ? #33415A : #D7DEE9);
+    out property <color> edge: cockpit ? (dark ? #7E95B2 : #64748B) : graphite ? (dark ? #8E97A6 : #646D7A) : solarized ? (dark ? #839496 : #657B83) : (dark ? #8FA0B5 : #64748B);
+    out property <color> incoming: cockpit ? (dark ? #38BDF8 : #0369A1) : graphite ? (dark ? #38BDF8 : #0369A1) : solarized ? (dark ? #3DBDB3 : #1A7A73) : (dark ? #38BDF8 : #0369A1);
+    out property <color> outgoing: cockpit ? (dark ? #A78BFA : #6D28D9) : graphite ? (dark ? #A78BFA : #7C3AED) : solarized ? (dark ? #9A9EE0 : #6C71C4) : (dark ? #C4B5FD : #7C3AED);
     // Analysis building blocks (class diagram): teal.
-    out property <color> analysis: graphite ? (dark ? #2DD4BF : #0F766E) : solarized ? (dark ? #35B8AE : #1F8A82) : (dark ? #2DD4BF : #0F766E);
-    out property <color> package: graphite ? (dark ? #25221C : #FBF7EC) : solarized ? (dark ? #1B392E : #FBEFCB) : (dark ? #302B20 : #FFFAED);
-    out property <color> package-tab: graphite ? (dark ? #403828 : #EDE0B8) : solarized ? (dark ? #364726 : #EAD9A2) : (dark ? #55452A : #F1D998);
-    out property <color> package-border: graphite ? (dark ? #A68B5B : #9E7A38) : solarized ? (dark ? #B58900 : #B58900) : (dark ? #BFA16A : #A77D32);
-    out property <color> package-selected: graphite ? (dark ? #1E2C42 : #EAF1FF) : solarized ? (dark ? #0D475F : #E3E9E1) : (dark ? #20374F : #EDF4FF);
-    out property <color> priority: graphite ? (dark ? #FBBF24 : #9A4D00) : solarized ? (dark ? #D4A20B : #A63D12) : (dark ? #FFC267 : #9A4D00);
-    out property <color> priority-fill: graphite ? (dark ? #6E4614 : #FDE4B0) : solarized ? (dark ? #5C4500 : #F3DDB0) : (dark ? #805017 : #FFE0A3);
+    out property <color> analysis: cockpit ? (dark ? #2DD4BF : #0F766E) : graphite ? (dark ? #2DD4BF : #0F766E) : solarized ? (dark ? #35B8AE : #1F8A82) : (dark ? #2DD4BF : #0F766E);
+    out property <color> package: cockpit ? (dark ? #161F2E : #FBF7EC) : graphite ? (dark ? #25221C : #FBF7EC) : solarized ? (dark ? #1B392E : #FBEFCB) : (dark ? #302B20 : #FFFAED);
+    out property <color> package-tab: cockpit ? (dark ? #24334A : #EDE0B8) : graphite ? (dark ? #403828 : #EDE0B8) : solarized ? (dark ? #364726 : #EAD9A2) : (dark ? #55452A : #F1D998);
+    out property <color> package-border: cockpit ? (dark ? #8BA3C2 : #9E7A38) : graphite ? (dark ? #A68B5B : #9E7A38) : solarized ? (dark ? #B58900 : #B58900) : (dark ? #BFA16A : #A77D32);
+    out property <color> package-selected: cockpit ? (dark ? #10263D : #E0F2FE) : graphite ? (dark ? #1E2C42 : #EAF1FF) : solarized ? (dark ? #0D475F : #E3E9E1) : (dark ? #20374F : #EDF4FF);
+    out property <color> priority: cockpit ? (dark ? #FBBF24 : #9A4D00) : graphite ? (dark ? #FBBF24 : #9A4D00) : solarized ? (dark ? #D4A20B : #A63D12) : (dark ? #FFC267 : #9A4D00);
+    out property <color> priority-fill: cockpit ? (dark ? #5C3D12 : #FDE4B0) : graphite ? (dark ? #6E4614 : #FDE4B0) : solarized ? (dark ? #5C4500 : #F3DDB0) : (dark ? #805017 : #FFE0A3);
     // Text on priority-fill (the web's --c-priority-text).
-    out property <color> priority-text: graphite ? (dark ? #FFF3D6 : #4D2400) : solarized ? (dark ? #FDF6E3 : #4A2C00) : (dark ? #FFF2D5 : #502500);
+    out property <color> priority-text: cockpit ? (dark ? #FFF3D6 : #4D2400) : graphite ? (dark ? #FFF3D6 : #4D2400) : solarized ? (dark ? #FDF6E3 : #4A2C00) : (dark ? #FFF2D5 : #502500);
     // Status and messages: warnings (stale, loading, partial) and errors.
-    out property <color> warning: graphite ? (dark ? #F5B749 : #9A5500) : solarized ? (dark ? #D4A20B : #8A6800) : (dark ? #FFC267 : #9A4D00);
-    out property <color> danger: graphite ? (dark ? #F87171 : #DC2626) : solarized ? (dark ? #F0605D : #C02B28) : (dark ? #FF6B61 : #D92D20);
-    out property <color> success: graphite ? (dark ? #34D399 : #15803D) : solarized ? (dark ? #9DB300 : #5F6E00) : (dark ? #3FC48D : #16845B);
+    out property <color> warning: cockpit ? (dark ? #F5B749 : #9A5500) : graphite ? (dark ? #F5B749 : #9A5500) : solarized ? (dark ? #D4A20B : #8A6800) : (dark ? #FFC267 : #9A4D00);
+    out property <color> danger: cockpit ? (dark ? #F87171 : #B91C1C) : graphite ? (dark ? #F87171 : #DC2626) : solarized ? (dark ? #F0605D : #C02B28) : (dark ? #FF6B61 : #D92D20);
+    out property <color> success: cockpit ? (dark ? #34D399 : #166534) : graphite ? (dark ? #34D399 : #15803D) : solarized ? (dark ? #9DB300 : #5F6E00) : (dark ? #3FC48D : #16845B);
     // Rating scale of measured values against their cohort (`rating.rs`).
-    out property <color> rate-low: graphite ? (dark ? #34D399 : #15803D) : solarized ? (dark ? #9DB300 : #5F6E00) : (dark ? #3FC48D : #16845B);
-    out property <color> rate-medium: graphite ? (dark ? #EAB308 : #A16207) : solarized ? (dark ? #B58900 : #B58900) : (dark ? #E3A53B : #B7791F);
-    out property <color> rate-high: graphite ? (dark ? #F87171 : #DC2626) : solarized ? (dark ? #F0605D : #DC322F) : (dark ? #F07272 : #D04545);
+    out property <color> rate-low: cockpit ? (dark ? #34D399 : #166534) : graphite ? (dark ? #34D399 : #15803D) : solarized ? (dark ? #9DB300 : #5F6E00) : (dark ? #3FC48D : #16845B);
+    out property <color> rate-medium: cockpit ? (dark ? #F5B749 : #9A5500) : graphite ? (dark ? #EAB308 : #A16207) : solarized ? (dark ? #B58900 : #B58900) : (dark ? #E3A53B : #B7791F);
+    out property <color> rate-high: cockpit ? (dark ? #F87171 : #B91C1C) : graphite ? (dark ? #F87171 : #DC2626) : solarized ? (dark ? #F0605D : #DC322F) : (dark ? #F07272 : #D04545);
     out property <color> rate-info: accent;
     out property <color> rate-unknown: muted;
     // Continuous complexity scale, low to high (Start's complexity lens).
     out property <brush> rate-scale: @linear-gradient(90deg, #55c3ba 0%, #55c38e 14%, #55c362 29%, #74c355 43%, #a0c355 57%, #c3ba55 71%, #c38e55 86%, #c37155 100%);
     // Severity scale of security findings.
-    out property <color> sev-critical: graphite ? (dark ? #FCA5A5 : #B91C1C) : solarized ? (dark ? #F78B88 : #9E2421) : (dark ? #FF8A80 : #B42318);
-    out property <color> sev-high: graphite ? (dark ? #F87171 : #DC2626) : solarized ? (dark ? #F0605D : #C02B28) : (dark ? #FF6B61 : #D92D20);
-    out property <color> sev-medium: graphite ? (dark ? #F5B749 : #9A5500) : solarized ? (dark ? #D4A20B : #8A6800) : (dark ? #FFC267 : #9A4D00);
+    out property <color> sev-critical: cockpit ? (dark ? #FCA5A5 : #991B1B) : graphite ? (dark ? #FCA5A5 : #B91C1C) : solarized ? (dark ? #F78B88 : #9E2421) : (dark ? #FF8A80 : #B42318);
+    out property <color> sev-high: cockpit ? (dark ? #F87171 : #B91C1C) : graphite ? (dark ? #F87171 : #DC2626) : solarized ? (dark ? #F0605D : #C02B28) : (dark ? #FF6B61 : #D92D20);
+    out property <color> sev-medium: cockpit ? (dark ? #F5B749 : #9A5500) : graphite ? (dark ? #F5B749 : #9A5500) : solarized ? (dark ? #D4A20B : #8A6800) : (dark ? #FFC267 : #9A4D00);
     out property <color> sev-low: text;
     out property <color> sev-unknown: muted;
-    out property <color> shadow: graphite ? (dark ? #00000080 : #14171F1A) : solarized ? (dark ? #00000073 : #586E7524) : (dark ? #00000073 : #17203314);
-    out property <color> card-shadow: graphite ? (dark ? #00000055 : #14171F14) : solarized ? (dark ? #00000052 : #07364218) : (dark ? #00000052 : #17203314);
+    out property <color> shadow: cockpit ? (dark ? #00000099 : #0F172A1A) : graphite ? (dark ? #00000080 : #14171F1A) : solarized ? (dark ? #00000073 : #586E7524) : (dark ? #00000073 : #17203314);
+    out property <color> card-shadow: cockpit ? (dark ? #00000066 : #0F172A14) : graphite ? (dark ? #00000055 : #14171F14) : solarized ? (dark ? #00000052 : #07364218) : (dark ? #00000052 : #17203314);
 
     // ---- Platform look, set at start (src/platform.rs): 0 macOS, 1 Windows,
     // 2 Linux. The type scale follows each platform's guidelines, scaled

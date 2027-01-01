@@ -1,6 +1,6 @@
 import { ListView, ScrollView, AboutSlint, Palette, Spinner } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Icon, Icons, Button, Tab, Divider, SearchField, KpiItem, TipLayer, TipArea, Tips } from "widgets.slint";
+import { Icons, Button, SearchField, KpiItem, TipLayer, TipArea, Tips } from "widgets.slint";
 import { TreeRow, TreeLink } from "tree_view.slint";
 import { NetCard, NetArrow } from "network_view.slint";
 import { DepCard } from "deps_view.slint";
@@ -32,7 +32,9 @@ import { CompareDialog } from "compare_dialog.slint";
 import { ProjectSetDialog, ProjectSetData } from "project_set_dialog.slint";
 import { HelpDialog, HelpData, HelpBlock } from "help_dialog.slint";
 import { UpdateNotice, UpdateBar } from "update_notice.slint";
-import { PaneItem, TabItem, PaneStrip, ViewBarTab, Views } from "panes.slint";
+import { PaneItem, TabItem, PaneStrip, Views } from "panes.slint";
+import { CockpitRail } from "cockpit_rail.slint";
+import { CommandPalette, CommandPaletteData, PaletteItem } from "command_palette.slint";
 import { Templates, Template } from "texts.slint";
 import { Fmt } from "format.slint";
 
@@ -63,10 +65,71 @@ export { ImpactData, ImpactNodeItem, ImpactSection, ImpactGapItem }
 // File → Compose projects… and Open project set… (src/project_set_ui.rs).
 export { ProjectSetData }
 export { HelpData, HelpBlock }
+// Global Cmd+K / Ctrl+K command palette (src/command_palette.rs).
+export { CommandPaletteData, PaletteItem }
 // The Graph panels' widths (src/graph_panels_ui.rs).
 export { GraphPanels } from "graph_panels.slint";
 // Time-lapse replay bar shared by Start World View and Graph (ADR 0029).
 export { TimelapseData, TimelapseModel } from "timelapse_bar.slint";
+
+// Eagerly populated KPI summary shown in the compact Telemetry Header (R2).
+// Unmeasured metrics stay empty / false and are never shown as 0 (ADR 0003).
+export struct HeaderTelemetry {
+    measured: bool,
+    score: string,
+    decoupling: string,
+    cycles: int,
+    cycles-known: bool,
+    loc: string,
+}
+
+component TelemetryPill inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tone: Theme.text;
+    in property <string> tip;
+    callback clicked();
+
+    height: Theme.control-h-sm;
+    width: row.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: pill-touch.has-hover ? Theme.accent : Theme.border;
+    background: pill-touch.has-hover ? Theme.accent.with-alpha(0.10) : Theme.panel-2;
+    accessible-role: button;
+    accessible-label: root.label + ": " + root.value;
+    animate background, border-color { duration: 100ms; }
+
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 5px;
+        Text {
+            text: root.label.to-uppercase();
+            color: Theme.muted;
+            font-size: Theme.font-micro;
+            font-weight: Theme.weight-strong;
+            letter-spacing: 0.4px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            color: root.tone;
+            font-family: Theme.mono-family;
+            font-size: Theme.font-small;
+            font-weight: Theme.weight-strong;
+            vertical-alignment: center;
+        }
+    }
+
+    pill-touch := TipArea {
+        tip: root.tip;
+        pin-on-click: false;
+        mouse-cursor: pointer;
+        activated => { root.clicked(); }
+    }
+}
 
 export component AppWindow inherits Window {
     // The open project, as a document window names its document; the app
@@ -134,9 +197,13 @@ export component AppWindow inherits Window {
         || root.focused-view == "security" || root.focused-view == "quality" || root.focused-view == "architecture" || root.focused-view == "calls" || root.focused-view == "impact";
     property <bool> export-svg: root.focused-view == "services"
         || (root.focused-view == "graph" && root.graph-panes[root.focused-pane].display == 0);
-    // The panes' top edge in the window, for the PNG of a pane.
+    // The panes' top and left edges in the window, for the PNG of a pane.
+    out property <length> body-left: root.docs.length > 0 ? 56px : 0px;
     out property <length> body-top: strip.height + header.height
         + (root.notice != "" ? 32px : 0) + (UpdateNotice.kind != 0 ? 36px : 0);
+    // Compact header telemetry populated eagerly on document load/refresh.
+    in property <HeaderTelemetry> telemetry;
+    callback open-command-palette();
     // The window's content height: below a menu bar Slint draws itself
     // (not the native one), so the PNG crop can add the bar.
     out property <length> content-height: self.height;
@@ -291,7 +358,7 @@ export component AppWindow inherits Window {
     // True until a theme is chosen (menu, settings, environment); "System
     // theme" sets it again. The Theme menu checks its entry by it.
     property <bool> follows-system: true;
-    // 0 standard, 1 Solarized, 2 Graphite (theme.slint).
+    // 0 standard, 1 Solarized, 2 Graphite, 3 Cockpit (theme.slint).
     public function set-look(family: int, dark: bool) {
         Theme.family = family;
         root.set-dark(dark);
@@ -420,6 +487,12 @@ export component AppWindow inherits Window {
         Menu {
             title: @tr("View");
             MenuItem {
+                title: @tr("Command palette…");
+                shortcut: @keys(Control + K);
+                activated => { root.open-command-palette(); }
+            }
+            MenuSeparator { }
+            MenuItem {
                 title: @tr("Analyze again");
                 shortcut: @keys(Control + R);
                 enabled: root.ready;
@@ -502,10 +575,20 @@ export component AppWindow inherits Window {
                     activated => { root.set-look(2, true); root.choose-theme(2, true); }
                 }
                 MenuItem {
+                    title: @tr("Cockpit Light");
+                    checked: !root.follows-system && Theme.family == 3 && Theme.dark == false;
+                    activated => { root.set-look(3, false); root.choose-theme(3, false); }
+                }
+                MenuItem {
+                    title: @tr("Cockpit Dark");
+                    checked: !root.follows-system && Theme.family == 3 && Theme.dark == true;
+                    activated => { root.set-look(3, true); root.choose-theme(3, true); }
+                }
+                MenuItem {
                     title: @tr("System theme");
                     checked: root.follows-system;
                     activated => {
-                        root.set-look(0, root.system-dark);
+                        root.set-look(3, root.system-dark);
                         root.follows-system = true;
                         root.follow-system-theme();
                     }
@@ -558,38 +641,28 @@ export component AppWindow inherits Window {
 
         // ------------------------------------------------------- header
         header := Rectangle {
-            height: 56px;
+            height: 44px;
             background: Theme.panel;
             clip: true;
-            // The header's width decides how much it shows (never its
-            // content, so no width -> content -> layout loop): level 0 all
-            // labels, 1 icon-only buttons and the build-unit count, 2 also
-            // without the project title (the document tab shows it) and
-            // with theme and About in a "more" menu. The
-            // Graph's two toggles count in every view, so a button's label
-            // does not change with the view.
-            // The view bar at a tab padding, from its bold labels (not from
-            // `tabs`, whose padding follows the level): 13 tabs, 3 dividers.
-            pure function bar(pad: length) -> length {
-                return m-labels.preferred-width + 13 * pad + 8px + 15 * 2px + 3 * 9px;
-            }
-            property <length> gap: 14px;
+            // Responsive telemetry header: width decides density (never
+            // content -> width, avoiding ADR 0002 layout loops).
+            // Level 0 shows title, full sub-projects chip, all 4 measured
+            // pills, split, search, graph toggles, command trigger, theme,
+            // and About. Level 1 compacts chip/pills and switches the command
+            // trigger to icon-only; level 2 moves actions into the "More" menu.
+            property <length> gap: 10px;
             property <length> button: Theme.control-h + self.gap;
             property <length> chip: root.sub-projects.length > 0 ? m-count.min-width + self.gap : 0;
             property <length> chip-text: root.sub-projects.length > 0 ? m-chip.min-width - m-count.min-width : 0;
-            // Logo, view bar, split, the Graph's toggles, the count chip,
-            // title, search and the buttons at the right.
-            property <length> full: 28px + logo.preferred-width + self.bar(24px) + 3 * self.button + self.chip
-                + 3 * self.gap + min(title.preferred-width, 180px) + self.gap + self.chip-text
-                + 200px + 2 * self.button;
-            property <length> icons: 28px + logo.preferred-width + self.bar(24px) + 3 * self.button + self.chip
-                + 3 * self.gap + min(title.preferred-width, 180px) + self.gap + 160px + 2 * self.button;
-            // Level 2 (tabs padded less, gaps of 8px, split in the menu):
-            // the window is never narrower.
-            out property <length> tight: 28px + logo.preferred-width + self.bar(12px) + 3 * (Theme.control-h + 8px)
-                + (root.sub-projects.length > 0 ? m-count.min-width + 8px : 0) + 3 * 8px + 100px;
+            property <length> cmd-width: m-cmd.min-width + self.gap;
+            property <length> full: 28px + 22px + 18px + min(title.preferred-width, 180px)
+                + self.chip + self.chip-text + 420px + 200px + 5 * self.button + self.cmd-width;
+            property <length> icons: 28px + 22px + 18px + min(title.preferred-width, 180px)
+                + self.chip + 210px + 150px + 6 * self.button;
+            out property <length> tight: 28px + 22px + 18px
+                + (root.sub-projects.length > 0 ? m-count.min-width + 8px : 0)
+                + 100px + 3 * (Theme.control-h + 8px) + 3 * 8px;
             property <int> level: self.width >= self.full ? 0 : self.width >= self.icons ? 1 : 2;
-            out property <length> tab-pad: self.level == 2 ? 12px : 24px;
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
             // Indeterminate progress over the whole width: shows that an
             // analysis runs whichever view is open, without taking room.
@@ -613,11 +686,10 @@ export component AppWindow inherits Window {
                 height: 0;
                 m-chip := Button { compact: true; icon: Icons.package; text: @tr("{0} build unit" | "{0} build units" % root.sub-projects.length, Fmt.int(root.sub-projects.length)); }
                 m-count := Button { compact: true; icon: Icons.package; text: Fmt.int(root.sub-projects.length); }
-                m-labels := Text {
-                    text: Views.label("start") + Views.label("architecture") + Views.label("graph") + Views.label("dsm") + Views.label("calls")
-                        + Views.label("services") + Views.label("database") + Views.label("runtime") + Views.label("screens") + Views.label("access") + Views.label("domain") + Views.label("quality") + Views.label("security");
-                    font-size: Theme.font-body;
-                    font-weight: Theme.weight-strong;
+                m-cmd := Button {
+                    compact: true;
+                    icon: Theme.platform == 0 ? Icons.command : "";
+                    text: Theme.platform == 0 ? "K" : "Ctrl+K";
                 }
             }
             // Placed with an explicit size, so the header's own size never
@@ -627,21 +699,36 @@ export component AppWindow inherits Window {
                 y: 0;
                 width: header.width;
                 height: header.height;
-                padding-left: 16px;
+                padding-left: 14px;
                 padding-right: 12px;
                 spacing: header.level == 2 ? 8px : header.gap;
                 logo := Image {
                     source: @image-url("svelo-mark.svg");
-                    width: 24px;
-                    height: 24px;
+                    width: 22px;
+                    height: 22px;
                     y: (parent.height - self.height) / 2;
                     image-fit: contain;
+                }
+                // 4-state live status indicator: busy (pulsing accent),
+                // cycles > 0 (danger), measured & clean (success), unmeasured (muted).
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 4px;
+                    background: root.analysis-busy ? Theme.accent
+                        : root.telemetry.cycles-known && root.telemetry.cycles > 0 ? Theme.danger
+                        : root.telemetry.measured && root.telemetry.cycles == 0 ? Theme.success
+                        : Theme.muted;
+                    opacity: root.analysis-busy
+                        ? (0.4 + 0.6 * sin(Math.mod(animation-tick() / 1200ms, 1) * 180deg))
+                        : 1.0;
                 }
                 if header.level < 2: Text {
                     width: min(title.preferred-width, 180px);
                     text: root.project;
                     color: Theme.text;
-                    font-size: Theme.font-page;
+                    font-size: Theme.font-section;
                     font-weight: Theme.weight-title;
                     vertical-alignment: center;
                     overflow: elide;
@@ -655,35 +742,37 @@ export component AppWindow inherits Window {
                     pressed-state: root.projects-open;
                     clicked => { root.projects-open = !root.projects-open; }
                 }
-                Rectangle {
-                    height: Theme.control-h-sm + 10px;
+                if header.level < 2 && root.telemetry.score != "": TelemetryPill {
                     y: (parent.height - self.height) / 2;
-                    width: tabs.preferred-width;
-                    border-radius: Theme.radius;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    background: Theme.panel-2;
-                    tabs := HorizontalLayout {
-                        padding: 4px;
-                        spacing: 2px;
-                        alignment: start;
-                        ViewBarTab { pad: header.tab-pad; view: "start"; active: root.tab == "start"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        ViewBarTab { pad: header.tab-pad; view: "architecture"; active: root.tab == "architecture"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        Rectangle { width: 9px; Divider { } }
-                        ViewBarTab { pad: header.tab-pad; view: "graph"; active: root.tab == "graph"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        ViewBarTab { pad: header.tab-pad; view: "dsm"; active: root.tab == "dsm"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        ViewBarTab { pad: header.tab-pad; view: "calls"; active: root.tab == "calls"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        Rectangle { width: 9px; Divider { } }
-                        ViewBarTab { pad: header.tab-pad; view: "services"; active: root.tab == "services"; empty-reason: root.empty-reason("services"); navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        ViewBarTab { pad: header.tab-pad; view: "database"; active: root.tab == "database"; empty-reason: root.empty-reason("database"); navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        ViewBarTab { pad: header.tab-pad; view: "runtime"; active: root.tab == "runtime"; empty-reason: root.empty-reason("runtime"); navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        ViewBarTab { pad: header.tab-pad; view: "screens"; active: root.tab == "screens"; empty-reason: root.empty-reason("screens"); navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        ViewBarTab { pad: header.tab-pad; view: "access"; active: root.tab == "access"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        ViewBarTab { pad: header.tab-pad; view: "domain"; active: root.tab == "domain"; empty-reason: root.empty-reason("domain"); navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        Rectangle { width: 9px; Divider { } }
-                        ViewBarTab { pad: header.tab-pad; view: "quality"; active: root.tab == "quality"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                        ViewBarTab { pad: header.tab-pad; view: "security"; active: root.tab == "security"; empty-reason: root.empty-reason("security"); navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-view-tab(v); } open-side(v) => { root.split-view(v); } }
-                    }
+                    label: @tr("Score");
+                    value: root.telemetry.score;
+                    tone: Theme.accent;
+                    tip: @tr("Open architecture score on Start");
+                    clicked => { root.navigate("start"); }
+                }
+                if header.level == 0 && root.telemetry.decoupling != "": TelemetryPill {
+                    y: (parent.height - self.height) / 2;
+                    label: @tr("Decoupling");
+                    value: root.telemetry.decoupling;
+                    tone: Theme.text;
+                    tip: @tr("Open decoupling level on Start");
+                    clicked => { root.navigate("start"); }
+                }
+                if header.level < 2 && root.telemetry.cycles-known: TelemetryPill {
+                    y: (parent.height - self.height) / 2;
+                    label: @tr("Cycles");
+                    value: Fmt.int(root.telemetry.cycles);
+                    tone: root.telemetry.cycles > 0 ? Theme.danger : Theme.success;
+                    tip: @tr("Open cycles in Graph");
+                    clicked => { root.navigate("graph"); }
+                }
+                if header.level == 0 && root.telemetry.loc != "": TelemetryPill {
+                    y: (parent.height - self.height) / 2;
+                    label: @tr("LOC");
+                    value: root.telemetry.loc;
+                    tone: Theme.text;
+                    tip: @tr("Open lines of code on Start");
+                    clicked => { root.navigate("start"); }
                 }
                 // Split the window; once split, each pane's strip closes it.
                 if header.level < 2 && root.panes.length < 2: Button {
@@ -695,7 +784,7 @@ export component AppWindow inherits Window {
                 Rectangle { horizontal-stretch: 1; }
                 SearchField {
                     // Preferred, not fixed: the field gives way before a button at the right is cut.
-                    preferred-width: header.level == 0 ? 200px : header.level == 1 ? 160px : 100px;
+                    preferred-width: header.level == 0 ? 200px : header.level == 1 ? 150px : 100px;
                     min-width: 100px;
                     y: (parent.height - self.height) / 2;
                     placeholder: @tr("Search modules");
@@ -716,6 +805,16 @@ export component AppWindow inherits Window {
                     tip: @tr("Show or hide the details");
                     pressed-state: root.show-details;
                     clicked => { root.show-details = !root.show-details; }
+                }
+                if header.level < 2: Button {
+                    y: (parent.height - self.height) / 2;
+                    compact: header.level == 0;
+                    icon: header.level == 0 && Theme.platform != 0 ? "" : Icons.command;
+                    text: header.level == 0 ? (Theme.platform == 0 ? "K" : "Ctrl+K") : "";
+                    tip: Theme.platform == 0
+                        ? @tr("Command palette") + " · ⌘K"
+                        : @tr("Command palette") + " · Ctrl+K";
+                    clicked => { root.open-command-palette(); }
                 }
                 if header.level < 2: Button {
                     y: (parent.height - self.height) / 2;
@@ -764,7 +863,7 @@ export component AppWindow inherits Window {
             title := Text {
                 visible: false;
                 text: root.project;
-                font-size: Theme.font-page;
+                font-size: Theme.font-section;
                 font-weight: Theme.weight-title;
             }
         }
@@ -781,191 +880,208 @@ export component AppWindow inherits Window {
         if UpdateNotice.kind != 0: UpdateBar { }
 
         // --------------------------------------------------------- body
-        if !root.has-doc: EmptyStart {
+        HorizontalLayout {
             vertical-stretch: 1;
-            recent: root.recent;
-            open-project => { root.add-doc(); }
-            open-recent(i) => { root.open-recent(i); }
-        }
-        if root.has-doc && !root.ready: Rectangle {
-            vertical-stretch: 1;
-            background: Theme.bg;
-            VerticalLayout {
-                alignment: center;
-                spacing: 10px;
-                if root.error == "": HorizontalLayout {
-                    alignment: center;
-                    Spinner { indeterminate: true; width: 32px; height: 32px; }
-                }
-                Text {
-                    text: root.error != "" ? @tr("Analysis failed") : @tr("Analyzing architecture …");
-                    color: root.error != "" ? Theme.danger : Theme.text;
-                    font-size: Theme.font-section;
-                    font-weight: Theme.weight-title;
-                    horizontal-alignment: center;
-                }
-                Text {
-                    text: root.error != "" ? root.error : root.status;
-                    color: Theme.muted;
-                    font-size: Theme.font-small;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                }
+            spacing: 0px;
+            if root.docs.length > 0: CockpitRail {
+                tab: root.tab;
+                empty-services: root.empty-reason("services");
+                empty-database: root.empty-reason("database");
+                empty-runtime: root.empty-reason("runtime");
+                empty-screens: root.empty-reason("screens");
+                empty-domain: root.empty-reason("domain");
+                empty-security: root.empty-reason("security");
+                navigate(v) => { root.navigate(v); }
+                open-tab(v) => { root.open-view-tab(v); }
+                open-side(v) => { root.split-view(v); }
+                open-command-palette => { root.open-command-palette(); }
             }
-        }
-
-        if root.ready: body := Rectangle {
-            vertical-stretch: 1;
-            property <length> gap: 5px;
-            property <length> min-pane: 380px;
-            property <length> left-w: root.panes.length > 1
-                ? max(self.min-pane, min(self.width - self.min-pane - self.gap, self.width * root.pane-ratio))
-                : self.width;
-            // Placed absolutely: pane widths follow the window, never the
-            // views inside (no width -> content -> layout loop).
-            for p[i] in root.panes: Rectangle {
-                x: i == 0 ? 0 : body.left-w + body.gap;
-                y: 0;
-                width: i == 0 ? body.left-w : body.width - body.left-w - body.gap;
-                height: body.height;
-                clip: true;
-                // A click on a pane's background focuses it.
-                TouchArea { clicked => { root.focus-pane(i); } }
+            if !root.has-doc: EmptyStart {
+                horizontal-stretch: 1;
+                recent: root.recent;
+                open-project => { root.add-doc(); }
+                open-recent(i) => { root.open-recent(i); }
+            }
+            if root.has-doc && !root.ready: Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.bg;
                 VerticalLayout {
-                    // Only with a second tab or pane: a single tab would
-                    // repeat the view bar (the header has the split button).
-                    if root.panes.length > 1 || p.tabs.length > 1: PaneStrip {
-                        pane: p;
-                        split: root.panes.length > 1;
-                        show-follow: root.panes.length > 1 && i == 1;
-                        follow: root.follow;
-                        follow-blocked: root.follow-blocked;
-                        toggle-follow => { root.toggle-follow(); }
-                        select(j) => { root.select-view-tab(i, j); }
-                        close(j) => { root.close-view-tab(i, j); }
-                        close-pane => { root.close-pane(i); }
-                        export(j, format) => { root.export-tab(i, j, format); }
+                    alignment: center;
+                    spacing: 10px;
+                    if root.error == "": HorizontalLayout {
+                        alignment: center;
+                        Spinner { indeterminate: true; width: 32px; height: 32px; }
                     }
-                    if p.view == "dsm": MatrixView {
-                        property <MatrixData> m: root.matrix-panes[i];
-                        vertical-stretch: 1;
-                        columns: self.m.columns;
-                        rows: self.m.rows;
-                        kpis: self.m.kpis;
-                        row-start: self.m.row-start;
-                        row-total: self.m.row-total;
-                        scopes: self.m.scopes;
-                        cycle-options: self.m.cycle-options;
-                        scope-index: self.m.scope-index;
-                        cycle-index: self.m.cycle-index;
-                        query: self.m.query;
-                        only: self.m.only;
-                        evidence: self.m.evidence;
-                        evidence-title: self.m.evidence-title;
-                        cycle-path: self.m.cycle-path;
-                        marked-row: self.m.marked-row;
-                        toggle(n) => { root.m-toggle(p.id, n); }
-                        expand-all => { root.m-expand-all(p.id); }
-                        collapse-all => { root.m-collapse-all(p.id); }
-                        search(t) => { root.m-search(p.id, t); }
-                        scope-changed(s) => { root.m-scope(p.id, s); }
-                        cycle-changed(c) => { root.m-cycle(p.id, c); }
-                        toggle-only => { root.m-toggle-only(p.id); }
-                        page(d) => { root.m-page(p.id, d); }
-                        cell(r, c) => { root.m-cell(p.id, r, c); }
-                        close-evidence => { root.m-close-evidence(p.id); }
-                        node-tab(kind, n, side) => { root.node-tab(kind, n, side); }
+                    Text {
+                        text: root.error != "" ? @tr("Analysis failed") : @tr("Analyzing architecture …");
+                        color: root.error != "" ? Theme.danger : Theme.text;
+                        font-size: Theme.font-section;
+                        font-weight: Theme.weight-title;
+                        horizontal-alignment: center;
                     }
-                    if p.view == "file": FileView {
-                        vertical-stretch: 1;
-                        data: root.file-panes[i];
-                        select(n) => { root.file-select(p.id, n); }
-                        show-in-graph(n) => { root.show-in-graph(n); }
-                        node-tab(kind, n, side) => { root.node-tab(kind, n, side); }
-                    }
-
-                    if p.view == "start": StartView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "architecture": ArchitectureView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "calls": CallsView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "services": ServicesView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "database": DbView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "runtime": RuntimeView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "screens": ScreensView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "access": AccessView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "domain": DomainView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "quality": QualityView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "security": SecurityView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "settings": SettingsView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "compare": CompareView {
-                        vertical-stretch: 1;
-                    }
-                    if p.view == "impact": ImpactView {
-                        vertical-stretch: 1;
-                    }
-
-                    if p.view == "graph": GraphView {
-                        vertical-stretch: 1;
-                        data: root.graph-panes[i];
-                        hits: root.hits;
-                        searching: root.searching;
-                        show-explorer: root.show-explorer;
-                        show-details: root.show-details;
-                        fit-tick: root.fit-tick;
-                        hover-hint: root.tree-hovered;
-                        select-row(r) => { root.select-row(p.id, r); }
-                        toggle-row(r) => { root.toggle-row(p.id, r); }
-                        expand-all => { root.expand-all(p.id); }
-                        collapse-all => { root.collapse-all(p.id); }
-                        set-edge-mode(m) => { root.set-edge-mode(p.id, m); }
-                        set-sort(s) => { root.set-sort(p.id, s); }
-                        reveal(n) => { root.reveal(p.id, n); }
-                        open-row(r) => { root.open-row(p.id, r); }
-                        open-node(n) => { root.open-node(p.id, n); }
-                        reset-tree => { root.reset-tree(p.id); }
-                        set-display(d) => { root.set-display(p.id, d); }
-                        set-explorer-tab(t) => { root.set-explorer-tab(p.id, t); }
-                        node-tab(kind, n, side) => { root.node-tab(kind, n, side); }
-                        action(a, b) => { root.graph-action(p.id, a, b); }
+                    Text {
+                        text: root.error != "" ? root.error : root.status;
+                        color: Theme.muted;
+                        font-size: Theme.font-small;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
                     }
                 }
             }
-            if root.panes.length > 1: Rectangle {
-                x: body.left-w;
-                width: body.gap;
-                height: body.height;
-                background: drag.pressed || drag.has-hover ? Theme.accent.with-alpha(0.6) : Theme.border;
-                drag := TouchArea {
-                    mouse-cursor: col-resize;
-                    moved => {
-                        root.pane-ratio = max(0.0, min(1.0, (parent.x + self.mouse-x) / body.width));
+
+            if root.ready: body := Rectangle {
+                horizontal-stretch: 1;
+                property <length> gap: 5px;
+                property <length> min-pane: 380px;
+                property <length> left-w: root.panes.length > 1
+                    ? max(self.min-pane, min(self.width - self.min-pane - self.gap, self.width * root.pane-ratio))
+                    : self.width;
+                // Placed absolutely: pane widths follow the window, never the
+                // views inside (no width -> content -> layout loop).
+                for p[i] in root.panes: Rectangle {
+                    x: i == 0 ? 0 : body.left-w + body.gap;
+                    y: 0;
+                    width: i == 0 ? body.left-w : body.width - body.left-w - body.gap;
+                    height: body.height;
+                    clip: true;
+                    // A click on a pane's background focuses it.
+                    TouchArea { clicked => { root.focus-pane(i); } }
+                    VerticalLayout {
+                        // Only with a second tab or pane: a single tab would
+                        // repeat the view bar (the header has the split button).
+                        if root.panes.length > 1 || p.tabs.length > 1: PaneStrip {
+                            pane: p;
+                            split: root.panes.length > 1;
+                            show-follow: root.panes.length > 1 && i == 1;
+                            follow: root.follow;
+                            follow-blocked: root.follow-blocked;
+                            toggle-follow => { root.toggle-follow(); }
+                            select(j) => { root.select-view-tab(i, j); }
+                            close(j) => { root.close-view-tab(i, j); }
+                            close-pane => { root.close-pane(i); }
+                            export(j, format) => { root.export-tab(i, j, format); }
+                        }
+                        if p.view == "dsm": MatrixView {
+                            property <MatrixData> m: root.matrix-panes[i];
+                            vertical-stretch: 1;
+                            columns: self.m.columns;
+                            rows: self.m.rows;
+                            kpis: self.m.kpis;
+                            row-start: self.m.row-start;
+                            row-total: self.m.row-total;
+                            scopes: self.m.scopes;
+                            cycle-options: self.m.cycle-options;
+                            scope-index: self.m.scope-index;
+                            cycle-index: self.m.cycle-index;
+                            query: self.m.query;
+                            only: self.m.only;
+                            evidence: self.m.evidence;
+                            evidence-title: self.m.evidence-title;
+                            cycle-path: self.m.cycle-path;
+                            marked-row: self.m.marked-row;
+                            toggle(n) => { root.m-toggle(p.id, n); }
+                            expand-all => { root.m-expand-all(p.id); }
+                            collapse-all => { root.m-collapse-all(p.id); }
+                            search(t) => { root.m-search(p.id, t); }
+                            scope-changed(s) => { root.m-scope(p.id, s); }
+                            cycle-changed(c) => { root.m-cycle(p.id, c); }
+                            toggle-only => { root.m-toggle-only(p.id); }
+                            page(d) => { root.m-page(p.id, d); }
+                            cell(r, c) => { root.m-cell(p.id, r, c); }
+                            close-evidence => { root.m-close-evidence(p.id); }
+                            node-tab(kind, n, side) => { root.node-tab(kind, n, side); }
+                        }
+                        if p.view == "file": FileView {
+                            vertical-stretch: 1;
+                            data: root.file-panes[i];
+                            select(n) => { root.file-select(p.id, n); }
+                            show-in-graph(n) => { root.show-in-graph(n); }
+                            node-tab(kind, n, side) => { root.node-tab(kind, n, side); }
+                        }
+
+                        if p.view == "start": StartView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "architecture": ArchitectureView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "calls": CallsView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "services": ServicesView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "database": DbView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "runtime": RuntimeView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "screens": ScreensView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "access": AccessView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "domain": DomainView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "quality": QualityView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "security": SecurityView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "settings": SettingsView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "compare": CompareView {
+                            vertical-stretch: 1;
+                        }
+                        if p.view == "impact": ImpactView {
+                            vertical-stretch: 1;
+                        }
+
+                        if p.view == "graph": GraphView {
+                            vertical-stretch: 1;
+                            data: root.graph-panes[i];
+                            hits: root.hits;
+                            searching: root.searching;
+                            show-explorer: root.show-explorer;
+                            show-details: root.show-details;
+                            fit-tick: root.fit-tick;
+                            hover-hint: root.tree-hovered;
+                            select-row(r) => { root.select-row(p.id, r); }
+                            toggle-row(r) => { root.toggle-row(p.id, r); }
+                            expand-all => { root.expand-all(p.id); }
+                            collapse-all => { root.collapse-all(p.id); }
+                            set-edge-mode(m) => { root.set-edge-mode(p.id, m); }
+                            set-sort(s) => { root.set-sort(p.id, s); }
+                            reveal(n) => { root.reveal(p.id, n); }
+                            open-row(r) => { root.open-row(p.id, r); }
+                            open-node(n) => { root.open-node(p.id, n); }
+                            reset-tree => { root.reset-tree(p.id); }
+                            set-display(d) => { root.set-display(p.id, d); }
+                            set-explorer-tab(t) => { root.set-explorer-tab(p.id, t); }
+                            node-tab(kind, n, side) => { root.node-tab(kind, n, side); }
+                            action(a, b) => { root.graph-action(p.id, a, b); }
+                        }
                     }
-                    pointer-event(e) => {
-                        if (e.kind == PointerEventKind.up) {
-                            root.set-pane-ratio(root.pane-ratio);
+                }
+                if root.panes.length > 1: Rectangle {
+                    x: body.left-w;
+                    width: body.gap;
+                    height: body.height;
+                    background: drag.pressed || drag.has-hover ? Theme.accent.with-alpha(0.6) : Theme.border;
+                    drag := TouchArea {
+                        mouse-cursor: col-resize;
+                        moved => {
+                            root.pane-ratio = max(0.0, min(1.0, (parent.x + self.mouse-x) / body.width));
+                        }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.up) {
+                                root.set-pane-ratio(root.pane-ratio);
+                            }
                         }
                     }
                 }
@@ -975,8 +1091,8 @@ export component AppWindow inherits Window {
 
     if root.projects-open && root.sub-projects.length > 0: ProjectsMenu {
         items: root.sub-projects;
-        menu-x: 60px;
-        menu-y: 38px + 50px;
+        menu-x: root.body-left + 16px;
+        menu-y: strip.height + header.height + 4px;
         chosen(i) => { root.open-sub-project(i); }
         dismiss => { root.projects-open = false; }
     }
@@ -991,6 +1107,7 @@ export component AppWindow inherits Window {
     if CompareData.dialog: CompareDialog { }
     if ProjectSetData.dialog: ProjectSetDialog { }
     if HelpData.open: HelpDialog { }
+    if CommandPaletteData.open: CommandPalette { }
 
     // What the running analysis does; floats over the content, so the
     // layout never moves.

@@ -1,0 +1,217 @@
+// Mission Control 56px Left Icon-Rail (R2): 4 separated groups covering all
+// 13 views with vector icons, glowing active indicator, tooltips, right-click
+// context menu ("Open in new tab" / "Open to the side"), exact accessibility
+// labels (`Views.label(view)`), and a bottom command-palette trigger.
+import { Theme } from "theme.slint";
+import { Icon, Icons, TipArea } from "widgets.slint";
+import { Views } from "panes.slint";
+
+component RailItem inherits Rectangle {
+    in property <string> view;
+    in property <string> icon;
+    in property <bool> active;
+    in property <string> empty-reason;
+    callback navigate(string);
+    callback open-tab(string);
+    callback open-side(string);
+
+    height: 28px;
+    background: transparent;
+    accessible-role: button;
+    accessible-label: Views.label(root.view);
+
+    // Glowing active indicator bar flush on the left edge of the rail.
+    if root.active: Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: 18px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: Theme.accent.with-alpha(0.55);
+    }
+
+    // Centered icon pill.
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 0px;
+        width: 40px;
+        height: parent.height;
+        border-radius: Theme.radius-sm;
+        background: root.active ? Theme.accent.with-alpha(0.16)
+            : touch.has-hover ? Theme.panel-2 : transparent;
+        border-width: root.active ? 1px : 0px;
+        border-color: root.active ? Theme.accent.with-alpha(0.38) : transparent;
+        animate background, border-color { duration: 100ms; }
+
+        Icon {
+            icon: root.icon;
+            tint: root.active ? Theme.accent
+                : root.empty-reason != "" ? Theme.muted.with-alpha(0.5)
+                : touch.has-hover ? Theme.text : Theme.muted;
+            width: 17px;
+            height: 17px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    menu := ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: @tr("Open in new tab");
+                activated => { root.open-tab(root.view); }
+            }
+            MenuItem {
+                title: @tr("Open to the side");
+                activated => { root.open-side(root.view); }
+            }
+        }
+    }
+
+    touch := TipArea {
+        tip: root.empty-reason != ""
+            ? Views.label(root.view) + " — " + root.empty-reason
+            : Views.label(root.view);
+        pin-on-click: false;
+        mouse-cursor: pointer;
+        activated => { root.navigate(root.view); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                menu.show({ x: self.mouse-x, y: self.mouse-y });
+            }
+        }
+    }
+}
+
+component RailDivider inherits Rectangle {
+    height: 5px;
+    background: transparent;
+    Rectangle {
+        x: 14px;
+        y: 2px;
+        width: parent.width - 28px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+component RailCommandButton inherits Rectangle {
+    callback activated();
+    height: 28px;
+    background: transparent;
+    accessible-role: button;
+    accessible-label: @tr("Command palette");
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 0px;
+        width: Theme.platform == 0 ? 40px : 48px;
+        height: parent.height;
+        border-radius: Theme.radius-sm;
+        background: cmd-touch.has-hover ? Theme.accent.with-alpha(0.14) : Theme.panel-2;
+        border-width: 1px;
+        border-color: cmd-touch.has-hover ? Theme.accent : Theme.border;
+        animate background, border-color { duration: 100ms; }
+
+        if Theme.platform == 0: HorizontalLayout {
+            alignment: center;
+            spacing: 2px;
+            Icon {
+                icon: Icons.command;
+                tint: cmd-touch.has-hover ? Theme.accent : Theme.muted;
+                width: 13px;
+                height: 13px;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: "K";
+                color: cmd-touch.has-hover ? Theme.accent : Theme.muted;
+                font-size: Theme.font-micro;
+                font-weight: Theme.weight-strong;
+                vertical-alignment: center;
+            }
+        }
+        if Theme.platform != 0: Text {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            text: "Ctrl+K";
+            color: cmd-touch.has-hover ? Theme.accent : Theme.muted;
+            font-size: Theme.font-caption;
+            font-weight: Theme.weight-strong;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    cmd-touch := TipArea {
+        tip: Theme.platform == 0
+            ? @tr("Command palette") + " · ⌘K"
+            : @tr("Command palette") + " · Ctrl+K";
+        pin-on-click: false;
+        mouse-cursor: pointer;
+        activated => { root.activated(); }
+    }
+}
+
+export component CockpitRail inherits Rectangle {
+    in property <string> tab;
+    in property <string> empty-services;
+    in property <string> empty-database;
+    in property <string> empty-runtime;
+    in property <string> empty-screens;
+    in property <string> empty-domain;
+    in property <string> empty-security;
+    callback navigate(string);
+    callback open-tab(string);
+    callback open-side(string);
+    callback open-command-palette();
+
+    width: 56px;
+    background: Theme.panel;
+
+    Rectangle {
+        x: parent.width - 1px;
+        y: 0px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 2px;
+
+        // Group 1: Overview
+        RailItem { view: "start"; icon: Icons.start; active: root.tab == "start"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailItem { view: "architecture"; icon: Icons.architecture; active: root.tab == "architecture"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailDivider { }
+
+        // Group 2: Structure
+        RailItem { view: "graph"; icon: Icons.graph; active: root.tab == "graph"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailItem { view: "dsm"; icon: Icons.dsm; active: root.tab == "dsm"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailItem { view: "calls"; icon: Icons.calls; active: root.tab == "calls"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailDivider { }
+
+        // Group 3: System
+        RailItem { view: "services"; icon: Icons.services; active: root.tab == "services"; empty-reason: root.empty-services; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailItem { view: "database"; icon: Icons.database; active: root.tab == "database"; empty-reason: root.empty-database; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailItem { view: "runtime"; icon: Icons.runtime; active: root.tab == "runtime"; empty-reason: root.empty-runtime; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailItem { view: "screens"; icon: Icons.screens; active: root.tab == "screens"; empty-reason: root.empty-screens; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailItem { view: "access"; icon: Icons.access; active: root.tab == "access"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailItem { view: "domain"; icon: Icons.domain; active: root.tab == "domain"; empty-reason: root.empty-domain; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailDivider { }
+
+        // Group 4: Governance
+        RailItem { view: "quality"; icon: Icons.quality; active: root.tab == "quality"; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+        RailItem { view: "security"; icon: Icons.security; active: root.tab == "security"; empty-reason: root.empty-security; navigate(v) => { root.navigate(v); } open-tab(v) => { root.open-tab(v); } open-side(v) => { root.open-side(v); } }
+
+        Rectangle { vertical-stretch: 1; }
+
+        RailCommandButton {
+            activated => { root.open-command-palette(); }
+        }
+    }
+}

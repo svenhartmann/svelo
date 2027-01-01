@@ -259,6 +259,10 @@ fn goals_model() -> ArchitectureModel {
         scenario: LONG.into(),
         enforce: true,
         status: "findings".into(),
+        ring_path: "M 50 10 A 40 40 0 0 1 50.00 90.00".into(),
+        ring_tone: "findings".into(),
+        evidence_present: 1,
+        evidence_total: 2,
         threshold_breaches: rows(vec![ArcGoalBreach {
             metric: "max_p95_latency_ms".into(),
             actual: "420.5".into(),
@@ -271,8 +275,8 @@ fn goals_model() -> ArchitectureModel {
             value: "82.5".into(),
         }]),
         evidence_sources: rows(vec![
-            SharedString::from("✓ Static analysis"),
-            SharedString::from("– Runtime profile"),
+            SharedString::from("● Static analysis"),
+            SharedString::from("○ Runtime profile"),
         ]),
         source_items: rows(vec![
             ArcGoalSource {
@@ -293,6 +297,7 @@ fn goals_model() -> ArchitectureModel {
             line: 42,
             location: "crates/svelo-engine/src/quality_goals.rs:42".into(),
         }]),
+        ..Default::default()
     };
     ArchitectureModel {
         state: 1,
@@ -494,30 +499,6 @@ fn brace_block<'a>(src: &'a str, needle: &str) -> &'a str {
     &src[open + 1..matching_brace(src, open)]
 }
 
-/// Slice strictly inside the `{ ... }` block immediately enclosing byte offset `target`.
-fn enclosing_block(src: &str, target: usize) -> &str {
-    let bytes = src.as_bytes();
-    let mut opens = Vec::new();
-    let mut in_str = false;
-    let mut i = 0;
-    while i < target {
-        match bytes[i] {
-            b'\\' if in_str => i += 1,
-            b'"' => in_str = !in_str,
-            b'{' if !in_str => opens.push(i),
-            b'}' if !in_str => {
-                opens.pop();
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    let open = opens
-        .pop()
-        .unwrap_or_else(|| panic!("no enclosing `{{ ... }}` for offset {target}"));
-    &src[open + 1..matching_brace(src, open)]
-}
-
 /// Top-level `prop: <expr>;` inside a component/block body (ignoring child blocks).
 fn top_level_prop(body: &str, prop: &str) -> Option<String> {
     let prefix = format!("{prop}:");
@@ -593,81 +574,58 @@ fn first_string_literal(s: &str) -> Option<String> {
     Some(rest[..close].to_string())
 }
 
-/// Parse top-level `ViewBarTab` groups and `Divider` count inside `tabs := HorizontalLayout`.
-fn parse_view_bar_groups(tabs_body: &str) -> (Vec<Vec<String>>, usize) {
-    let bytes = tabs_body.as_bytes();
-    let mut groups: Vec<Vec<String>> = Vec::new();
-    let mut current: Vec<String> = Vec::new();
-    let mut dividers = 0usize;
-    let mut start = 0usize;
-    let mut in_str = false;
-    let mut i = 0usize;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' if in_str => i += 1,
-            b'"' => in_str = !in_str,
-            b';' if !in_str => start = i + 1,
-            b'{' if !in_str => {
-                let head = tabs_body[start..i].trim();
-                let close = matching_brace(tabs_body, i);
-                let inner = &tabs_body[i + 1..close];
-                if head.ends_with("ViewBarTab") {
-                    let view = top_level_prop(inner, "view")
-                        .and_then(|v| first_string_literal(&v))
-                        .unwrap_or_else(|| panic!("ViewBarTab missing view property:\n{inner}"));
-                    current.push(view);
-                } else if head.ends_with("Divider") || inner.contains("Divider") {
-                    dividers += 1;
-                    groups.push(std::mem::take(&mut current));
-                }
-                i = close;
-                start = close + 1;
+/// Parse 4 logical view groups and separator count inside `cockpit_rail.slint`.
+fn parse_rail_groups(body: &str) -> (Vec<Vec<String>>, usize) {
+    let (mut groups, mut current, mut dividers, mut pending) =
+        (Vec::new(), Vec::new(), 0usize, false);
+    let mut rest = body;
+    while let Some((line, tail)) = rest
+        .split_once('\n')
+        .or((!rest.is_empty()).then_some((rest, "")))
+    {
+        let c = compact(line);
+        let mut found = Vec::new();
+        let next_rest = if c.contains("for") && line.contains("in [") {
+            let b = rest.find('[').unwrap_or(0);
+            let e = rest[b..].find(']').map_or(rest.len(), |n| b + n + 1);
+            let mut slice = &rest[b..e];
+            while let Some(open) = slice.find('"') {
+                let after = &slice[open + 1..];
+                let Some(close) = after.find('"') else { break };
+                found.push(after[..close].to_string());
+                slice = &after[close + 1..];
             }
-            _ => {}
-        }
-        i += 1;
-    }
-    groups.push(current);
-    (groups, dividers)
-}
-
-/// Evaluate `header.bar(pad)` into `(has_m_labels, pad_coeff, fixed_px)`.
-fn eval_bar_expr(bar_body: &str) -> (bool, u32, u32) {
-    let trimmed = bar_body.trim();
-    let trimmed = trimmed.strip_prefix("return").unwrap_or(trimmed).trim();
-    let trimmed = trimmed.strip_suffix(';').unwrap_or(trimmed);
-    let expr = compact(trimmed);
-    let (mut has_labels, mut pad_coeff, mut fixed_px) = (false, 0u32, 0u32);
-    for term in expr.split('+') {
-        if term == "m-labels.preferred-width" {
-            has_labels = true;
-            continue;
-        }
-        let factors: Vec<&str> = term.split('*').collect();
-        if factors.contains(&"pad") {
-            let coeff: u32 = factors
-                .iter()
-                .filter(|&&f| f != "pad")
-                .map(|f| {
-                    f.parse::<u32>()
-                        .unwrap_or_else(|_| panic!("bad pad factor `{f}` in `{expr}`"))
-                })
-                .product();
-            pad_coeff += coeff;
+            rest.get(e..).unwrap_or("")
         } else {
-            let prod: u32 = factors
-                .iter()
-                .map(|f| {
-                    let digits = f.strip_suffix("px").unwrap_or(f);
-                    digits
-                        .parse::<u32>()
-                        .unwrap_or_else(|_| panic!("bad px factor `{f}` in `{expr}`"))
-                })
-                .product();
-            fixed_px += prod;
+            if let Some((_, after)) = line.split_once("view:") {
+                found.extend(first_string_literal(after));
+            }
+            tail
+        };
+        let is_div = line.contains("Divider")
+            || line.contains("Separator")
+            || ((c.contains("height:1px") || c.contains("height:2px")) && !c.contains("width:1px"));
+        let mut added = false;
+        for v in found {
+            if crate::panes::VIEWS.contains(&v.as_str()) {
+                if pending && !current.is_empty() {
+                    groups.push(std::mem::take(&mut current));
+                    dividers += 1;
+                    pending = false;
+                }
+                current.push(v);
+                added = true;
+            }
         }
+        if !added && !current.is_empty() && is_div {
+            pending = true;
+        }
+        rest = next_rest;
     }
-    (has_labels, pad_coeff, fixed_px)
+    if !current.is_empty() {
+        groups.push(current);
+    }
+    (groups, dividers)
 }
 
 /// True if `needle` inside `block` sits under an enclosing header matching `guard` (compact).
@@ -768,12 +726,29 @@ fn assert_elevated_tab(rel: &str, component_header: &str) {
 
 // SPEC: R2
 #[test]
-fn top_view_bar_groups_width_math_and_track_background() {
-    let src = strip_comments(&ui_file("ui/app.slint"));
-    let header = brace_block(&src, "header := Rectangle");
+fn mission_control_rail_and_telemetry_header_replace_top_view_bar() {
+    let app = strip_comments(&ui_file("ui/app.slint"));
+    let header = brace_block(&app, "header := Rectangle");
+    assert!(
+        !header.contains("ViewBarTab")
+            && !header.contains("pure function bar(")
+            && !header.contains("tabs := HorizontalLayout"),
+        "app.slint header must replace the legacy 13-tab view bar"
+    );
+    let h_prop = top_level_prop(header, "height").expect("header height");
+    let h_px: u32 = h_prop
+        .trim()
+        .strip_suffix("px")
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("expected literal px header height, got: {h_prop}"));
+    assert!(
+        (42..=46).contains(&h_px),
+        "telemetry header height must be 42px..=46px, got {h_px}px"
+    );
 
-    let tabs = brace_block(header, "tabs := HorizontalLayout");
-    let (groups, dividers) = parse_view_bar_groups(tabs);
+    let rail = strip_comments(&ui_file("ui/cockpit_rail.slint"));
+    let exported = brace_block(&rail, "export component");
+    let (groups, dividers) = parse_rail_groups(exported);
     let expected: Vec<Vec<&str>> = vec![
         vec!["start", "architecture"],
         vec!["graph", "dsm", "calls"],
@@ -788,42 +763,21 @@ fn top_view_bar_groups_width_math_and_track_background() {
         .collect();
     assert_eq!(
         dividers, 3,
-        "app.slint tabs must have 3 Divider separators for 4 logical groups, got {dividers}: {got:?}"
+        "cockpit_rail.slint must have 3 separators for 4 logical groups, got {dividers}: {got:?}"
     );
     assert_eq!(
         got, expected,
-        "app.slint view bar must define the 4 logical groups"
+        "cockpit_rail.slint must define the 4 logical groups"
     );
-
-    let bar = brace_block(header, "pure function bar(");
-    let bar_c = compact(bar);
-    assert!(
-        bar_c.contains("13*pad"),
-        "header.bar(pad) must multiply pad by 13 tabs, got: {}",
-        bar.trim()
-    );
-    let (has_labels, pad_coeff, fixed_px) = eval_bar_expr(bar);
-    assert!(
-        has_labels,
-        "header.bar(pad) must include m-labels.preferred-width"
-    );
-    assert_eq!(pad_coeff, 13, "header.bar(pad) pad coefficient must be 13");
-    let expected_px = 8 + 15 * 2 + 3 * 9;
     assert_eq!(
-        fixed_px,
-        expected_px,
-        "header.bar(pad) fixed width must match padding (8px) + 15 gaps (15*2px) + 3 dividers (3*9px) = {expected_px}px, got {fixed_px}px in: {}",
-        bar.trim()
+        top_level_prop(exported, "width").as_deref(),
+        Some("56px"),
+        "cockpit_rail.slint exported rail must be 56px wide"
     );
-
-    let tabs_pos = header
-        .find("tabs := HorizontalLayout")
-        .expect("tabs layout in header");
-    let track = enclosing_block(header, tabs_pos);
-    let track_bg = top_level_prop(track, "background").expect("tab track background");
-    assert_eq!(
-        track_bg, "Theme.panel-2",
-        "app.slint view bar track must use Theme.panel-2 as background"
+    let rail_bg = top_level_prop(exported, "background").expect("rail background");
+    assert!(
+        rail_bg == "Theme.panel" || rail_bg == "Theme.panel-2",
+        "cockpit_rail.slint surface must use Theme.panel or Theme.panel-2, got {rail_bg}"
     );
 }
 
@@ -1111,103 +1065,60 @@ fn encloses_its_blocks_wh(
 }
 
 fn r3_goals_findings_model() -> ArchitectureModel {
-    let goal = ArcGoal {
-        name: "Maintainable and fault-tolerant core services across bounded modules".into(),
-        priority: "P0".into(),
-        attribute: "Performance efficiency".into(),
-        sub_attribute: "Resource utilization".into(),
-        scope: "crates/svelo-engine/src/quality_goals/**".into(),
-        scenario: LONG.into(),
-        enforce: true,
-        status: "findings".into(),
-        threshold_breaches: rows(vec![ArcGoalBreach {
-            metric: "max_p95_latency_ms".into(),
-            actual: "420.5".into(),
-            limit: "250".into(),
-            message: LONG.into(),
-        }]),
-        kpis: rows(vec![
-            SharedString::from("hotspot_profiles.bus_factor_1_hotspots: 3"),
-            SharedString::from("testability_signals.production_modules: 42"),
-            SharedString::from("propagation_cost_max: 0.25"),
-            SharedString::from("coverage.coverage_percent: 82.5"),
-        ]),
-        kpi_items: rows(vec![
-            ArcGoalKpi {
-                label: "Bus factor 1 hotspots".into(),
-                value: "3".into(),
-            },
-            ArcGoalKpi {
-                label: "Production modules".into(),
-                value: "42".into(),
-            },
-            ArcGoalKpi {
-                label: "Propagation cost max".into(),
-                value: "0.25".into(),
-            },
-            ArcGoalKpi {
-                label: "Coverage percent".into(),
-                value: "82.5".into(),
-            },
-        ]),
-        evidence_sources: rows(vec![
-            SharedString::from("✓ Static analysis"),
-            SharedString::from("✓ Testability signals"),
-            SharedString::from("– Runtime profile"),
-            SharedString::from("– Dependency advisories"),
-            SharedString::from("– Hotspot profiles"),
-            SharedString::from("✓ Coverage"),
-        ]),
-        source_items: rows(vec![
-            ArcGoalSource {
-                label: "Static analysis".into(),
-                present: true,
-            },
-            ArcGoalSource {
-                label: "Testability signals".into(),
-                present: true,
-            },
-            ArcGoalSource {
-                label: "Runtime profile".into(),
-                present: false,
-            },
-            ArcGoalSource {
-                label: "Dependency advisories".into(),
-                present: false,
-            },
-            ArcGoalSource {
-                label: "Hotspot profiles".into(),
-                present: false,
-            },
-            ArcGoalSource {
-                label: "Coverage".into(),
-                present: true,
-            },
-        ]),
-        gaps: rows(vec![SharedString::from(LONG)]),
-        findings: rows(vec![ArcGoalFinding {
-            id: "layer-violation-core-domain".into(),
-            severity: "error".into(),
-            message: LONG.into(),
-            file: "crates/svelo-engine/src/quality_goals.rs".into(),
-            line: 42,
-            location: "crates/svelo-engine/src/quality_goals.rs:42".into(),
-        }]),
+    let mut m = goals_model();
+    let mut goal = m.goals.goals.row_data(0).expect("goal");
+    let kpi = |l: &str, v: &str| ArcGoalKpi {
+        label: l.into(),
+        value: v.into(),
     };
-    ArchitectureModel {
-        state: 1,
-        chapters: model().chapters,
-        goals_view: true,
-        goals: ArcGoals {
-            configured: true,
-            goals_count: 1,
-            no_findings_count: 0,
-            findings_count: 1,
-            unassessed_count: 0,
-            goals: rows(vec![goal]),
-        },
-        ..Default::default()
-    }
+    let met = |l: &str, v: &str, bar_fill| ArcGoalMetric {
+        label: l.into(),
+        value: v.into(),
+        bar_fill,
+    };
+    let src = |l: &str, present| ArcGoalSource {
+        label: l.into(),
+        present,
+    };
+    goal.evidence_present = 3;
+    goal.evidence_total = 6;
+    goal.kpis = rows(vec![
+        "hotspot_profiles.bus_factor_1_hotspots: 3".into(),
+        "testability_signals.production_modules: 42".into(),
+        "propagation_cost_max: 0.25".into(),
+        "coverage.coverage_percent: 82.5".into(),
+    ]);
+    goal.kpi_items = rows(vec![
+        kpi("Bus factor 1 hotspots", "3"),
+        kpi("Production modules", "42"),
+        kpi("Propagation cost max", "0.25"),
+        kpi("Coverage percent", "82.5"),
+    ]);
+    goal.active_kpis = rows(vec![
+        met("Bus factor 1 hotspots", "3", -1.0),
+        met("Production modules", "42", -1.0),
+        met("Propagation cost max", "0.25", 0.25),
+        met("Coverage percent", "82.5", 0.825),
+    ]);
+    goal.zero_kpis = rows(vec![kpi("Tangledness", "0"), kpi("Cycle groups", "0")]);
+    goal.evidence_sources = rows(vec![
+        "● Static analysis".into(),
+        "● Testability signals".into(),
+        "○ Runtime profile".into(),
+        "○ Dependency advisories".into(),
+        "○ Hotspot profiles".into(),
+        "● Coverage".into(),
+    ]);
+    goal.source_items = rows(vec![
+        src("Static analysis", true),
+        src("Testability signals", true),
+        src("Runtime profile", false),
+        src("Dependency advisories", false),
+        src("Hotspot profiles", false),
+        src("Coverage", true),
+    ]);
+    m.goals.goals = rows(vec![goal]);
+    m
 }
 
 fn r3_goals_no_findings_model() -> ArchitectureModel {
@@ -1217,6 +1128,10 @@ fn r3_goals_no_findings_model() -> ArchitectureModel {
         attribute: "Maintainability".into(),
         sub_attribute: "Modularity".into(),
         status: "no_findings".into(),
+        ring_path: "M 50 10 A 40 40 0 1 1 15.36 70.00".into(),
+        ring_tone: "no_findings".into(),
+        evidence_present: 2,
+        evidence_total: 3,
         kpis: rows(vec![
             SharedString::from("propagation_cost_max: 0.14"),
             SharedString::from("testability_signals.production_modules: 28"),
@@ -1232,9 +1147,9 @@ fn r3_goals_no_findings_model() -> ArchitectureModel {
             },
         ]),
         evidence_sources: rows(vec![
-            SharedString::from("✓ Static analysis"),
-            SharedString::from("✓ Testability signals"),
-            SharedString::from("– Mutation"),
+            SharedString::from("● Static analysis"),
+            SharedString::from("● Testability signals"),
+            SharedString::from("○ Mutation"),
         ]),
         source_items: rows(vec![
             ArcGoalSource {
@@ -1540,6 +1455,8 @@ fn cross_platform_and_multi_theme_matrix_renders_without_bleed() {
         (1, "solarized", true, "dark"),
         (2, "graphite", false, "light"),
         (2, "graphite", true, "dark"),
+        (3, "cockpit", false, "light"),
+        (3, "cockpit", true, "dark"),
     ];
     let mut reference_bgs: Option<ThemeBackgrounds> = None;
 
@@ -1560,7 +1477,7 @@ fn cross_platform_and_multi_theme_matrix_renders_without_bleed() {
         assert_eq!(
             distinct.len(),
             looks.len(),
-            "{platform_name}: all 6 (family, dark) themes must render distinct background pixels: {platform_bgs:?}"
+            "{platform_name}: all 8 (family, dark) themes must render distinct background pixels: {platform_bgs:?}"
         );
         if let Some(ref expected) = reference_bgs {
             assert_eq!(
@@ -1576,7 +1493,7 @@ fn cross_platform_and_multi_theme_matrix_renders_without_bleed() {
     let theme = page.global::<Theme>();
     assert_eq!(
         (theme.get_platform(), theme.get_family(), theme.get_dark()),
-        (0, 0, true),
+        (0, 3, true),
         "Theme global must be reset to defaults after matrix test"
     );
 }

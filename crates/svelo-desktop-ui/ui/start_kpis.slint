@@ -106,6 +106,13 @@ component KpiCard inherits Rectangle {
         border-radius: 1.5px;
         background: root.card.level == 0 ? Theme.accent : StartKpiTexts.level-color(root.card.level);
     }
+    if !root.health: Rectangle {
+        x: Theme.radius;
+        y: 1px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 1px;
+        background: root.link && tip.has-hover ? Theme.accent : Theme.accent.with-alpha(0.28);
+    }
     VerticalLayout {
         padding: 14px;
         padding-top: root.health ? 16px : 14px;
@@ -125,6 +132,23 @@ component KpiCard inherits Rectangle {
             font-size: Theme.font-small;
             font-weight: Theme.weight-strong;
             wrap: word-wrap;
+        }
+        if root.card.has-bar: Rectangle {
+            height: 5px;
+            border-radius: 2.5px;
+            background: Theme.panel-2;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width * max(0.0, min(1.0, root.card.bar));
+                height: parent.height;
+                border-radius: 2.5px;
+                background: root.card.kind == 10 ? Theme.success
+                    : root.card.bar > 0.5 ? Theme.danger
+                    : root.card.bar > 0.25 ? Theme.warning
+                    : Theme.accent;
+            }
         }
         Text {
             text: StartKpiTexts.what(root.card.kind);
@@ -551,7 +575,7 @@ export component StartKpis inherits VerticalLayout {
     property <int> columns: self.width < 1000px ? 2 : 4;
     property <length> gap: 12px;
     property <length> grid-w: self.width - 48px;
-    property <length> card-h: 124px;
+    property <length> card-h: 132px;
     property <int> rows: ceil(g.cards.length / columns);
     padding: 24px;
     spacing: 14px;

@@ -13,9 +13,11 @@ use crate::context::Loaded;
 use crate::documents::{self, DocId, with_store};
 use crate::panes::Layout;
 use crate::panes_ui;
+use crate::tab_support::Texts;
 use crate::ui::{
-    AppWindow, DatabaseData, DbModel, DomainData, DomainViewModel, RuntimeData, RuntimeModel,
-    ScreensData, ScreensModel, SecurityData, SecurityModel, ServicesData, ServicesModel,
+    AppWindow, DatabaseData, DbModel, DomainData, DomainViewModel, HeaderTelemetry, RuntimeData,
+    RuntimeModel, ScreensData, ScreensModel, SecurityData, SecurityModel, ServicesData,
+    ServicesModel,
 };
 
 const LAZY_KINDS: &[(&str, &str)] = &[
@@ -138,8 +140,55 @@ pub(super) fn reset_shown() {
     LAZY_SHOWN.with_borrow_mut(|s| *s = LazyShown::default());
 }
 
+/// Build compact header telemetry from `data` without visiting Start.
+/// Unmeasured or non-finite values stay empty / `false` (ADR 0003).
+fn push_telemetry(ui: &AppWindow, data: &Loaded) {
+    let locale = Texts::of(ui).locale();
+    let summary = &data.run.report.summary;
+    let kpis = data
+        .run
+        .graph
+        .review_kpis
+        .as_ref()
+        .or(data.run.report.review_kpis.as_ref());
+
+    let score = kpis
+        .and_then(|k| k.health.as_ref())
+        .and_then(|h| h.score)
+        .filter(|v| v.is_finite())
+        .map_or_else(String::new, |v| locale.dec(v, 1));
+    let decoupling = kpis
+        .and_then(|k| k.decoupling_level.as_ref())
+        .map(|d| d.dl)
+        .filter(|v| v.is_finite())
+        .map_or_else(String::new, |v| locale.pct(v * 100.0, 1));
+    let loc = kpis
+        .and_then(|k| k.debt.as_ref())
+        .map(|d| d.loc)
+        .filter(|&n| n > 0)
+        .map_or_else(String::new, |n| locale.count(n));
+
+    let cycles_known = summary.nodes > 0;
+    let cycles = if cycles_known {
+        i32::try_from(summary.sccs).unwrap_or(i32::MAX)
+    } else {
+        0
+    };
+    let measured = cycles_known || !score.is_empty() || !decoupling.is_empty() || !loc.is_empty();
+
+    ui.set_telemetry(HeaderTelemetry {
+        measured,
+        score: score.into(),
+        decoupling: decoupling.into(),
+        cycles,
+        cycles_known,
+        loc: loc.into(),
+    });
+}
+
 pub(super) fn reset_empty(ui: &AppWindow) {
     LazyTabs::reset_hidden(ui, &Layout::default());
+    ui.set_telemetry(HeaderTelemetry::default());
 }
 
 pub(super) fn restore_view(ui: &AppWindow) {
@@ -152,6 +201,7 @@ pub(super) fn graph_view_state(layout: &Layout) -> (i32, i32) {
 
 pub(super) fn show_tabs(ui: &AppWindow, key: (DocId, u64), data: &Loaded) {
     reset_shown();
+    push_telemetry(ui, data);
     let layout = panes_ui::layout();
     LazyTabs::reset_hidden(ui, &layout);
     LazyTabs::show_visible(ui, key, &layout, data);

@@ -306,6 +306,13 @@ fn step_ready(
     second_project: &Path,
 ) -> Option<Result<Walk, String>> {
     if VIEWS_SHOWN.with_borrow(Option::is_none) {
+        // SPEC: R2 — eager telemetry populates on load before Start is visited.
+        assert_eq!(ui.get_body_left(), 56.0, "ready doc keeps 56px body-left");
+        let telemetry = ui.get_telemetry();
+        assert!(
+            telemetry.measured && telemetry.cycles_known,
+            "telemetry header must populate eagerly before Start is visited: {telemetry:?}"
+        );
         let views = VIEWS
             .iter()
             .map(|(_, label)| {
@@ -382,8 +389,21 @@ fn check_empty_start(ui: &AppWindow, config: &Path, missing: &Path, recent_label
             .any(|e| e.size().width > 0.0),
         "Recent projects heading must be visible on EmptyStart"
     );
+    // SPEC: R2 — EmptyStart hides the 56px Left Icon-Rail (`body-left == 0`).
+    assert_eq!(ui.get_body_left(), 0.0, "EmptyStart must set body-left = 0");
+    for label in ["Graph", "Matrix", "Quality", "Security"] {
+        assert!(
+            ElementHandle::find_by_accessible_label(ui, label).all(|e| e.size().width == 0.0),
+            "EmptyStart must hide Left Icon-Rail item {label:?}"
+        );
+    }
     click(ui, recent_label).expect("click recent project");
     assert!(ui.get_has_doc(), "clicking a recent project opens it");
+    assert_eq!(
+        ui.get_body_left(),
+        56.0,
+        "opening a project must expose 56px body-left"
+    );
 }
 
 /// While a job runs, the header bar and the note with the phase show;

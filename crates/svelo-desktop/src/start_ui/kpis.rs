@@ -134,8 +134,28 @@ pub fn cards(g: &Glance, l: Locale) -> (Vec<StartKpiCard>, Vec<i32>) {
         (card::LEAKS, Some(leaks(k, l))),
         (card::GAPS, gaps(k, l)),
         (card::LOC, lines(k, l)),
-        (card::SYSTEM_PC, kpis_structural::system_pc(k, l)),
-        (card::DECOUPLING, kpis_structural::decoupling(k, l)),
+        (
+            card::SYSTEM_PC,
+            kpis_structural::system_pc(k, l).map(|c| StartKpiCard {
+                has_bar: true,
+                bar: k
+                    .system_propagation_cost
+                    .as_ref()
+                    .map_or(0.0, |s| s.pc.clamp(0.0, 1.0) as f32),
+                ..c
+            }),
+        ),
+        (
+            card::DECOUPLING,
+            kpis_structural::decoupling(k, l).map(|c| StartKpiCard {
+                has_bar: true,
+                bar: k
+                    .decoupling_level
+                    .as_ref()
+                    .map_or(0.0, |d| d.dl.clamp(0.0, 1.0) as f32),
+                ..c
+            }),
+        ),
         (card::HUB_LIKE, Some(kpis_structural::hub_like(k, l))),
     ];
     let missing = all
@@ -190,8 +210,15 @@ fn propagation(k: &ReviewKpis, g: &Glance, l: Locale) -> StartKpiCard {
         l.count(top.total),
         l.count(top.size),
     ];
+    let finite = top.pc.is_finite();
     StartKpiCard {
         node: g.cycle_node.clone().unwrap_or_default().into(),
+        has_bar: finite,
+        bar: if finite {
+            top.pc.clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        },
         ..new(card::PROPAGATION, percent(l, top.pc), &args)
     }
 }
@@ -212,7 +239,16 @@ fn sdp(k: &ReviewKpis, l: Locale) -> StartKpiCard {
 fn tangled(k: &ReviewKpis, l: Locale) -> Option<StartKpiCard> {
     let t = k.tangledness.as_ref()?;
     let args = [l.count(t.tangled_nodes), l.count(t.total)];
-    Some(new(card::TANGLED, percent(l, t.quote), &args))
+    let finite = t.quote.is_finite();
+    Some(StartKpiCard {
+        has_bar: finite,
+        bar: if finite {
+            t.quote.clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        },
+        ..new(card::TANGLED, percent(l, t.quote), &args)
+    })
 }
 
 /// `a` the share of the top-5 hubs.

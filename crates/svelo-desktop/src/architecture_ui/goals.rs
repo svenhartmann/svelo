@@ -9,6 +9,7 @@ use svelo_engine::core::{
     GoalThresholdBreach, Graph, QualitySubAttribute, Report, Severity,
 };
 
+use super::goals_cockpit;
 use crate::tab_support::model;
 use crate::ui::{ArcGoal, ArcGoalBreach, ArcGoalFinding, ArcGoalKpi, ArcGoalSource, ArcGoals};
 
@@ -101,45 +102,54 @@ fn goal_row(
     } else {
         cfg_goal.map_or_else(String::new, |g| g.scope.join(", "))
     };
-    let breaches: Vec<ArcGoalBreach> = assessment
-        .threshold_breaches
-        .iter()
-        .map(breach_row)
-        .collect();
-    let gaps: Vec<SharedString> = assessment.gaps.iter().map(|g| g.as_str().into()).collect();
-    let findings: Vec<ArcGoalFinding> = assessment
-        .findings
-        .iter()
-        .map(|id| finding_row(id, findings_by_id))
-        .collect();
+    let ring = goals_cockpit::evidence_ring(&assessment.evidence_sources, assessment.status);
+    let part = goals_cockpit::partition_kpis(
+        &assessment.kpis,
+        cfg_goal.map(|g| &g.thresholds),
+        &assessment.threshold_breaches,
+    );
     ArcGoal {
         name: assessment.goal.as_str().into(),
         priority: priority.into(),
-        attribute: attr
-            .map(|a| humanize_snake(a.as_str()))
-            .unwrap_or_default()
-            .into(),
-        sub_attribute: sub_attr
-            .map(|s| humanize_snake(s.as_str()))
-            .unwrap_or_default()
-            .into(),
+        attribute: attr.map_or_else(SharedString::new, |a| {
+            goals_cockpit::humanize_snake(a.as_str()).into()
+        }),
+        sub_attribute: sub_attr.map_or_else(SharedString::new, |s| {
+            goals_cockpit::humanize_snake(s.as_str()).into()
+        }),
         scope: scope.into(),
         scenario: cfg_goal.map_or("", |g| g.scenario.as_str()).into(),
         enforce: cfg_goal.is_some_and(|g| g.enforce),
         status: assessment.status.as_str().into(),
-        threshold_breaches: model(breaches),
+        ring_path: ring.path.into(),
+        ring_tone: ring.tone.as_str().into(),
+        evidence_present: ring.present as i32,
+        evidence_total: ring.total as i32,
+        threshold_breaches: model(assessment.threshold_breaches.iter().map(breach_row)),
         kpis: model(legacy_kpis(&assessment.kpis)),
         kpi_items: model(kpi_items(&assessment.kpis)),
+        active_kpis: model(goals_cockpit::to_metric_rows(&part.active)),
+        zero_kpis: model(goals_cockpit::to_zero_rows(&part.zero_defects)),
         evidence_sources: model(legacy_sources(&assessment.evidence_sources)),
         source_items: model(source_items(&assessment.evidence_sources)),
-        gaps: model(gaps),
-        findings: model(findings),
+        gaps: model(
+            assessment
+                .gaps
+                .iter()
+                .map(|g| SharedString::from(g.as_str())),
+        ),
+        findings: model(
+            assessment
+                .findings
+                .iter()
+                .map(|id| finding_row(id, findings_by_id)),
+        ),
     }
 }
 
 fn legacy_kpis(kpis: &[GoalKpi]) -> Vec<SharedString> {
     kpis.iter()
-        .map(|k| format!("{}: {}", k.name, format_number(k.value)).into())
+        .map(|k| format!("{}: {}", k.name, goals_cockpit::format_number(k.value)).into())
         .collect()
 }
 
@@ -147,8 +157,12 @@ fn legacy_sources(sources: &[GoalEvidenceSource]) -> Vec<SharedString> {
     sources
         .iter()
         .map(|e| {
-            let mark = if e.present { "✓" } else { "–" };
-            format!("{mark} {}", humanize_snake(e.source.as_str())).into()
+            let mark = if e.present { "●" } else { "○" };
+            format!(
+                "{mark} {}",
+                goals_cockpit::humanize_snake(e.source.as_str())
+            )
+            .into()
         })
         .collect()
 }
@@ -156,8 +170,8 @@ fn legacy_sources(sources: &[GoalEvidenceSource]) -> Vec<SharedString> {
 fn kpi_items(kpis: &[GoalKpi]) -> Vec<ArcGoalKpi> {
     kpis.iter()
         .map(|k| ArcGoalKpi {
-            label: humanize_kpi_label(&k.name).into(),
-            value: format_number(k.value).into(),
+            label: goals_cockpit::humanize_kpi_label(&k.name).into(),
+            value: goals_cockpit::format_number(k.value).into(),
         })
         .collect()
 }
@@ -166,26 +180,17 @@ fn source_items(sources: &[GoalEvidenceSource]) -> Vec<ArcGoalSource> {
     sources
         .iter()
         .map(|e| ArcGoalSource {
-            label: humanize_snake(e.source.as_str()).into(),
+            label: goals_cockpit::humanize_snake(e.source.as_str()).into(),
             present: e.present,
         })
         .collect()
 }
 
-fn humanize_kpi_label(name: &str) -> String {
-    let tail = name
-        .rsplit_once('.')
-        .map(|(_, suffix)| suffix)
-        .filter(|suffix| !suffix.is_empty())
-        .unwrap_or(name);
-    humanize_snake(tail)
-}
-
 fn breach_row(b: &GoalThresholdBreach) -> ArcGoalBreach {
     ArcGoalBreach {
         metric: b.metric.as_str().into(),
-        actual: format_number(b.actual).into(),
-        limit: format_number(b.limit).into(),
+        actual: goals_cockpit::format_number(b.actual).into(),
+        limit: goals_cockpit::format_number(b.limit).into(),
         message: b.message.as_str().into(),
     }
 }
@@ -222,34 +227,6 @@ fn finding_row(id: &str, findings_by_id: &HashMap<&str, &Finding>) -> ArcGoalFin
         line,
         location: location.into(),
     }
-}
-
-fn humanize_snake(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for (i, ch) in s.chars().enumerate() {
-        if ch == '_' {
-            out.push(' ');
-        } else if i == 0 {
-            out.push(ch.to_ascii_uppercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn format_number(v: f64) -> String {
-    if !v.is_finite() {
-        return "—".into();
-    }
-    if v == 0.0 {
-        return "0".into();
-    }
-    if (v - v.round()).abs() < 1e-9 {
-        return format!("{v:.0}");
-    }
-    let s = format!("{v:.3}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 #[cfg(test)]
@@ -998,7 +975,11 @@ mod tests {
         );
         for item in &sources {
             assert!(
-                !item.label.contains('✓') && !item.label.contains('–') && !item.label.contains('_'),
+                !item.label.contains('●')
+                    && !item.label.contains('○')
+                    && !item.label.contains('✓')
+                    && !item.label.contains('–')
+                    && !item.label.contains('_'),
                 "source_items label must omit status glyph and snake_case: {:?}",
                 item.label
             );
@@ -1008,10 +989,10 @@ mod tests {
         assert_eq!(
             legacy,
             vec![
-                "✓ Static analysis",
-                "✓ Testability signals",
-                "– Runtime profile",
-                "– Hotspot profiles",
+                "● Static analysis",
+                "● Testability signals",
+                "○ Runtime profile",
+                "○ Hotspot profiles",
             ]
         );
 
@@ -1136,8 +1117,8 @@ mod tests {
             "Theme.mono-family",
             "Theme.success",
             ".present",
-            "✓",
-            "–",
+            "●",
+            "○",
         ] {
             assert!(
                 src.contains(token),

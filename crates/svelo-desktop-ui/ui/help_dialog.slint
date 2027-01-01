@@ -301,6 +301,12 @@ export component HelpDialog inherits Rectangle {
                 Tab { text: "MCP"; active: HelpData.tab == 4; clicked => { HelpData.tab = 4; } }
             }
             Rectangle { height: 1px; background: Theme.border; }
+            Text {
+                text: @tr("Quick jump: press ⌘K on macOS or Ctrl+K on Windows/Linux to open the command palette for views, modules, and actions.");
+                color: Theme.muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
             ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {

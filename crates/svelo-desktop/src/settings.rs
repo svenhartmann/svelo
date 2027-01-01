@@ -55,16 +55,20 @@ pub enum Theme {
     SolarizedDark,
     GraphiteLight,
     GraphiteDark,
+    CockpitLight,
+    CockpitDark,
 }
 
 impl Theme {
-    const NAMED: [(Theme, &'static str, i32, bool); 6] = [
+    const NAMED: [(Theme, &'static str, i32, bool); 8] = [
         (Theme::Dark, "dark", 0, true),
         (Theme::Light, "light", 0, false),
         (Theme::SolarizedLight, "solarized-light", 1, false),
         (Theme::SolarizedDark, "solarized-dark", 1, true),
         (Theme::GraphiteLight, "graphite-light", 2, false),
         (Theme::GraphiteDark, "graphite-dark", 2, true),
+        (Theme::CockpitLight, "cockpit-light", 3, false),
+        (Theme::CockpitDark, "cockpit-dark", 3, true),
     ];
 
     /// The name in the settings file and `SVELO_DESKTOP_THEME`.
