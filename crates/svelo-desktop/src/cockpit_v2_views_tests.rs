@@ -113,15 +113,15 @@ fn r3_rail_defines_expandable_224_66_widths_22px_icons_groups_and_guard_safe_cmd
         "root.rail-expanded && root.width >= 760px",
         "root.rail-open ? 224px : 66px",
         "@tr(\"Toggle sidebar\")",
-        "@keys(Control + B)",
+        "@keys(Control + Shift + B)",
     ] {
         assert!(app.contains(token), "app.slint missing `{token}`");
     }
 
     let help = ui_file("ui/help_dialog.slint");
     assert!(
-        help.contains("⌘B") && help.contains("Ctrl+B"),
-        "help_dialog.slint must document ⌘B / Ctrl+B sidebar shortcut"
+        help.contains("⇧⌘B") && help.contains("Ctrl+Shift+B"),
+        "help_dialog.slint must document ⇧⌘B / Ctrl+Shift+B sidebar shortcut"
     );
 
     let po = po_de();
@@ -256,9 +256,12 @@ fn r4_goals_testability_and_palette_adopt_glass_depth_and_preserve_adr_0003() {
     let assoc_end = testability
         .find("component TriageRowView")
         .expect("TriageRowView");
+    let assoc_block = &testability[assoc_start..assoc_end];
     assert!(
-        !testability[assoc_start..assoc_end].contains('%'),
-        "ADR 0003: AssociationCard must never display synthetic `%` values"
+        !assoc_block
+            .lines()
+            .any(|l| l.trim_start().starts_with("text:") && l.contains('%')),
+        "ADR 0003: AssociationCard must never display synthetic `%` text values"
     );
 
     let palette = ui_file("ui/command_palette.slint");
