@@ -99,6 +99,8 @@ component LegendSwatch inherits HorizontalLayout {
         height: 10px;
         y: (parent.height - self.height) / 2;
         border-radius: 3px;
+        border-width: 1px;
+        border-color: Theme.muted.with-alpha(0.32);
         background: root.swatch;
     }
     Text {
@@ -207,6 +209,7 @@ export component MatrixView inherits Rectangle {
 
         // Top Title + KPIs + Responsive Controls Card.
         Rectangle {
+            vertical-stretch: 0;
             border-radius: Theme.radius;
             border-width: 1px;
             border-color: Theme.border;
@@ -231,6 +234,7 @@ export component MatrixView inherits Rectangle {
                 spacing: 10px;
 
                 HorizontalLayout {
+                    vertical-stretch: 0;
                     spacing: 14px;
                     PageTitle {
                         text: @tr("Dependencies in the tree");
@@ -244,6 +248,7 @@ export component MatrixView inherits Rectangle {
                     }
                 }
                 if root.width < 760px: HorizontalLayout {
+                    vertical-stretch: 0;
                     spacing: 12px;
                     alignment: start;
                     for k in root.kpis: StatInline { kpi: k; }
@@ -251,19 +256,20 @@ export component MatrixView inherits Rectangle {
 
                 // Responsive control flow bar (width-driven, zero layout loop).
                 bar := Rectangle {
+                    vertical-stretch: 0;
                     property <length> gap: 8px;
                     property <length> h: Theme.control-h;
-                    property <length> w1: min(240px, self.width);
+                    property <length> w1: min(210px, self.width);
                     property <length> w2: expand.preferred-width;
                     property <length> x2: self.fx(self.w1, self.w2);
                     property <int> r2: self.fr(self.w1, self.w2, 0);
                     property <length> w3: collapse.preferred-width;
                     property <length> x3: self.fx(self.x2 + self.w2, self.w3);
                     property <int> r3: self.fr(self.x2 + self.w2, self.w3, self.r2);
-                    property <length> w4: min(260px, self.width);
+                    property <length> w4: min(230px, self.width);
                     property <length> x4: self.fx(self.x3 + self.w3, self.w4);
                     property <int> r4: self.fr(self.x3 + self.w3, self.w4, self.r3);
-                    property <length> w5: min(210px, self.width);
+                    property <length> w5: min(195px, self.width);
                     property <length> x5: self.fx(self.x4 + self.w4, self.w5);
                     property <int> r5: self.fr(self.x4 + self.w4, self.w5, self.r4);
                     property <length> w6: only-button.preferred-width;
@@ -340,6 +346,7 @@ export component MatrixView inherits Rectangle {
         }
 
         if root.cycle-path != "": Rectangle {
+            vertical-stretch: 0;
             height: 36px;
             border-radius: Theme.radius-sm;
             background: Theme.cycle.with-alpha(0.12);
@@ -431,7 +438,7 @@ export component MatrixView inherits Rectangle {
                         horizontal-stretch: 0;
                         LegendSwatch { swatch: Theme.cycle; text: @tr("Cyclic"); }
                         LegendSwatch { swatch: Theme.accent; text: @tr("Coupling"); }
-                        LegendSwatch { swatch: Theme.border; text: @tr("Grey: within the same package"); }
+                        LegendSwatch { swatch: Theme.muted.with-alpha(0.45); text: @tr("Grey: within the same package"); }
                     }
                 }
 
@@ -573,24 +580,34 @@ export component MatrixView inherits Rectangle {
                                             property <bool> cyclic: r.cell-cyclic[j];
                                             property <bool> crosshair: root.hover-col == j || root.hover-row == i;
 
-                                            // Inset rounded mosaic square (exact Start mini-DSM tile look).
+                                            // Inset rounded mosaic square (Start mini-DSM look with WCAG AA >= 4.5:1 across all tiers).
                                             tile := Rectangle {
+                                                property <bool> hot: cell.intensity >= 0.72;
+                                                property <float> low-t: min(1.0, max(0.0, (cell.intensity - 0.22) / 0.50));
+                                                property <float> hot-t: min(1.0, max(0.0, (cell.intensity - 0.72) / 0.28));
+                                                property <float> tile-alpha: self.hot
+                                                    ? ((Theme.dark ? 0.88 : 0.94) + (Theme.dark ? 0.12 : 0.06) * self.hot-t)
+                                                    : (0.16 + (Theme.dark ? 0.30 : 0.20) * self.low-t);
                                                 x: 2px;
                                                 y: 2px;
                                                 width: max(4px, parent.width - 4px);
                                                 height: max(4px, parent.height - 4px);
                                                 border-radius: 5px;
-                                                border-width: cell-area.has-hover ? 1.5px : (cell.cyclic && value != "") ? 1px : 0px;
+                                                border-width: cell-area.has-hover ? 1.5px : (!cell.own && value != "") ? 1px : 0px;
                                                 border-color: cell-area.has-hover
                                                     ? (cell.cyclic ? Theme.cycle : Theme.accent)
-                                                    : cell.cyclic ? Theme.cycle.with-alpha(0.8) : transparent;
+                                                    : cell.cyclic
+                                                    ? Theme.cycle.with-alpha(0.45 + 0.45 * cell.intensity)
+                                                    : (!cell.own && value != "")
+                                                    ? Theme.accent.with-alpha(0.32 + 0.48 * cell.intensity)
+                                                    : transparent;
                                                 background: cell.own
                                                     ? Theme.border.with-alpha(cell-area.has-hover ? 0.78 : value != "" ? 0.62 : 0.38)
                                                     : value == ""
                                                     ? (cell.crosshair ? Theme.accent.with-alpha(0.11) : Theme.panel.with-alpha(0.45))
                                                     : cell.cyclic
-                                                    ? Theme.cycle.with-alpha(0.35 + 0.62 * cell.intensity)
-                                                    : Theme.accent.with-alpha(0.24 + 0.72 * cell.intensity);
+                                                    ? Theme.cycle.with-alpha(self.tile-alpha)
+                                                    : Theme.accent.with-alpha(self.tile-alpha);
                                                 animate background, border-color { duration: 90ms; }
 
                                                 if value != "": Text {
@@ -598,7 +615,7 @@ export component MatrixView inherits Rectangle {
                                                     height: parent.height;
                                                     text: value;
                                                     color: cell.own ? Theme.text
-                                                        : cell.intensity > 0.52 ? Theme.accent-contrast
+                                                        : tile.hot ? Theme.accent-contrast
                                                         : Theme.text;
                                                     font-family: Theme.mono-family;
                                                     font-size: root.compact ? Theme.font-micro : Theme.font-caption;
