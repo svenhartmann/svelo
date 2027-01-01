@@ -3,11 +3,21 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / "scripts/checks/gate.sh"
+EXPECTED_MANIFEST_DIR_CRATES = [
+    "svelo-cli",
+    "svelo-desktop",
+    "svelo-engine",
+    "svelo-flow-server",
+    "svelo-search",
+    "svelo-semantic",
+    "svelo-services",
+]
 
 # One stub for every tool the gate calls. It logs the call and fails for the
 # call prefix in $STUB_FAIL.
@@ -17,13 +27,27 @@ case "$call" in
   "svelo "*) echo "SVELO_TRUST_PROJECT_COMPILER=${SVELO_TRUST_PROJECT_COMPILER:-} $call" >> "$STUB_LOG" ;;
   *) echo "$call" >> "$STUB_LOG" ;;
 esac
+if [ -n "${STUB_ARGV_LOG:-}" ]; then
+  out=$(printf '%d\037%s' "$#" "$(basename "$0")"; for arg in "$@"; do printf '\037%s' "$arg"; done)
+  printf '%s\n' "$out" >> "$STUB_ARGV_LOG"
+fi
 case "$call" in
   "sysctl -n vm.loadavg") echo "{ 1.00 1.00 1.00 }" ;;
   "sysctl -n hw.ncpu") echo 16 ;;
   "git diff"*) printf '%b' "${STUB_DIFF:-crates/svelo-search/src/x.rs\ndocs/y.md\n}" ;;
+  "git rev-parse"*"--git-common-dir"*) printf '%s\n' "${STUB_GIT_COMMON_DIR:-}" ;;
+  "rustc --version") printf '%s\n' "${STUB_RUSTC_VERSION:-rustc 1.101.0 (stub)}" ;;
   "cargo tree"*) printf 'svelo-search v0.1.0 (/x)\nsvelo-cli v0.1.0 (/x)\n' ;;
 esac
 case "$call" in ${STUB_FAIL:-__none__}*) echo "stub failure"; exit 1 ;; esac
+exit 0
+"""
+
+CAFFEINATE_STUB = r"""#!/bin/sh
+if [ -n "${CAFFEINATE_LOG:-}" ]; then
+  out=$(printf '%d\037%s' "$#" "$(basename "$0")"; for arg in "$@"; do printf '\037%s' "$arg"; done)
+  printf '%s\n' "$out" >> "$CAFFEINATE_LOG"
+fi
 exit 0
 """
 
@@ -34,10 +58,15 @@ class GateTest(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         bin_dir = self.dir / "bin"
         bin_dir.mkdir()
-        for tool in ("cargo", "python3", "sysctl", "git"):
+        for tool in ("cargo", "python3", "sysctl", "git", "rustc"):
             stub = bin_dir / tool
             stub.write_text(STUB)
             stub.chmod(0o755)
+        caff = bin_dir / "caffeinate"
+        caff.write_text(CAFFEINATE_STUB)
+        caff.chmod(0o755)
+        self.git_common = self.dir / "git-common"
+        self.git_common.mkdir()
         target_debug = self.dir / "target" / "debug"
         target_debug.mkdir(parents=True)
         svelo_stub = target_debug / "svelo"
@@ -46,20 +75,92 @@ class GateTest(unittest.TestCase):
         self.env = {
             "PATH": f"{bin_dir}:/usr/bin:/bin",
             "STUB_LOG": str(self.dir / "calls"),
+            "STUB_ARGV_LOG": str(self.dir / "argv.log"),
+            "STUB_GIT_COMMON_DIR": str(self.git_common),
             "GATE_LOCK": str(self.dir / "lock"),
             "GATE_LOG_DIR": str(self.dir / "logs"),
             "CARGO_TARGET_DIR": str(self.dir / "target"),
+            "GATE_NO_CAFFEINATE": "1",
         }
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def gate(self, *args, fail=None, diff=None):
-        env = dict(self.env, **({"STUB_FAIL": fail} if fail else {}), **({"STUB_DIFF": diff} if diff else {}))
-        return subprocess.run([str(GATE), *args], cwd=ROOT, env=env, capture_output=True, text=True)
+    def _build_env(self, fail=None, diff=None, extra_env=None):
+        env = dict(self.env)
+        if fail:
+            env["STUB_FAIL"] = fail
+        if diff:
+            env["STUB_DIFF"] = diff
+        if extra_env:
+            for key, value in extra_env.items():
+                if value is None:
+                    env.pop(key, None)
+                else:
+                    env[key] = value
+        return env
+
+    def gate(self, *args, fail=None, diff=None, env=None):
+        return subprocess.run(
+            [str(GATE), *args],
+            cwd=ROOT,
+            env=self._build_env(fail=fail, diff=diff, extra_env=env),
+            capture_output=True,
+            text=True,
+        )
+
+    def _run_gate_with_pid(self, *args, fail=None, diff=None, env=None):
+        proc = subprocess.Popen(
+            [str(GATE), *args],
+            cwd=ROOT,
+            env=self._build_env(fail=fail, diff=diff, extra_env=env),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        stdout, stderr = proc.communicate()
+        return proc.pid, proc.returncode, stdout, stderr
 
     def calls(self):
-        return (self.dir / "calls").read_text().splitlines()
+        log = self.dir / "calls"
+        return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+    def argv_calls(self, path=None):
+        log = path or (self.dir / "argv.log")
+        if not log.exists():
+            return []
+        entries = []
+        for line in log.read_text(encoding="utf-8").splitlines():
+            parts = line.split("\x1f")
+            argc = int(parts[0])
+            argv = parts[1:]
+            self.assertEqual(len(argv), argc + 1, f"malformed argv entry: {line!r}")
+            entries.append(argv)
+        return entries
+
+    def _clear_logs(self):
+        for name in ("calls", "argv.log"):
+            p = self.dir / name
+            if p.exists():
+                p.unlink()
+
+    def _parse_cargo_clean_argv(self, argv):
+        self.assertEqual(argv[:2], ["cargo", "clean"], argv)
+        crates = []
+        target_dirs = []
+        i = 2
+        while i < len(argv):
+            if argv[i] == "-p" and i + 1 < len(argv):
+                crates.append(argv[i + 1])
+                i += 2
+            elif argv[i] == "--target-dir" and i + 1 < len(argv):
+                target_dirs.append(argv[i + 1])
+                i += 2
+            elif argv[i] in ("--locked", "-q", "--quiet"):
+                i += 1
+            else:
+                self.fail(f"unexpected cargo clean argument in {argv!r}")
+        return crates, target_dirs
 
     def test_full_green_reports_every_step_and_frees_the_slot(self):
         result = self.gate("full")
@@ -308,6 +409,179 @@ class GateTest(unittest.TestCase):
             ("reliability", None, False, {"min_coverage_percent": 70.0}),
         ]
         self.assertEqual(actual, expected)
+
+    def test_shared_target_dir_cleans_manifest_dir_crates_on_worktree_switch(self):
+        """SPEC: P1 — Switching worktrees cleans only CARGO_MANIFEST_DIR crates once."""
+        deps_dir = self.dir / "target" / "debug" / "deps"
+        deps_dir.mkdir(parents=True)
+        stamp = self.dir / "target" / ".svelo-worktree-root"
+        stamp.write_text("/tmp/deleted-other-worktree\n", encoding="utf-8")
+
+        first = self.gate("rdeps-lib", "integ/x")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        clean_argvs = [a for a in self.argv_calls() if a[:2] == ["cargo", "clean"]]
+        self.assertEqual(len(clean_argvs), 1, self.argv_calls())
+        cleaned_crates, target_dirs = self._parse_cargo_clean_argv(clean_argvs[0])
+        self.assertEqual(sorted(cleaned_crates), EXPECTED_MANIFEST_DIR_CRATES)
+        self.assertNotIn("svelo-desktop-ui", cleaned_crates)
+        self.assertEqual(target_dirs, [str(self.dir / "target")])
+        self.assertEqual(stamp.read_text(encoding="utf-8").strip(), str(ROOT.resolve()))
+
+        self._clear_logs()
+        second = self.gate("rdeps-lib", "integ/x")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual([a for a in self.argv_calls() if a[:2] == ["cargo", "clean"]], [])
+
+        # Fail-closed when cargo clean fails: do not advance the worktree stamp or run fmt.
+        stamp.write_text("/tmp/deleted-other-worktree\n", encoding="utf-8")
+        self._clear_logs()
+        failed_clean = self.gate("rdeps-lib", "integ/x", fail="cargo clean")
+        self.assertEqual(failed_clean.returncode, 2, failed_clean.stdout + failed_clean.stderr)
+        self.assertNotIn("fmt=", failed_clean.stdout)
+        self.assertEqual(stamp.read_text(encoding="utf-8").strip(), "/tmp/deleted-other-worktree")
+        self.assertEqual(list(self.dir.glob("lock.*")), [])
+
+    def test_shared_target_dir_preserves_spaces_and_special_chars_in_argv(self):
+        """SPEC: P1 — Target paths with spaces/glob chars stay a single --target-dir argv entry."""
+        spaced_target = self.dir / "my target dir [1]"
+        (spaced_target / "debug" / "deps").mkdir(parents=True)
+        stamp = spaced_target / ".svelo-worktree-root"
+        stamp.write_text("/tmp/other worktree [old]\n", encoding="utf-8")
+
+        result = self.gate("rdeps-lib", "integ/x", env={"CARGO_TARGET_DIR": str(spaced_target)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        clean_argvs = [a for a in self.argv_calls() if a[:2] == ["cargo", "clean"]]
+        self.assertEqual(len(clean_argvs), 1, self.argv_calls())
+        cleaned_crates, target_dirs = self._parse_cargo_clean_argv(clean_argvs[0])
+        self.assertEqual(sorted(cleaned_crates), EXPECTED_MANIFEST_DIR_CRATES)
+        self.assertEqual(target_dirs, [str(spaced_target)])
+        self.assertEqual(stamp.read_text(encoding="utf-8").strip(), str(ROOT.resolve()))
+
+        self._clear_logs()
+        second = self.gate("rdeps-lib", "integ/x", env={"CARGO_TARGET_DIR": str(spaced_target)})
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual([a for a in self.argv_calls() if a[:2] == ["cargo", "clean"]], [])
+
+    def test_toolchain_check_caches_on_matching_rustc_and_skips_stamp_on_failure(self):
+        """SPEC: P2 — toolchain-check caches by rustc --version, skips stamp on failure, full updates it."""
+        stamp = self.git_common / ".svelo-clippy-all-rustc"
+        clippy_cmd = "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings"
+        self.assertFalse(stamp.exists())
+
+        # (a) Cold / cache miss runs --all-features clippy and writes rustc --version stamp.
+        miss = self.gate("toolchain-check", env={"STUB_RUSTC_VERSION": "rustc 1.101.0 (test)"})
+        self.assertEqual(miss.returncode, 0, miss.stdout + miss.stderr)
+        self.assertRegex(miss.stdout, r"(?m)^toolchain-clippy=0 ")
+        self.assertNotIn("fmt=", miss.stdout)
+        self.assertIn(clippy_cmd, self.calls())
+        self.assertTrue(stamp.is_file())
+        self.assertEqual(stamp.read_text(encoding="utf-8").strip(), "rustc 1.101.0 (test)")
+        self.assertEqual(list(self.dir.glob("lock.*")), [])
+
+        # (b) Second run with matching rustc --version hits cache without invoking cargo clippy.
+        self._clear_logs()
+        hit = self.gate("toolchain-check", env={"STUB_RUSTC_VERSION": "rustc 1.101.0 (test)"})
+        self.assertEqual(hit.returncode, 0, hit.stdout + hit.stderr)
+        self.assertRegex(hit.stdout, r"(?m)^toolchain-clippy=0 ")
+        self.assertFalse(any(c.startswith("cargo clippy") for c in self.calls()), self.calls())
+        self.assertEqual(list(self.dir.glob("lock.*")), [])
+
+        # (c) Failing clippy on toolchain upgrade exits non-zero and preserves previous stamp.
+        self._clear_logs()
+        red_upgrade = self.gate(
+            "toolchain-check",
+            fail="cargo clippy",
+            env={"STUB_RUSTC_VERSION": "rustc 1.102.0 (test)"},
+        )
+        self.assertEqual(red_upgrade.returncode, 1, red_upgrade.stdout + red_upgrade.stderr)
+        self.assertRegex(red_upgrade.stdout, r"(?m)^toolchain-clippy=1 ")
+        self.assertIn(clippy_cmd, self.calls())
+        self.assertEqual(stamp.read_text(encoding="utf-8").strip(), "rustc 1.101.0 (test)")
+
+        # Failing clippy without an existing stamp does not create one.
+        stamp.unlink()
+        self._clear_logs()
+        red_cold = self.gate(
+            "toolchain-check",
+            fail="cargo clippy",
+            env={"STUB_RUSTC_VERSION": "rustc 1.102.0 (test)"},
+        )
+        self.assertEqual(red_cold.returncode, 1, red_cold.stdout + red_cold.stderr)
+        self.assertFalse(stamp.exists())
+
+        # (d) gate.sh full skips stamp on failing clippy and writes stamp on green clippy.
+        self._clear_logs()
+        full_red = self.gate("full", fail="cargo clippy", env={"STUB_RUSTC_VERSION": "rustc 1.102.0 (test)"})
+        self.assertEqual(full_red.returncode, 1, full_red.stdout + full_red.stderr)
+        self.assertFalse(stamp.exists())
+
+        self._clear_logs()
+        full_green = self.gate("full", env={"STUB_RUSTC_VERSION": "rustc 1.102.0 (test)"})
+        self.assertEqual(full_green.returncode, 0, full_green.stdout + full_green.stderr)
+        self.assertTrue(stamp.is_file())
+        self.assertEqual(stamp.read_text(encoding="utf-8").strip(), "rustc 1.102.0 (test)")
+
+        # Subsequent toolchain-check with the same rustc version now hits the cache written by full.
+        self._clear_logs()
+        post_full_hit = self.gate("toolchain-check", env={"STUB_RUSTC_VERSION": "rustc 1.102.0 (test)"})
+        self.assertEqual(post_full_hit.returncode, 0, post_full_hit.stdout + post_full_hit.stderr)
+        self.assertFalse(any(c.startswith("cargo clippy") for c in self.calls()), self.calls())
+
+    def test_caffeinate_opt_out_and_pid_bound_invocation(self):
+        """SPEC: P4 — gate.sh runs caffeinate -i -w <pid> unless GATE_NO_CAFFEINATE=1."""
+        opt_out_log = self.dir / "caffeinate-opt-out.argv"
+        _, rc, out, err = self._run_gate_with_pid(
+            "rdeps-lib",
+            "integ/x",
+            env={"GATE_NO_CAFFEINATE": "1", "CAFFEINATE_LOG": str(opt_out_log)},
+        )
+        self.assertEqual(rc, 0, out + err)
+        time.sleep(0.05)
+        self.assertEqual(self.argv_calls(opt_out_log), [])
+
+        for label, flag in (("unset", None), ("0", "0")):
+            log = self.dir / f"caffeinate-{label}.argv"
+            pid, rc, out, err = self._run_gate_with_pid(
+                "rdeps-lib",
+                "integ/x",
+                env={"GATE_NO_CAFFEINATE": flag, "CAFFEINATE_LOG": str(log)},
+            )
+            self.assertEqual(rc, 0, out + err)
+            deadline = time.monotonic() + 1.0
+            entries = self.argv_calls(log)
+            while not entries and time.monotonic() < deadline:
+                time.sleep(0.01)
+                entries = self.argv_calls(log)
+            self.assertEqual(
+                len(entries),
+                1,
+                f"expected caffeinate -i -w {pid} when GATE_NO_CAFFEINATE={label}, got {entries}",
+            )
+            self.assertEqual(entries[0], ["caffeinate", "-i", "-w", str(pid)])
+            self.assertRegex(entries[0][3], r"^\d+\Z")
+
+    def test_shared_target_dir_cleans_on_cargo_101_debug_build_layout_without_deps(self):
+        """SPEC: P1 — Cargo 1.101 debug/build layout without debug/deps triggers stale crate clean."""
+        build_dir = self.dir / "target" / "debug" / "build"
+        build_dir.mkdir(parents=True)
+        self.assertFalse((self.dir / "target" / "debug" / "deps").exists())
+        stamp = self.dir / "target" / ".svelo-worktree-root"
+        stamp.write_text("/tmp/deleted-other-worktree\n", encoding="utf-8")
+
+        first = self.gate("rdeps-lib", "integ/x")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        clean_argvs = [a for a in self.argv_calls() if a[:2] == ["cargo", "clean"]]
+        self.assertEqual(len(clean_argvs), 1, self.argv_calls())
+        cleaned_crates, target_dirs = self._parse_cargo_clean_argv(clean_argvs[0])
+        self.assertEqual(sorted(cleaned_crates), EXPECTED_MANIFEST_DIR_CRATES)
+        self.assertNotIn("svelo-desktop-ui", cleaned_crates)
+        self.assertEqual(target_dirs, [str(self.dir / "target")])
+        self.assertEqual(stamp.read_text(encoding="utf-8").strip(), str(ROOT.resolve()))
+
+        self._clear_logs()
+        second = self.gate("rdeps-lib", "integ/x")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual([a for a in self.argv_calls() if a[:2] == ["cargo", "clean"]], [])
 
 
 if __name__ == "__main__":
