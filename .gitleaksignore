@@ -1,0 +1,6 @@
+# Verified false positives in Git history (audited, no real credentials):
+# Slint UI setting label keys ("max_p95_latency_ms", "max_bus_factor_1_hotspots")
+8394627365b672b6d23b25e9c844fbb08ffb3541:crates/svelo-desktop-ui/ui/settings_parts.slint:generic-api-key:196
+8394627365b672b6d23b25e9c844fbb08ffb3541:crates/svelo-desktop-ui/ui/settings_parts.slint:generic-api-key:199
+# Synthetic unit-test fixture (`curl ... -u admin:pw ... http://es/a`)
+e0ecefb9c8916402894eb8d7217143b5ea113667:crates/svelo-search/src/sources/http_parse_tests.rs:curl-auth-user:131
