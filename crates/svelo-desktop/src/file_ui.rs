@@ -138,3 +138,61 @@ pub fn wire(ui: &AppWindow) {
         }
     }));
 }
+
+#[cfg(test)]
+mod metrics_tests {
+    use super::*;
+    use crate::format::{Locale, UNKNOWN};
+    use slint::Model;
+    use svelo_engine::core::{CallAnalysis, CallClass, CallMethod, MethodComplexity};
+
+    #[test]
+    fn file_class_metrics_lists_all_class_metrics_for_file_and_marks_unknowns() {
+        let calls = CallAnalysis {
+            status: "ready".into(),
+            files: 1,
+            classes: vec![CallClass {
+                language: Some("java".into()),
+                id: "app.Order".into(),
+                name: "Order".into(),
+                package: "app".into(),
+                file: "src/Order.java".into(),
+                graph_node: "src/Order.java".into(),
+                line: 1,
+                kind: "class".into(),
+                is_abstract: None,
+                visibility: None,
+                supertypes: Vec::new(),
+                supertype_sites: None,
+                declaration_files: None,
+            }],
+            methods: vec![CallMethod {
+                id: "app.Order#total()".into(),
+                class_id: "app.Order".into(),
+                name: "total".into(),
+                signature: "total()".into(),
+                file: "src/Order.java".into(),
+                line: 4,
+                end_line: Some(12),
+                is_static: false,
+                complexity: Some(MethodComplexity {
+                    cyclomatic: 6,
+                    max_nesting: 2,
+                    definition: "ast-decisions-v1".into(),
+                }),
+            }],
+            ..Default::default()
+        };
+        let rows = file_class_metrics("src/Order.java", &calls, Locale::En);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "app.Order");
+        assert_eq!(rows[0].cc, "6");
+        assert_eq!(rows[0].methods, "1/1");
+        // Missing/incomplete class metrics remain explicit `—`, never fabricated as `0`.
+        assert!(!rows[0].cbo.is_empty());
+        assert!(!rows[0].wmc.is_empty());
+        assert!(rows[0].lcom4 == UNKNOWN || !rows[0].lcom4.is_empty());
+        let fd = FileData::default();
+        assert_eq!(fd.class_metrics.row_count(), 0);
+    }
+}

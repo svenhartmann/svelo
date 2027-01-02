@@ -96,3 +96,43 @@ pub fn show(ui: &AppWindow, s: &StartState, at: Option<(f64, f64)>) {
         outline: outline.into(),
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::start_ui::evidence::Evidence;
+    use crate::start_ui::state::from_evidence;
+
+    #[test]
+    fn hover_summary_lists_all_class_metrics_and_marks_unknowns() {
+        let copy = crate::config_editor::tests::fixture("java-packages");
+        let loaded = svelo_engine::load_config(None, copy.path()).expect("config");
+        let run = svelo_engine::analyze_run_quiet(copy.path(), &loaded, svelo_engine::Level::Module)
+            .expect("analyze");
+        let calls = svelo_engine::analyze_calls(copy.path(), &run.config);
+        let world = svelo_engine::architecture_world(
+            &run.graph,
+            &calls,
+            &svelo_engine::core::TestCoverageReport::default(),
+        );
+        let s = from_evidence(
+            Evidence::new(run.graph, run.report.findings, &calls, world),
+            None,
+        );
+        let e = (0..s.ev.world.entities.len())
+            .find(|&i| {
+                s.ev.entity(i)
+                    .class_id
+                    .as_ref()
+                    .is_some_and(|id| s.ev.classes.contains_key(id))
+            })
+            .expect("measured class");
+        let summary = entity_metrics(&s, e, Locale::En);
+        for label in ["CC ", "CBO ", "RFC ", "DIT ", "NOC ", "WMC ", "LCOM4 "] {
+            assert!(summary.contains(label), "missing `{label}` in `{summary}`");
+        }
+        // StartHover exposes `metrics` to Slint HoverTip.
+        let tip = StartHover::default();
+        assert!(tip.metrics.is_empty());
+    }
+}

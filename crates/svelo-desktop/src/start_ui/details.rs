@@ -302,3 +302,65 @@ fn evidence(out: &mut Vec<StartLine>, s: &StartState, sel: &Selection) {
         out.push(line(kind::MORE, "", "", ""));
     }
 }
+
+#[cfg(test)]
+mod metrics_tests {
+    use super::*;
+    use crate::start_ui::evidence::Evidence;
+    use crate::start_ui::state::from_evidence;
+    use slint::Model;
+
+    #[test]
+    fn opened_class_shows_all_metrics_in_problems_and_coverage_lenses() {
+        let copy = crate::config_editor::tests::fixture("java-packages");
+        let loaded = svelo_engine::load_config(None, copy.path()).expect("config");
+        let run = svelo_engine::analyze_run_quiet(copy.path(), &loaded, svelo_engine::Level::Module)
+            .expect("analyze");
+        let calls = svelo_engine::analyze_calls(copy.path(), &run.config);
+        let world = svelo_engine::architecture_world(
+            &run.graph,
+            &calls,
+            &svelo_engine::core::TestCoverageReport::default(),
+        );
+        let mut s = from_evidence(
+            Evidence::new(run.graph, run.report.findings, &calls, world),
+            None,
+        );
+        let e = (0..s.ev.world.entities.len())
+            .find(|&i| {
+                s.ev.entity(i)
+                    .class_id
+                    .as_ref()
+                    .is_some_and(|id| s.ev.classes.contains_key(id))
+            })
+            .expect("measured class");
+        let area = s
+            .scope
+            .areas
+            .iter()
+            .position(|a| a.entities.contains(&e))
+            .expect("area");
+        s.select(Selection {
+            area,
+            entity: Some(e),
+            members: None,
+        });
+        for lens in [Lens::Problems, Lens::Coverage] {
+            s.set_lens(lens);
+            let mut m = StartModel::default();
+            fill(&mut m, &s, Locale::En);
+            let kinds: Vec<i32> = m.detail_lines.iter().map(|r| r.kind).collect();
+            for req in [
+                kind::MAX_CC,
+                kind::OTHER_METRICS,
+                kind::KPI_ROW,
+                kind::METHODS,
+            ] {
+                assert!(
+                    kinds.contains(&req),
+                    "lens {lens:?} missing detail line kind {req}: {kinds:?}"
+                );
+            }
+        }
+    }
+}

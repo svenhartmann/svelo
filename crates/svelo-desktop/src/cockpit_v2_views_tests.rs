@@ -301,3 +301,30 @@ fn r4_matrix_view_adopts_start_dsm_heatmap_aesthetics_and_compact_square_mode() 
         );
     }
 }
+
+// SPEC: R4
+#[test]
+fn r4_hover_tip_and_file_view_render_all_class_metrics() {
+    let start_data = ui_file("ui/start_data.slint");
+    assert!(
+        start_data.contains("metrics: string"),
+        "start_data.slint StartHover missing `metrics: string`"
+    );
+    let start_world = ui_file("ui/start_world.slint");
+    assert!(
+        start_world.contains("hover.metrics"),
+        "start_world.slint HoverTip must render `hover.metrics`"
+    );
+    let file_view = ui_file("ui/file_view.slint");
+    for token in [
+        "export struct FileClassMetric",
+        "class-metrics: [FileClassMetric]",
+        "Theme.surface-card",
+        "@tr(\"Class metrics\")",
+    ] {
+        assert!(
+            file_view.contains(token),
+            "file_view.slint missing `{token}`"
+        );
+    }
+}
