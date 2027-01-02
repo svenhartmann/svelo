@@ -119,17 +119,34 @@ component Pill inherits Rectangle {
 
 component ChainTable inherits VerticalLayout {
     in property <[EsDetailRow]> rows;
-    spacing: 4px;
-    for r in rows: HorizontalLayout {
-        spacing: 8px;
-        Note { text: r.stage == 0 ? @tr("Char filter") : r.stage == 1 ? @tr("Tokenizer") : @tr("Filter {0}", r.n); width: 80px; }
-        VerticalLayout {
+    spacing: 6px;
+    for r in rows: Rectangle {
+        property <length> col-x: 88px;
+        height: max(stage-lbl.preferred-height, body.preferred-height);
+        stage-lbl := Note {
+            x: 0px;
+            y: 2px;
+            width: 80px;
+            text: r.stage == 0 ? @tr("Char filter") : r.stage == 1 ? @tr("Tokenizer") : @tr("Filter {0}", r.n);
+        }
+        body := VerticalLayout {
+            x: parent.col-x;
+            y: 0px;
+            width: max(80px, parent.width - parent.col-x);
             spacing: 2px;
-            horizontal-stretch: 1;
             HorizontalLayout { alignment: start; Pill { item: r; } }
-            if r.class == 1: Note { text: @tr("built in"); }
-            if r.class == 2: Note { text: @tr("not declared (plugin or Elasticsearch default)"); }
-            if r.class == 0 && r.params != "": Mono { text: r.params; }
+            if r.class == 1: Rectangle {
+                height: built.preferred-height;
+                built := Note { width: parent.width; text: @tr("built in"); }
+            }
+            if r.class == 2: Rectangle {
+                height: undecl.preferred-height;
+                undecl := Note { width: parent.width; text: @tr("not declared (plugin or Elasticsearch default)"); }
+            }
+            if r.class == 0 && r.params != "": Rectangle {
+                height: pm.preferred-height;
+                pm := Mono { width: parent.width; text: r.params; }
+            }
         }
     }
 }
@@ -141,13 +158,21 @@ component FieldTree inherits VerticalLayout {
     callback select(string);
     spacing: 2px;
     for f in fields: Rectangle {
-        height: row.preferred-height + 2px;
+        property <length> indent: f.depth * 12px;
+        height: max(fn-lbl.preferred-height, fk-lbl.preferred-height) + 2px;
         background: f.selected ? Theme.accent.with-alpha(0.25) : transparent;
-        row := HorizontalLayout {
-            spacing: 8px;
-            padding-left: f.depth * 12px;
-            Mono { text: f.name; width: 170px - f.depth * 12px; }
-            Mono { text: f.kind + (f.analysis != "" ? " · " + f.analysis : ""); color: Theme.text; horizontal-stretch: 1; }
+        fn-lbl := Mono {
+            x: parent.indent;
+            y: 1px;
+            width: max(40px, 170px - parent.indent);
+            text: f.name;
+        }
+        fk-lbl := Mono {
+            x: 178px;
+            y: 1px;
+            width: max(60px, parent.width - 178px);
+            text: f.kind + (f.analysis != "" ? " · " + f.analysis : "");
+            color: Theme.text;
         }
         TouchArea {
             mouse-cursor: pointer;
@@ -159,15 +184,20 @@ component FieldTree inherits VerticalLayout {
 
 component Pairs inherits VerticalLayout {
     in property <[EsDetailPair]> items;
-    spacing: 2px;
+    spacing: 4px;
     if items.length == 0: Note { text: @tr("none"); }
     for p in items: VerticalLayout {
-        HorizontalLayout {
-            spacing: 8px;
-            Note { text: p.key; width: 170px; }
-            Mono { text: p.value; horizontal-stretch: 1; }
+        spacing: 2px;
+        Rectangle {
+            property <length> col-x: 136px;
+            height: max(k.preferred-height, v.preferred-height);
+            k := Note { x: 0px; y: 0px; width: 128px; text: p.key; }
+            v := Mono { x: parent.col-x; y: 0px; width: max(80px, parent.width - parent.col-x); text: p.value; }
         }
-        if p.key == "synonyms_path" || p.key == "stopwords_path": Note { text: @tr("The file lies on the Elasticsearch nodes; its content cannot be read statically."); }
+        if p.key == "synonyms_path" || p.key == "stopwords_path": Rectangle {
+            height: path-note.preferred-height;
+            path-note := Note { width: parent.width; text: @tr("The file lies on the Elasticsearch nodes; its content cannot be read statically."); }
+        }
     }
 }
 
@@ -178,17 +208,19 @@ export component EsClassDetails inherits Rectangle {
     // The path of a field in the tree.
     callback select-field(string);
     background: Theme.panel;
-    ScrollView {
-        VerticalLayout {
+    sv := ScrollView {
+        content-height: column.preferred-height;
+        column := VerticalLayout {
+            width: sv.visible-width;
             padding: 8px;
             spacing: 6px;
             alignment: start;
             Heading { text: details.head.title; }
             if details.head.subtitle != "": Note { text: details.head.subtitle; }
-            if details.head.location != "": HorizontalLayout {
-                spacing: 8px;
-                Note { text: @tr("Declaration"); width: 110px; }
-                Mono { text: details.head.location; horizontal-stretch: 1; }
+            if details.head.location != "": Rectangle {
+                height: max(decl-k.preferred-height, decl-v.preferred-height);
+                decl-k := Note { x: 0px; y: 0px; width: 102px; text: @tr("Declaration"); }
+                decl-v := Mono { x: 110px; y: 0px; width: max(80px, parent.width - 110px); text: details.head.location; }
             }
 
             if details.mode == 0 || details.mode == 3: VerticalLayout {

@@ -229,6 +229,111 @@ fn the_hint_box_has_a_dashed_frame() {
     );
 }
 
+fn diff_y_bounds(
+    a: &[PremultipliedRgbaColor],
+    b: &[PremultipliedRgbaColor],
+) -> Option<(usize, usize)> {
+    let mut top = usize::MAX;
+    let mut bot = 0usize;
+    for y in 0..H {
+        for x in 0..W {
+            let i = y * W + x;
+            if key(&a[i]) != key(&b[i]) {
+                top = top.min(y);
+                bot = bot.max(y);
+            }
+        }
+    }
+    (top <= bot).then_some((top, bot))
+}
+
+const LONG_STOPS: &str = "a, an, and, are, as, at, be, but, by, for, if, in, into, is, it, no, not, of, on, or, such, that, the, their, then, there, these, they, this, to, was, will, with, who, what, when, where, why, how";
+const LONG_STOPS_TAIL: &str = "a, an, and, are, as, at, be, but, by, for, if, in, into, is, it, no, not, of, on, or, such, that, the, their, then, there, these, they, this, to, was, will, with, who, what, when, where, why, ZZZ";
+
+fn test_page() -> (Rc<MinimalSoftwareWindow>, Page) {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    window.set_size(PhysicalSize::new(W as u32, H as u32));
+    slint::platform::set_platform(Box::new(Pixels(window.clone()))).ok();
+    let page = Page::new().expect("component");
+    page.show().expect("show");
+    (window, page)
+}
+
+#[test]
+fn wrapped_params_do_not_overlap_used_by() {
+    let (window, page) = test_page();
+    let make = |val: &'static str, used: &'static str| EsDetails {
+        mode: 1,
+        head: EsDetailHead {
+            title: s("stop_filter"),
+            ..Default::default()
+        },
+        params: model(vec![EsDetailPair {
+            key: s("stopwords"),
+            value: s(val),
+        }]),
+        used_by: model(vec![s(used)]),
+        ..Default::default()
+    };
+    page.set_details(make(LONG_STOPS, "analyzer:english_bigrams"));
+    let img_a = frame(&window);
+    page.set_details(make(LONG_STOPS_TAIL, "analyzer:english_bigrams"));
+    let img_tail = frame(&window);
+    page.set_details(make(LONG_STOPS, "ZZZZZZZZZZZZZZZZZZZZZZZZ"));
+    let img_used = frame(&window);
+
+    let (_, params_bottom) =
+        diff_y_bounds(&img_a, &img_tail).expect("last word of stopwords renders ink");
+    let (used_top, _) = diff_y_bounds(&img_a, &img_used).expect("used_by row renders ink");
+    assert!(
+        used_top > params_bottom + 12,
+        "Used by (top y={used_top}) overlaps wrapped stopwords tail (bottom y={params_bottom})"
+    );
+}
+
+#[test]
+fn wrapped_chain_params_do_not_overlap_next_row() {
+    let (window, page) = test_page();
+    let make = |params: &'static str, chip2: &'static str| EsDetails {
+        mode: 1,
+        head: EsDetailHead {
+            title: s("url"),
+            ..Default::default()
+        },
+        chain: model(vec![
+            EsDetailRow {
+                stage: 2,
+                n: 1,
+                chip: s("english_stop_url"),
+                class: 0,
+                params: s(params),
+            },
+            EsDetailRow {
+                stage: 2,
+                n: 2,
+                chip: s(chip2),
+                class: 0,
+                params: s("language = english"),
+            },
+        ]),
+        ..Default::default()
+    };
+    page.set_details(make(LONG_STOPS, "english_stemmer"));
+    let img_a = frame(&window);
+    page.set_details(make(LONG_STOPS_TAIL, "english_stemmer"));
+    let img_tail = frame(&window);
+    page.set_details(make(LONG_STOPS, "ZZZZZZZZZZZZZZZ"));
+    let img_next = frame(&window);
+
+    let (_, row1_bottom) =
+        diff_y_bounds(&img_a, &img_tail).expect("last word of Filter 1 params renders ink");
+    let (row2_top, _) = diff_y_bounds(&img_a, &img_next).expect("Filter 2 chip renders ink");
+    assert!(
+        row2_top > row1_bottom,
+        "Filter 2 (top y={row2_top}) overlaps wrapped Filter 1 params tail (bottom y={row1_bottom})"
+    );
+}
+
 fn tr_texts(slint: &str) -> Vec<String> {
     slint
         .split("@tr(\"")
