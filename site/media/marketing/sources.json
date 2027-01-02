@@ -1,6 +1,6 @@
 {
-  "capture_date": "2026-12-20",
-  "svelo_source_commit": "a4bc1f5a0616dc9cfa7dcc2d43fda0c5283451af",
+  "capture_date": "2027-01-02",
+  "svelo_source_commit": "e294d27867a1f73300f79e265a9c4a13055ea1f1",
   "projects": [
     {
       "id": "commons-collections",

@@ -58,7 +58,8 @@ def capture(app, checkout, output, env, timeout):
         # A program that exits successfully without a PNG must not reuse a stale file.
         temporary = Path(cfg) / "capture.png"
         environment = {**os.environ, "SVELO_DESKTOP_CONFIG_DIR": cfg,
-                       "SVELO_DESKTOP_LANG": "en", "SVELO_DESKTOP_SNAPSHOT_MS": "1500",
+                       "SVELO_DESKTOP_LANG": "en", "SVELO_DESKTOP_THEME": "cockpit-light",
+                       "SVELO_DESKTOP_SNAPSHOT_MS": "3000",
                        "SVELO_DESKTOP_SIZE": "1480x920",
                        "SVELO_DESKTOP_SNAPSHOT": str(temporary), **env}
         # No external project compiler and no Helm/Kustomize rendering opt-in.

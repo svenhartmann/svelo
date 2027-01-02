@@ -42,6 +42,8 @@ class Gallery(HTMLParser):
             if url.scheme:
                 assert url.scheme == "https"
             elif url.path:
+                if url.path.startswith("@@") and url.path.endswith("@@"):
+                    continue
                 assert not url.path.startswith("/")
                 destination = (self.path.parent / url.path).resolve()
                 assert destination.is_relative_to(SITE)

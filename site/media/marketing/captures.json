@@ -255,6 +255,7 @@
     "project": "commons-collections",
     "view": "graph before simulation",
     "environment": {
+      "SVELO_DESKTOP_THEME": "cockpit-dark",
       "SVELO_DESKTOP_TAB": "graph",
       "SVELO_DESKTOP_OPEN": "org/apache/commons/collections4",
       "SVELO_DESKTOP_SIM": "explorer:1"
@@ -267,6 +268,7 @@
     "project": "commons-collections",
     "view": "graph with simulated edge cut",
     "environment": {
+      "SVELO_DESKTOP_THEME": "cockpit-dark",
       "SVELO_DESKTOP_TAB": "graph",
       "SVELO_DESKTOP_OPEN": "org/apache/commons/collections4",
       "SVELO_DESKTOP_SIM": "toggle,plan:org/apache/commons/collections4/comparators>org/apache/commons/collections4/ComparatorUtils.java,confirm,explorer:1"

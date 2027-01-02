@@ -1,6 +1,6 @@
 {
-  "capture_date": "2026-12-20",
-  "svelo_source_commit": "a4bc1f5a0616dc9cfa7dcc2d43fda0c5283451af",
+  "capture_date": "2027-01-02",
+  "svelo_source_commit": "9978c7e8181b7ab963619cd7c5443dd0d38db36e",
   "projects": [
     {
       "id": "commons-collections",
@@ -283,7 +283,7 @@
       "asset": "assets/marketing/kafka-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "0504f5b0f640fff15649e6ae46666a07854abb2a2cee045405fb90d97ab04066"
+      "sha256": "57fd4befbe756073e6ab5b615e7cd64c7bf5ead5b93eaab91fe66216fc33116a"
     },
     {
       "id": "kafka-matrix",
@@ -296,7 +296,7 @@
       "asset": "assets/marketing/kafka-matrix.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "a69b52a0fdf9988f89fb8c6a60220ab2549281c2a4f5830994b3c90218bba9f4"
+      "sha256": "57044e7844fdab54e6a7d644ced84b721bdc47b35b70579a817f1d37132196ab"
     },
     {
       "id": "eshop-world",
@@ -310,7 +310,7 @@
       "asset": "assets/marketing/eshop-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "0f000115e86501e381de08eb443e8cecce0e7c4b46690327414fdc22bc2a768f"
+      "sha256": "d5ca7179d234b615bd2212a1943f303a08c5a9c4d746f73797ad784b5f6dc577"
     },
     {
       "id": "eshop-matrix",
@@ -323,7 +323,7 @@
       "asset": "assets/marketing/eshop-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "b73f6d9139d92eb7e6abe2bc0ed542924004da6300d6c09f58c9b6ea7e90b284"
+      "sha256": "c72d43cba3f96dcee0717acdba28aef3cfc241f0cf8b6f545c18a668697e4ece"
     },
     {
       "id": "nest-world",
@@ -337,7 +337,7 @@
       "asset": "assets/marketing/nest-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "4089d08ea9babdf295a0b2899c0e1ab23590eb1f1f0c3af0a8bec4abd0e42001"
+      "sha256": "9b25652b54e07bd7db069343f947ce21d1af4ca40381e4b87bd13227476d3174"
     },
     {
       "id": "nest-matrix",
@@ -350,7 +350,7 @@
       "asset": "assets/marketing/nest-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "6f6d6337ec84e55d96bddb348fd8ce20ea07a7e27707e5b3b4395de153b71401"
+      "sha256": "9e17763f919559df42041babb599a50d30a3310e11707940b918f7e6edf33d13"
     },
     {
       "id": "prometheus-world",
@@ -364,7 +364,7 @@
       "asset": "assets/marketing/prometheus-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "b22ee0ef4642f4d40b747ebf3b9c1116951e125f0b7e30e1a7ab931d8db30340"
+      "sha256": "80f3aec95e26abb4e1ad60061943f7d8b3916dd337311745c6690232fcbcb90d"
     },
     {
       "id": "prometheus-matrix",
@@ -377,7 +377,7 @@
       "asset": "assets/marketing/prometheus-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "f9fffb5526d35b05e9bb23776d0a012d9f07b528b92e68c21139ab1ded4db262"
+      "sha256": "ce577c78e6b0f23e7656a78a711bcdcbbc5f2009d4f622cfbde39e660ee849af"
     },
     {
       "id": "ripgrep-world",
@@ -391,7 +391,7 @@
       "asset": "assets/marketing/ripgrep-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "28abc7f4f200d2e566d4705ceb0e5a7cd1af515d60049852fc4ca1e67a917e31"
+      "sha256": "ae5094213722179b5b1eee52e2967d97cfd78d08e74bf0361bbb9da858e38d2c"
     },
     {
       "id": "ripgrep-matrix",
@@ -404,7 +404,7 @@
       "asset": "assets/marketing/ripgrep-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "e76397ee3e4df1e9f56f4a9db9aba7a2527fbba2333d34b62da4f3951fb0a4f8"
+      "sha256": "851a58d5e09145ec1409c5a3bf2a6ad4d45bab3357bebd0e95bd661cb30c4377"
     },
     {
       "id": "django-world",
@@ -418,7 +418,7 @@
       "asset": "assets/marketing/django-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "ed06d08fae1a0d43bc3c66dae8315b7d5e7667464aa16c412c985b5fbceaba22"
+      "sha256": "e55289dbdf526880c825db126393ea67bff6d6ac30fcd77a6f47666383f9a772"
     },
     {
       "id": "django-matrix",
@@ -431,7 +431,7 @@
       "asset": "assets/marketing/django-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "9ceb0dad9465ae1f5c0b1d532314be24286047e4a5bed24adfd4e6ebc69391f8"
+      "sha256": "74b8efda0fdbb83df57c1ee5e61b0692d1e98a571ef8ae49f232557f7c2da1ca"
     },
     {
       "id": "symfony-world",
@@ -445,7 +445,7 @@
       "asset": "assets/marketing/symfony-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "7206831bd41a22f6135b287f31ad7a9784ea63305187965a975f120c6bcd4883"
+      "sha256": "8788bfe013107466e8621b3eb5af484667e1a65dc12e11b1699f7b8a27ca6871"
     },
     {
       "id": "symfony-matrix",
@@ -458,7 +458,7 @@
       "asset": "assets/marketing/symfony-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "be1f316120254e2a9e4bcb1953218afc2aa0a8c735945cb88d34967427a7bbda"
+      "sha256": "aea8038cde2a6a666a25305b3d48e941687208d5807f041cd60ea977c068d607"
     },
     {
       "id": "okhttp-world",
@@ -472,7 +472,7 @@
       "asset": "assets/marketing/okhttp-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "392e86428a0ce34aa145951743007d38db4c1cdd6103b4bbd1cb52d6b47f1fa9"
+      "sha256": "b41e7f37fce63141e0db46887d57c9715b2a252d65cb6e698cfe2131e92b4aed"
     },
     {
       "id": "okhttp-matrix",
@@ -485,7 +485,7 @@
       "asset": "assets/marketing/okhttp-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "0030444ad121cc1e652da7fdf8f95bebe3d3925e01534eddfeea1c03ec505730"
+      "sha256": "1024f4a7e193c518ebaafbf5e46ff59d46345b6a258fa86a3a701b84041a7373"
     },
     {
       "id": "leveldb-world",
@@ -499,7 +499,7 @@
       "asset": "assets/marketing/leveldb-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "68182bfc81a7bd6f8362f5df567a14310e33d6c532bc66df2ce8a56176c0e565"
+      "sha256": "8b578eb142815481246815f2795003030a33d5225213171613a083b91b63ba15"
     },
     {
       "id": "leveldb-matrix",
@@ -512,7 +512,7 @@
       "asset": "assets/marketing/leveldb-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "cd09e36f3143b2f6775f162cd0885051214dda70372a15f61d1db126225d5cfe"
+      "sha256": "ef773972642d17d6d011f404cbfd793e0cadab5d1f065b0612538c58ff533bd6"
     },
     {
       "id": "swift-nio-world",
@@ -526,7 +526,7 @@
       "asset": "assets/marketing/swift-nio-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "f05bf0887b6f74b215baaedadf38a3288bc6ea0abd8fdb5d8e7412250b9b6ff7"
+      "sha256": "997ca388b4eca0426ecf2e270f769ebb49b430e5bb30c740fe4b5075e745fc8e"
     },
     {
       "id": "swift-nio-matrix",
@@ -539,7 +539,7 @@
       "asset": "assets/marketing/swift-nio-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "1060555a3a30d2bd89198d333e908b31e0098b1342c31731c89df462882f93b4"
+      "sha256": "292c311cd9f281256172079290c495913dc719ab29b41b1147f22499bfce71df"
     },
     {
       "id": "mastodon-world",
@@ -553,7 +553,7 @@
       "asset": "assets/marketing/mastodon-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "71cc00d56d114639d17c4d37b1610deabcc8364f27bcda9f706acd9782961db2"
+      "sha256": "877f20a54e854b8b6dd7e22c3410b1342aa0fea1cd2ae915a724342e9d28c8c1"
     },
     {
       "id": "mastodon-matrix",
@@ -566,7 +566,7 @@
       "asset": "assets/marketing/mastodon-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "8a3193cb4f822bf8173a3a1a6b9a0d230cbb3fd083375775c945b51eccd2f12c"
+      "sha256": "bf9a9f966e0dd4c694b754b018496f128f647b632bb0776eb5860e0aede3024a"
     },
     {
       "id": "pekko-world",
@@ -580,7 +580,7 @@
       "asset": "assets/marketing/pekko-world.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "ac03cb47402751e5ba390985cc39471a20905cc80a92f9b52ba21f1ee42b9b37"
+      "sha256": "7cd975ded97cbd01bddd8c327670715bd384468f81f968449aeaca6d8603b1f5"
     },
     {
       "id": "pekko-matrix",
@@ -593,7 +593,7 @@
       "asset": "assets/marketing/pekko-matrix.png",
       "width": 2960,
       "height": 1200,
-      "sha256": "9eb75b105ce3f3f995f55c74d156fa25c79fa5076919655ac940d6917d99183f"
+      "sha256": "b000743fe17bf8525a8aaa30165d70b4c51be761da3e83e01116a3988b9cf7c5"
     },
     {
       "id": "boutique-services",
@@ -609,7 +609,7 @@
       "asset": "assets/marketing/boutique-services.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "303bd2d4cff429cecb8212f8889f7e4138cfd17ac81a7e2f4762495758be2d50"
+      "sha256": "8544ecf9044b40f9c5f1e1690fc9e96576a9ed555323c49f21d146a0883505b4"
     },
     {
       "id": "eshop-docs",
@@ -624,13 +624,14 @@
       "asset": "assets/marketing/eshop-docs.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "2b6cca0072c985c8484e39c7df4741b9c7e2fb0d119fc06260c0de8f579f285e"
+      "sha256": "e638f8d57f6a36aeb87d778d22a15c0a9f55694bab65d6a9b2db55e65469da69"
     },
     {
       "id": "commons-before",
       "project": "commons-collections",
       "view": "graph before simulation",
       "environment": {
+        "SVELO_DESKTOP_THEME": "cockpit-dark",
         "SVELO_DESKTOP_TAB": "graph",
         "SVELO_DESKTOP_OPEN": "org/apache/commons/collections4",
         "SVELO_DESKTOP_SIM": "explorer:1"
@@ -640,13 +641,14 @@
       "asset": "assets/marketing/commons-before.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "4c6c3e48656709308e97b91e136c4f52b53aba9330e6c164dbe5ae7c9dccfebb"
+      "sha256": "ad03469c809a9e40fd134969952ad58e0150836de87abe8f7d645ab4f625c19f"
     },
     {
       "id": "commons-after",
       "project": "commons-collections",
       "view": "graph with simulated edge cut",
       "environment": {
+        "SVELO_DESKTOP_THEME": "cockpit-dark",
         "SVELO_DESKTOP_TAB": "graph",
         "SVELO_DESKTOP_OPEN": "org/apache/commons/collections4",
         "SVELO_DESKTOP_SIM": "toggle,plan:org/apache/commons/collections4/comparators>org/apache/commons/collections4/ComparatorUtils.java,confirm,explorer:1"
@@ -656,7 +658,7 @@
       "asset": "assets/marketing/commons-after.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "6a18db7b13a5db6e95fe6ff7893bfb7ed0cabfc324ea71bfa31245993b4a5dc5"
+      "sha256": "2c1328e55e57ee72f7d2b0e4fe41106343eb94628cf94c336b2cd484e0fd06b5"
     },
     {
       "id": "petclinic-ci",
@@ -671,7 +673,7 @@
       "asset": "assets/marketing/petclinic-ci.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "b0b12d4b93101e39dcaf4495758287240b5eda545c86c25a7780f376c9881411"
+      "sha256": "5dbd5761f12b78d39a5fe48dc8b63f3af098969764a528e02920cc87b0798b51"
     },
     {
       "id": "boutique-datastore",
@@ -687,7 +689,7 @@
       "asset": "assets/marketing/boutique-datastore.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "371e52101739ebe9ecff1842828aa2a26f8c85e7c8d4fd63b5511adb67fab9c2"
+      "sha256": "8bd2ab47098ae900a1ff27df3e4c505abb2919c9cec28dfbbb2b21166f406f9b"
     },
     {
       "id": "es-filter-stop",
@@ -701,7 +703,7 @@
       "asset": "assets/marketing/es-filter-stop.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "5d0d694be81c7361622d92dea5264854178e7ff5217aadc41d38b597ea904e6d"
+      "sha256": "740154de8a9a89f4379a67603c767179cd3541048cafc294e87e2fabbc7a4137"
     },
     {
       "id": "es-tokenizer-pattern",
@@ -715,7 +717,7 @@
       "asset": "assets/marketing/es-tokenizer-pattern.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "3959a9bea7c7ab338e32b9700a10d1c18b53ff734d514cad009a55188279b2c4"
+      "sha256": "9739fafa1acaaf2a4e7c4b46a68895be25a33f53e9c2382f16a0a592a0695158"
     },
     {
       "id": "es-field-focus",
@@ -730,7 +732,7 @@
       "asset": "assets/marketing/es-field-focus.png",
       "width": 2960,
       "height": 1840,
-      "sha256": "94fe8f0d0814747c9d3347155b634e2cb5782ad3d2f09a69f2be52edc50250a8"
+      "sha256": "599ac632370e677fc23853d5bf4324dad1b8285d015b5a89495ec69763a459ec"
     }
   ]
 }
