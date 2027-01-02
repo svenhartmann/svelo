@@ -357,9 +357,7 @@ fn brace_block<'a>(src: &'a str, needle: &str) -> &'a str {
 }
 
 fn assert_header_frame(h: &Harness, w: usize, vp_h: usize, platform: i32, lang: &str) {
-    h.ui.global::<Theme>().set_platform(platform);
-    slint::select_bundled_translation(lang).unwrap_or_else(|e| panic!("locale {lang}: {e:?}"));
-    format::set_locale(&h.ui, Locale::from_code(lang));
+    let bundled = set_locale_platform(h, platform, lang);
     let _buf = h.render(w, vp_h);
     let ctx = format!("p={platform} lang={lang} w={w}");
     let strip_h = ElementHandle::find_by_element_type_name(&h.ui, "DocumentStrip")
@@ -397,7 +395,13 @@ fn assert_header_frame(h: &Harness, w: usize, vp_h: usize, platform: i32, lang: 
         assert!(fits, "{ctx}: text {:?} overflowed", el.accessible_label());
     }
     if w == 1480 {
-        for lbl in PILL_LOCALES.iter().find(|(l, _)| *l == lang).unwrap().1 {
+        let active_lang = if bundled { lang } else { "en" };
+        for lbl in PILL_LOCALES
+            .iter()
+            .find(|(l, _)| *l == active_lang)
+            .unwrap()
+            .1
+        {
             let ok =
                 ElementHandle::find_by_accessible_label(&h.ui, lbl).any(|e| e.size().width > 0.0);
             assert!(ok, "{ctx}: missing level-0 pill {lbl:?}");
@@ -664,10 +668,18 @@ fn r1_testability_rule_column_widened_and_unelided_across_platforms() {
     );
 }
 
-fn set_locale_platform(h: &Harness, platform: i32, lang: &str) {
+fn set_locale_platform(h: &Harness, platform: i32, lang: &str) -> bool {
     h.ui.global::<Theme>().set_platform(platform);
-    slint::select_bundled_translation(lang).unwrap_or_else(|e| panic!("locale {lang}: {e:?}"));
+    // Compiled UI bundles gettext `.po` tables and must never lose them;
+    // `ui-live` (interpreted Slint in CI slim/db jobs) carries no bundled `.po`.
+    let bundled = if cfg!(feature = "ui-live") {
+        slint::select_bundled_translation(lang).is_ok()
+    } else {
+        slint::select_bundled_translation(lang).unwrap_or_else(|e| panic!("locale {lang}: {e:?}"));
+        true
+    };
     format::set_locale(&h.ui, Locale::from_code(lang));
+    bundled
 }
 
 fn sample_graph_data(lang: &str, selected_row: i32, explorer_tab: i32) -> GraphData {
@@ -892,7 +904,7 @@ fn r1_graph_scope_bar_and_toolbar_fit_without_overflow_in_de_and_en() {
     for (w, sel, lang, platform) in cases {
         let data = sample_graph_data(lang, sel, 0);
         h.ui.set_graph_panes(ModelRc::new(VecModel::from(vec![data])));
-        set_locale_platform(&h, platform, lang);
+        let bundled = set_locale_platform(&h, platform, lang);
         let _buf = h.render(w, 920);
         let ctx = format!("p={platform} lang={lang} w={w} sel={sel}");
         let body_top = h.ui.get_body_top();
@@ -903,7 +915,7 @@ fn r1_graph_scope_bar_and_toolbar_fit_without_overflow_in_de_and_en() {
             0.0
         };
         let main_right = w as f32 - details_w;
-        let required = if lang == "de" {
+        let required = if bundled && lang == "de" {
             ["Weitere Kennzahlen", "Wird genutzt von (0)"]
         } else {
             ["More metrics", "Used by (0)"]
