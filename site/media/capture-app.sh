@@ -14,13 +14,31 @@ shot() { # shot <name> <project> [VAR=value ...]
   local name=$1 project=$2; shift 2
   mkdir -p "$tmp/cfg-$name"
   env SVELO_DESKTOP_CONFIG_DIR="$tmp/cfg-$name" SVELO_DESKTOP_LANG=en \
-    SVELO_DESKTOP_SNAPSHOT_MS=4000 SVELO_DESKTOP_SNAPSHOT="$out/$name.png" "$@" \
+    SVELO_DESKTOP_THEME=cockpit-light SVELO_DESKTOP_SNAPSHOT_MS=4000 \
+    SVELO_DESKTOP_SNAPSHOT="$out/$name.png" "$@" \
     "$app" "$project" >/dev/null 2>&1
   echo "captured $name"
 }
 
+shot_dark() { # shot_dark <name> <project> [VAR=value ...]
+  local name=$1 project=$2; shift 2
+  shot "$name" "$project" SVELO_DESKTOP_THEME=cockpit-dark SVELO_DESKTOP_SIZE=1480x920 "$@"
+}
+
 cc=examples/checkouts/commons-collections
-# Home hero: a smaller window so the UI stays readable at the hero's full width.
+# Flagship Cockpit Dark showcase captures (homepage hero, visual proof, desktop tour).
+shot_dark hero-world-dark . SVELO_DESKTOP_TAB=start SVELO_DESKTOP_START_MODE=architecture
+shot_dark hero-eshop-dark examples/checkouts/eshop SVELO_DESKTOP_TAB=start \
+  SVELO_DESKTOP_START_MODE=services SVELO_DESKTOP_ISLAND_FILTER=1::3: SVELO_DESKTOP_ISLAND_FLAGS=cycles
+shot_dark kafka-world-dark examples/checkouts/kafka SVELO_DESKTOP_TAB=start \
+  SVELO_DESKTOP_WORLD=org/apache/kafka
+shot_dark matrix-dark "$cc" SVELO_DESKTOP_TAB=dsm
+shot_dark cockpit-goals-dark . SVELO_DESKTOP_TAB=architecture SVELO_DESKTOP_ARC_GOALS=1
+shot_dark cockpit-testability-dark . SVELO_DESKTOP_TAB=quality SVELO_DESKTOP_QUALITY=testability
+shot_dark cockpit-class-metrics-dark "$cc" \
+  SVELO_DESKTOP_VIEW_TABS=file:org/apache/commons/collections4/map/AbstractHashedMap.java
+
+# Home hero light variants: smaller window so UI stays readable at hero width.
 shot hero-world "$cc" SVELO_DESKTOP_TAB=start SVELO_DESKTOP_START_MODE=architecture SVELO_DESKTOP_SIZE=1240x720
 shot hero-eshop examples/checkouts/eshop SVELO_DESKTOP_TAB=start SVELO_DESKTOP_SIZE=1240x720 \
   SVELO_DESKTOP_START_MODE=services SVELO_DESKTOP_ISLAND_FILTER=1::3: SVELO_DESKTOP_ISLAND_FLAGS=cycles

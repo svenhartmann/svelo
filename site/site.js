@@ -13,40 +13,84 @@ const heroViews = {
   world: {
     panel: 'image',
     file: 'hero-world-dark.png',
-    label: 'SVELO / WORLD VIEW (EXPLORE)',
-    pills: german ? ['26 Rust-Crates', '0 Zyklen', '3.791 Elemente'] : ['26 Rust crates', '0 cycles', '3,791 elements'],
+    label: 'SVELO 0.6 · VISUAL COCKPIT',
+    pills: german ? ['25 Rust-Crates', 'Score 97,2', '0 Zyklen'] : ['25 Rust crates', 'Score 97.2', '0 cycles'],
     caption: german
-      ? '<b>World View</b> · Svelo analysiert seinen eigenen Rust-Workspace (26 Crates, Komplexitäts-Linse, 0 Zyklen)'
-      : '<b>World View</b> · Svelo analyzing its own Rust workspace (26 crates, complexity lens, 0 cycles)',
+      ? '<b>Visual Cockpit</b> · Svelo analysiert seinen eigenen Rust-Workspace (25 Crates, Score 97,2, Entkopplung 83,4 %, 0 Zyklen)'
+      : '<b>Visual Cockpit</b> · Svelo analyzing its own Rust workspace (25 crates, Score 97.2, 83.4% decoupling, 0 cycles)',
     alt: german
-      ? 'Svelo analysiert seinen eigenen Rust-Workspace in der Dark-Mode World View: 26 Crates nach Komplexität gefärbt'
-      : "Svelo analyzing its own Rust workspace in dark-mode World View: 26 crates colored by complexity"
+      ? 'Svelo 0.6 Visual Cockpit auf dem eigenen Rust-Workspace: Start-Bento-Telemetrie (Score 97,2, Entkopplung 83,4 %, Mini-DSM) und World View mit 25 Crates'
+      : 'Svelo 0.6 Visual Cockpit analyzing its own Rust workspace: Start Bento telemetry (Score 97.2, 83.4% decoupling, mini-DSM) and World View with 25 crates'
   },
   'eshop-world': {
     panel: 'image',
     file: 'hero-eshop-dark.png',
-    label: 'SVELO / SERVICE MAP (DARK)',
-    pills: german ? ['18 Services', 'Event-Zyklus', '.NET Aspire + RabbitMQ'] : ['18 services', 'Event cycle', '.NET Aspire + RabbitMQ'],
+    label: 'SVELO 0.6 · SERVICE MAP',
+    pills: german ? ['28 Build-Einheiten', 'Event-Zyklus', '.NET Aspire + RabbitMQ'] : ['28 build units', 'Event cycle', '.NET Aspire + RabbitMQ'],
     caption: german
       ? '<b>Service-Karte</b> · Microsoft eShop — Event-Zyklus über 3 Services in .NET Aspire &amp; RabbitMQ'
       : '<b>Service Map</b> · Microsoft eShop — 3-service event cycle traced across .NET Aspire &amp; RabbitMQ',
     alt: german
-      ? 'Microsoft eShop Services und Infrastruktur in der Svelo Dark-Mode Service-Karte mit markiertem Event-Zyklus'
-      : 'Microsoft eShop services and infrastructure in Svelo dark-mode service map with inferred event cycle'
+      ? 'Microsoft eShop Services und Infrastruktur im Svelo 0.6 Visual Cockpit mit markiertem Event-Zyklus'
+      : 'Microsoft eShop services and infrastructure in Svelo 0.6 Visual Cockpit service map with inferred event cycle'
   }
 };
 
 const views = {
+  'start-cockpit': {
+    file: 'hero-world-dark.png',
+    title: german ? 'Visual Cockpit: Start-Telemetrie, Mini-DSM und World View in einem Blick' : 'Visual Cockpit: Start telemetry, mini-DSM, and World View at a glance',
+    description: german
+      ? 'Score-Gauge, Entkopplungsgrad, Kopplungs-Mini-DSM, Trend-Sparkline und interaktive 3D-World-Map – flankiert von ausklappbarer Seitenleiste (⇧⌘B) und globaler ⌘K-Befehlspalette.'
+      : 'Live score gauge, decoupling level, mini-DSM heatmap, score trend sparkline, and interactive 3D World Map—framed by an expandable sidebar rail (⇧⌘B) and global ⌘K command palette.',
+    project: german ? 'Svelo · Rust (25 Crates)' : 'Svelo · Rust (25 crates)',
+    alt: german
+      ? 'Svelo 0.6 Visual Cockpit Start-Ansicht auf dem eigenen Rust-Workspace mit Bento-Telemetrie und World View'
+      : 'Svelo 0.6 Visual Cockpit Start view analyzing its own Rust workspace with Bento telemetry and World View'
+  },
   'world-dark': {
     file: 'hero-world-dark.png',
     title: german ? 'World View: Module und Komplexitäts-Hotspots auf einen Blick' : 'World View: explore modules and complexity hotspots at a glance',
     description: german
-      ? 'Zeigt Crates und Pakete als 3D-Bezirke nach Komplexität gefärbt – mit direktem Drill-down auf Dateien, Import-Zeilen und virtueller Refactoring-Simulation.'
-      : 'Maps crates and packages as 3D isometric districts colored by complexity, with instant drill-down to files, imports, and virtual refactoring simulation.',
-    project: german ? 'Svelo · Rust (26 Crates)' : 'Svelo · Rust (26 crates)',
+      ? 'Zeigt Crates und Pakete als 3D-Bezirke samt Bento-Telemetrie – mit Hover-Metriken, direktem Drill-down auf Dateien, Import-Zeilen und virtueller Refactoring-Simulation.'
+      : 'Maps crates and packages as 3D isometric districts alongside Bento telemetry, with instant hover metrics, drill-down to files, imports, and virtual refactoring simulation.',
+    project: german ? 'Svelo · Rust (25 Crates)' : 'Svelo · Rust (25 crates)',
     alt: german
-      ? 'Svelo analysiert seinen eigenen Rust-Workspace in der Dark-Mode World View'
-      : 'Svelo analyzing its own Rust workspace in dark-mode World View'
+      ? 'Svelo analysiert seinen eigenen Rust-Workspace im Dark-Mode Visual Cockpit'
+      : 'Svelo analyzing its own Rust workspace in dark-mode Visual Cockpit'
+  },
+  'goals-dark': {
+    file: 'cockpit-goals-dark.png',
+    title: german ? 'ISO/IEC 25010 Qualitätsziele: Durchgesetzte CI-Gates & ehrliche Evidenzringe' : 'ISO/IEC 25010 Quality Goals: enforced CI gates & honest evidence rings',
+    description: german
+      ? 'Deklariere [[architecture.goals]] direkt in svelo.toml. Jede Scorecard trennt harte Gates von beratenden Zielen, zeigt gemessene Evidenzquellen (z. B. 4/6) und listet offene Evidenzlücken ehrlich aus.'
+      : 'Declare [[architecture.goals]] in svelo.toml. Each scorecard separates enforced gates from advisory goals, displays measured evidence sources (e.g. 4/6), and surfaces explicit evidence gaps.',
+    project: german ? 'Svelo · ISO/IEC 25010 Ziele' : 'Svelo · ISO/IEC 25010 Goals',
+    alt: german
+      ? 'ISO/IEC 25010 Qualitätsziele-Cockpit in Svelo 0.6 mit Scorecards, durchgesetzten Gates und Evidenzquellen'
+      : 'ISO/IEC 25010 Quality Goals cockpit in Svelo 0.6 showing scorecards, enforced gates, and evidence sources'
+  },
+  'testability-dark': {
+    file: 'cockpit-testability-dark.png',
+    title: german ? 'Testbarkeit & Fan-Out-Histogramm: Kopplungs-Risiken ohne Scheinprozente' : 'Testability & fan-out histogram: coupling hotspots without synthetic percentages',
+    description: german
+      ? 'Zeigt die Verteilung konkreter Fan-Out-Kanten gegen den Schwellwert (>= 12), ungetestete High-Fan-In-Module und ehrliche Test-Zuordnungen (697 / 1.026) statt erfundener Prozentwerte.'
+      : 'Plots concrete fan-out distribution against your threshold (>= 12), highlights untested high-fan-in modules, and reports honest static test associations (697 / 1,026) instead of synthetic percentages.',
+    project: german ? 'Svelo · Testbarkeits-Cockpit' : 'Svelo · Testability Cockpit',
+    alt: german
+      ? 'Svelo 0.6 Testbarkeits-Cockpit mit Fan-Out-Histogramm, statischer Test-Zuordnung (697 / 1026) und Befundliste'
+      : 'Svelo 0.6 Testability cockpit showing concrete fan-out histogram, static test association (697 / 1,026), and triage list'
+  },
+  'class-metrics-dark': {
+    file: 'cockpit-class-metrics-dark.png',
+    title: german ? 'Alle Klassenmetriken beim Hovern und Öffnen auf einen Blick' : 'All class metrics at a glance when hovering or opening a class',
+    description: german
+      ? 'Hover-Tooltips in der World View, das Detail-Panel in allen Linsen und der Datei-Tab zeigen CC, CBO, RFC, DIT, NOC, WMC, LCOM4 und Methodenanzahl zusammen – fehlende Messwerte bleiben ehrlich als „—“ markiert.'
+      : 'World View hover tooltips, the detail panel across every lens, and the File tab show CC, CBO, RFC, DIT, NOC, WMC, LCOM4, and method counts together—unmeasured values stay explicitly marked as “—”.',
+    project: 'Apache Commons Collections · Java',
+    alt: german
+      ? 'Datei-Tab für AbstractHashedMap.java in Svelo 0.6 mit vollständigen Klassenmetriken (CC, CBO, RFC, DIT, NOC, WMC, LCOM4) pro Klasse'
+      : 'File tab for AbstractHashedMap.java in Svelo 0.6 showing complete class metrics (CC, CBO, RFC, DIT, NOC, WMC, LCOM4) per class'
   },
   'eshop-dark': {
     file: 'hero-eshop-dark.png',
@@ -63,23 +107,23 @@ const views = {
     file: 'kafka-world-dark.png',
     title: german ? 'Apache Kafka: 3.369 Java-Dateien ohne Projekt-Build' : 'Apache Kafka: 3,369 Java files without a project build',
     description: german
-      ? 'Deckt 48 Zyklusgruppen (größte: 175 Dateien) direkt aus dem Quellcode auf und verweist bei jeder Kante auf Datei und Zeile.'
-      : 'Surfaces 48 cycle groups (largest: 175 files) straight from source and traces every dependency edge to file and line.',
+      ? 'Deckt Zyklusgruppen und Rückwärtskanten direkt aus dem Quellcode auf (Score 70,5, Entkopplung 71,8 %) und verweist bei jeder Kante auf Datei und Zeile.'
+      : 'Surfaces cycle groups and back-edges straight from source (Score 70.5, 71.8% decoupling) and traces every dependency edge to file and line.',
     project: 'Apache Kafka · Java',
     alt: german
-      ? 'Apache Kafka in der Svelo Dark-Mode World View'
-      : 'Apache Kafka in Svelo dark-mode World View'
+      ? 'Apache Kafka im Svelo 0.6 Dark-Mode Visual Cockpit'
+      : 'Apache Kafka in Svelo 0.6 dark-mode Visual Cockpit'
   },
   'matrix-dark': {
     file: 'matrix-dark.png',
-    title: german ? 'Abhängigkeitsmatrix' : 'Dependency Matrix',
+    title: german ? 'Abhängigkeitsmatrix als leuchtende DSM-Heatmap' : 'Dependency Matrix as a glowing DSM heatmap',
     description: german
-      ? 'Macht bei dichter Kopplung bidirektionale Abhängigkeiten, Schichtverstöße oberhalb der Diagonalen und Zykluscluster kompakt lesbar.'
-      : 'Makes dense bidirectional coupling, layer violations above the diagonal, and cycle clusters legible where node-link graphs saturate.',
+      ? 'Quadratische Intensitätskacheln im Startseiten-Stil heben Zyklus-Cluster in Rot und Kopplungshotspots in Cyan hervor – mit Live-Paaranzeige beim Hovern und Beleg-Drawer beim Klick.'
+      : 'Start-style square intensity tiles spotlight cycle clusters in red and heavy coupling hotspots in cyan—with live hover pair readouts, toggleable wide column labels, and an elevated evidence drawer.',
     project: 'Apache Commons Collections · Java',
     alt: german
-      ? 'Svelo Dark-Mode Baum-Matrix für Apache Commons Collections'
-      : 'Svelo dark-mode tree matrix for Apache Commons Collections'
+      ? 'Svelo 0.6 Dark-Mode DSM-Heatmap-Matrix für Apache Commons Collections mit roten Zyklus- und cyanfarbenen Kopplungskacheln'
+      : 'Svelo 0.6 dark-mode DSM heatmap matrix for Apache Commons Collections with red cyclic and cyan coupling tiles'
   },
   'world-complexity': {
     file: 'world-complexity.png',

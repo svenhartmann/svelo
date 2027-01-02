@@ -21,7 +21,7 @@ jobs:
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: ${{ steps.svelo.outputs.sarif-file }}
-          category: svelo</code></pre></div><p>Pin a tagged release version (e.g. <code>version: 0.5.0</code>) once adopted. Set <code>comment: 'false'</code> to disable PR comments or <code>fail-on-violation: 'false'</code> for reporting-only mode. On pull requests from forks, GitHub provides a read-only token, so the comment is skipped and written to the job summary instead.</p>
+          category: svelo</code></pre></div><p>Pin a tagged release version (e.g. <code>version: 0.6.0</code>) once adopted. Set <code>comment: 'false'</code> to disable PR comments or <code>fail-on-violation: 'false'</code> for reporting-only mode. On pull requests from forks, GitHub provides a read-only token, so the comment is skipped and written to the job summary instead.</p>
 <h2 id="baseline">Baseline an existing codebase</h2><div class="code"><button class="copy" type="button" aria-label="Copy code example">Copy</button><pre><code>svelo baseline write .
 svelo check . --baseline</code></pre></div>
 <p>Create and review the baseline as a one-time adoption step, then commit it alongside the intended configuration. CI should read it. Regenerating it before every check would accept new cycles instead of detecting them.</p>

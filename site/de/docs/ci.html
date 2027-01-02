@@ -55,7 +55,7 @@ jobs:
         with:
           sarif_file: ${{ steps.svelo.outputs.sarif-file }}
           category: svelo</code></pre></div>
-<p>Nach der Einführung empfiehlt sich eine feste Version (z. B. <code>version: 0.5.0</code>). <code>comment: 'false'</code> schaltet PR-Kommentare ab; mit <code>fail-on-violation: 'false'</code> läuft die Action rein berichtend. Bei Pull Requests aus Forks stellt GitHub nur ein lesendes Token bereit, sodass der Kommentar übersprungen und in der Job Summary ausgegeben wird.</p>
+<p>Nach der Einführung empfiehlt sich eine feste Version (z. B. <code>version: 0.6.0</code>). <code>comment: 'false'</code> schaltet PR-Kommentare ab; mit <code>fail-on-violation: 'false'</code> läuft die Action rein berichtend. Bei Pull Requests aus Forks stellt GitHub nur ein lesendes Token bereit, sodass der Kommentar übersprungen und in der Job Summary ausgegeben wird.</p>
 <h2 id="baseline">Eine Baseline für bestehenden Code anlegen</h2>
 <div class="code"><button class="copy" type="button" aria-label="Codebeispiel kopieren">Kopieren</button><pre><code>svelo baseline write .
 svelo check . --baseline</code></pre></div>

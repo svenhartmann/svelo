@@ -80,7 +80,7 @@
         <span data-hero-label>SVELO MCP · VALIDATE_PLAN</span>
         <div class="stage-switch" role="group" aria-label="Switch hero preview">
           <button type="button" data-hero-view="plan-gate" aria-pressed="true">Agent Plan Gate</button>
-          <button type="button" data-hero-view="world" aria-pressed="false">World View</button>
+          <button type="button" data-hero-view="world" aria-pressed="false">Visual Cockpit</button>
           <button type="button" data-hero-view="eshop-world" aria-pressed="false">Service Map</button>
         </div>
       </div>
@@ -113,15 +113,15 @@
         </div>
       </div>
 
-      <!-- Image Panel: Tight-Cropped Dark Mode World View / Service Map -->
+      <!-- Image Panel: Dark Mode Visual Cockpit / Service Map -->
       <div class="hero-media-panel" data-hero-panel="image" hidden>
         <a data-hero-link href="assets/hero-world-dark.png" aria-label="Open the Svelo desktop preview at full resolution">
-          <img data-hero-image src="assets/hero-world-dark.png" width="1600" height="900" alt="Svelo analyzing its own Rust workspace in dark-mode World View: 26 crates colored by complexity with clean module cards">
+          <img data-hero-image src="assets/hero-world-dark.png" width="1480" height="920" alt="Svelo 0.6 Visual Cockpit analyzing its own Rust workspace: Start Bento telemetry (Score 97.2, 83.4% decoupling, mini-DSM) and World View with 25 crates">
         </a>
         <div class="hero-overlay-pills" data-hero-pills>
-          <span>26 Rust crates</span>
+          <span>25 Rust crates</span>
+          <span>Score 97.2</span>
           <span>0 cycles</span>
-          <span>3,791 elements</span>
         </div>
       </div>
     </div>
@@ -190,45 +190,45 @@
     <div class="visual-duo">
       <figure class="visual-card">
         <div class="visual-card-media">
-          <a href="assets/hero-world-dark.png" aria-label="Open Svelo World View screenshot at full resolution">
-            <img src="assets/hero-world-dark.png" width="1600" height="900" loading="lazy" alt="Svelo analyzing its own Rust workspace in dark-mode World View: 26 crates colored by complexity with clean module cards">
+          <a href="assets/hero-world-dark.png" aria-label="Open Svelo Visual Cockpit screenshot at full resolution">
+            <img src="assets/hero-world-dark.png" width="1480" height="920" loading="lazy" alt="Svelo 0.6 Visual Cockpit analyzing its own Rust workspace: Start Bento telemetry, mini-DSM, and World View across 25 crates">
           </a>
           <div class="hero-overlay-pills">
-            <span>26 Rust crates</span>
+            <span>25 Rust crates</span>
+            <span>Score 97.2</span>
             <span>0 cycles</span>
-            <span>3,791 elements</span>
           </div>
         </div>
         <figcaption>
           <div class="visual-card-top">
-            <span class="tag">WORLD VIEW · COMPLEXITY LENS</span>
+            <span class="tag">VISUAL COCKPIT · START &amp; WORLD VIEW</span>
             <span>Svelo on Svelo</span>
           </div>
-          <h3>Spot complexity hotspots across every module</h3>
-          <p>3D districts colored by complexity expose where coupling concentrates before a refactor spirals—shown here analyzing Svelo's own 26-crate Rust workspace.</p>
+          <h3>Score telemetry, mini-DSM, and 3D World Map in one cockpit</h3>
+          <p>Live score gauge, decoupling level, mini-DSM heatmap, and isometric districts—with expandable sidebar rail, <code>⌘K</code> command palette, and instant class metrics on hover across Svelo's own 25-crate workspace.</p>
           <a class="text-link" href="languages/index.html">Explore all @@LANGUAGE_COUNT@@ languages <span aria-hidden="true">→</span></a>
         </figcaption>
       </figure>
 
       <figure class="visual-card">
         <div class="visual-card-media">
-          <a href="assets/hero-eshop-dark.png" aria-label="Open Microsoft eShop Service Map screenshot at full resolution">
-            <img src="assets/hero-eshop-dark.png" width="1600" height="900" loading="lazy" alt="Microsoft eShop services and infrastructure in Svelo dark-mode service map with inferred 3-service RabbitMQ event cycle">
+          <a href="assets/matrix-dark.png" aria-label="Open Svelo glowing DSM Matrix Heatmap screenshot at full resolution">
+            <img src="assets/matrix-dark.png" width="1480" height="920" loading="lazy" alt="Apache Commons Collections in Svelo 0.6 dark-mode glowing DSM heatmap matrix highlighting red cyclic clusters and cyan coupling hotspots">
           </a>
           <div class="hero-overlay-pills">
-            <span>18 services</span>
-            <span>Event cycle</span>
-            <span>.NET Aspire + RabbitMQ</span>
+            <span>367 files</span>
+            <span>5 cycle groups</span>
+            <span>DSM Heatmap</span>
           </div>
         </div>
         <figcaption>
           <div class="visual-card-top">
-            <span class="tag">SERVICE &amp; INFRA MAP</span>
-            <span>Microsoft eShop</span>
+            <span class="tag">GLOWING DSM MATRIX HEATMAP</span>
+            <span>Commons Collections</span>
           </div>
-          <h3>Trace HTTP, gRPC, databases, and event cycles together</h3>
-          <p>Combines Compose, K8s, .NET Aspire, and Terraform with handler code—surfacing an inferred 3-service RabbitMQ event cycle without running the cluster.</p>
-          <a class="text-link" href="examples/eshop.html">Read the eShop case study <span aria-hidden="true">→</span></a>
+          <h3>Expose cycle clusters and coupling hotspots at a glance</h3>
+          <p>Square intensity-scaled heatmap tiles spotlight bidirectional cycles in red and heavy couplings in cyan—with live hover pair readouts, toggleable column labels, and line-level evidence drawers.</p>
+          <a class="text-link" href="examples/commons-collections.html">Read the Commons Collections walkthrough <span aria-hidden="true">→</span></a>
         </figcaption>
       </figure>
     </div>
@@ -362,29 +362,30 @@ svelo review . --base main --format pr-comment</code></pre>
       <div class="wf-panel wf-panel-dark" data-wf-panel="desktop" hidden>
         <div class="desktop-tour-head">
           <div>
-            <span class="tag">NATIVE DESKTOP APP</span>
-            <h3>See your whole system—and test refactors before editing code.</h3>
+            <span class="tag">NATIVE DESKTOP APP · VISUAL COCKPIT</span>
+            <h3>See your whole system—from quality goals down to every class metric.</h3>
           </div>
           <div class="gallery-controls gallery-controls-dark" role="group" aria-label="Choose a desktop view" data-gallery-nav>
-            <button type="button" data-view="kafka-dark" aria-pressed="true"><span>Kafka (3,369 files)</span></button>
-            <button type="button" data-view="matrix-dark" aria-pressed="false"><span>Dependency Matrix</span></button>
-            <button type="button" data-view="es-filter-stop" aria-pressed="false"><span>Elasticsearch</span></button>
-            <button type="button" data-view="eshop-docs" aria-pressed="false"><span>arc42 Docs</span></button>
-            <button type="button" data-view="world-dark" aria-pressed="false"><span>World View</span></button>
-            <button type="button" data-view="eshop-dark" aria-pressed="false"><span>Service &amp; Event Map</span></button>
+            <button type="button" data-view="start-cockpit" aria-pressed="true"><span>Start Cockpit</span></button>
+            <button type="button" data-view="matrix-dark" aria-pressed="false"><span>Matrix Heatmap</span></button>
+            <button type="button" data-view="goals-dark" aria-pressed="false"><span>Quality Goals</span></button>
+            <button type="button" data-view="testability-dark" aria-pressed="false"><span>Testability</span></button>
+            <button type="button" data-view="class-metrics-dark" aria-pressed="false"><span>Class Metrics</span></button>
+            <button type="button" data-view="eshop-dark" aria-pressed="false"><span>Service Map</span></button>
+            <button type="button" data-view="kafka-dark" aria-pressed="false"><span>Kafka (3,369 files)</span></button>
           </div>
         </div>
         <div class="gallery-block" data-gallery>
           <figure class="gallery gallery-dark">
-            <a data-gallery-link href="assets/kafka-world-dark.png" aria-label="Open the selected screenshot at full resolution">
-              <img data-gallery-image src="assets/kafka-world-dark.png" width="1600" height="900" loading="lazy" alt="Apache Kafka in Svelo dark-mode World View">
+            <a data-gallery-link href="assets/hero-world-dark.png" aria-label="Open the selected screenshot at full resolution">
+              <img data-gallery-image src="assets/hero-world-dark.png" width="1480" height="920" loading="lazy" alt="Svelo 0.6 Visual Cockpit Start view analyzing its own Rust workspace with Bento telemetry and World View">
             </a>
             <figcaption>
               <div>
-                <h3 data-gallery-title>Apache Kafka: 3,369 Java files without a project build</h3>
-                <p data-gallery-description>Surfaces 48 cycle groups (largest: 175 files) straight from source and traces every dependency edge to file and line.</p>
+                <h3 data-gallery-title>Visual Cockpit: Start telemetry, mini-DSM, and World View at a glance</h3>
+                <p data-gallery-description>Live score gauge, decoupling level, mini-DSM heatmap, score trend sparkline, and interactive 3D World Map—framed by an expandable sidebar rail (⇧⌘B) and global ⌘K command palette.</p>
               </div>
-              <span data-gallery-project>Apache Kafka · Java</span>
+              <span data-gallery-project>Svelo · Rust (25 crates)</span>
             </figcaption>
           </figure>
         </div>
@@ -397,8 +398,8 @@ svelo review . --base main --format pr-comment</code></pre>
       <a href="docs/services.html#elasticsearch">Shared DBs &amp; Elasticsearch</a>
       <a href="docs/ui-flows.html">UI Access Flows</a>
       <a href="docs/domain-model.html">Domain &amp; Events</a>
-      <a href="docs/architecture.html">Living arc42 Docs</a>
-      <a href="docs/security.html">OpenAPI, GraphQL, OTel &amp; SBOM</a>
+      <a href="docs/architecture.html">ISO 25010 Goals &amp; arc42</a>
+      <a href="docs/security.html">Testability, OTel &amp; SBOM</a>
       <a class="beyond-all" href="docs/index.html">All @@GUIDE_COUNT@@ guides →</a>
     </div>
   </div>
