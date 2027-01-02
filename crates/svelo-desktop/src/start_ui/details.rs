@@ -44,6 +44,11 @@ pub fn fill(m: &mut StartModel, s: &StartState, l: Locale) {
         Lens::Coverage => coverage(l, &mut lines, s, sel),
         Lens::Problems => problems(l, &mut lines, s, sel),
     }
+    if s.lens != Lens::Explore
+        && let Some(e) = sel.entity
+    {
+        entity_metrics_section(l, &mut lines, s, e);
+    }
     if sel.entity.is_none() {
         members(l, &mut lines, s, sel);
     }
@@ -100,6 +105,12 @@ fn explore(l: Locale, out: &mut Vec<StartLine>, s: &StartState, sel: &Selection)
             Some(id) => class_detail::kpi(l, out, s, id),
             None => out.push(line(kind::NO_KPI, "", "", "")),
         }
+        out.push(line(
+            kind::MAX_CC,
+            opt(l, ent.max_complexity.map(f64::from)),
+            "",
+            "",
+        ));
     } else {
         out.push(line(
             kind::MAX_CC,
@@ -118,6 +129,32 @@ fn explore(l: Locale, out: &mut Vec<StartLine>, s: &StartState, sel: &Selection)
     if let Some(id) = &ent.class_id {
         class_detail::others(l, out, s, id);
     }
+}
+
+/// Full class & method metrics for any opened entity outside the Explore lens
+/// (`Problems` and `Coverage`), so clicking a class always shows all its metrics.
+fn entity_metrics_section(l: Locale, out: &mut Vec<StartLine>, s: &StartState, e: usize) {
+    let ent = s.ev.entity(e);
+    out.push(match &ent.class_id {
+        Some(id) => line(kind::CLASS, id.as_str(), "", ""),
+        None => line(kind::FILE_ONLY, "", "", ""),
+    });
+    out.push(line(
+        kind::MAX_CC,
+        opt(l, ent.max_complexity.map(f64::from)),
+        "",
+        "",
+    ));
+    out.push(line(
+        kind::MEASURED_METHODS,
+        n(l, ent.measured_methods),
+        n(l, ent.declared_methods),
+        "",
+    ));
+    if let Some(id) = &ent.class_id {
+        class_detail::others(l, out, s, id);
+    }
+    class_detail::methods(l, out, s, e);
 }
 
 fn coverage(l: Locale, out: &mut Vec<StartLine>, s: &StartState, sel: &Selection) {
@@ -314,14 +351,12 @@ mod metrics_tests {
     fn opened_class_shows_all_metrics_in_problems_and_coverage_lenses() {
         let copy = crate::config_editor::tests::fixture("java-packages");
         let loaded = svelo_engine::load_config(None, copy.path()).expect("config");
-        let run = svelo_engine::analyze_run_quiet(copy.path(), &loaded, svelo_engine::Level::Module)
-            .expect("analyze");
+        let run =
+            svelo_engine::analyze_run_quiet(copy.path(), &loaded, svelo_engine::Level::Module)
+                .expect("analyze");
         let calls = svelo_engine::analyze_calls(copy.path(), &run.config);
-        let world = svelo_engine::architecture_world(
-            &run.graph,
-            &calls,
-            &svelo_engine::core::TestCoverageReport::default(),
-        );
+        let coverage = svelo_engine::read_test_coverage(copy.path(), &run.config, &run.graph);
+        let world = svelo_engine::architecture_world(&run.graph, &calls, &coverage);
         let mut s = from_evidence(
             Evidence::new(run.graph, run.report.findings, &calls, world),
             None,

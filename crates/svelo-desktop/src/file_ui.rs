@@ -3,24 +3,30 @@
 //! the Graph and the Matrix ("Open in new tab", "Open to the side"); one
 //! state per tab (`instances`).
 
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use slint::{SharedString, VecModel};
+use svelo_engine::core::CallAnalysis;
 
 use crate::documents::{self, with_store};
 use crate::follow::{Nav, Place};
 use crate::follow_ui;
+use crate::format::{Locale, UNKNOWN, known};
 use crate::instances::{self, Instance};
 use crate::node_view::{self, NodeView};
 use crate::panes::{FILE, Layout};
 use crate::panes_ui;
-use crate::tab_support::{self, index, model, with_ui};
+use crate::rating;
+use crate::tab_support::{self, Calls, Texts, index, model, snapshot_mode, with_ui};
 use crate::tree::Tree;
-use crate::ui::{AppWindow, FileData, NodeDep};
+use crate::ui::{AppWindow, FileClassMetric, FileData, NodeDep};
 
 pub struct FileState {
     tree: Rc<Tree>,
     view: NodeView,
+    calls: Option<Arc<CallAnalysis>>,
 }
 
 thread_local! {
@@ -29,9 +35,79 @@ thread_local! {
 }
 
 impl Instance for FileState {
-    fn show(&mut self, _ui: &AppWindow, pane: usize, id: u32) {
-        let row = data(&self.tree, &self.view, id);
+    fn show(&mut self, ui: &AppWindow, pane: usize, id: u32) {
+        let locale = Texts::of(ui).locale();
+        let row = data(&self.tree, &self.view, self.calls.as_deref(), locale, id);
         PANES.with(|m| instances::set_row(m, pane, row));
+    }
+}
+
+/// All class metrics (CC, CBO, RFC, DIT, NOC, WMC, LCOM4, method counts) for
+/// classes declared in `path`. Missing measurements remain explicit `—`.
+pub(crate) fn file_class_metrics(
+    path: &str,
+    calls: &CallAnalysis,
+    locale: Locale,
+) -> Vec<FileClassMetric> {
+    let classes: Vec<_> = calls
+        .classes
+        .iter()
+        .filter(|c| c.file == path || c.graph_node == path)
+        .collect();
+    if classes.is_empty() {
+        return Vec::new();
+    }
+    let metrics = svelo_engine::code_metrics(calls);
+    let by_class: HashMap<&str, &svelo_engine::ClassMetrics> = metrics
+        .classes
+        .iter()
+        .map(|m| (m.class_id.as_str(), m))
+        .collect();
+    let mut rows: Vec<FileClassMetric> = classes
+        .into_iter()
+        .map(|c| {
+            class_metric_row(
+                c.id.as_str(),
+                calls,
+                by_class.get(c.id.as_str()).copied(),
+                locale,
+            )
+        })
+        .collect();
+    rows.sort_by(|a, b| a.name.cmp(&b.name));
+    rows
+}
+
+fn class_metric_row(
+    class_id: &str,
+    calls: &CallAnalysis,
+    row: Option<&svelo_engine::ClassMetrics>,
+    l: Locale,
+) -> FileClassMetric {
+    let mut declared = 0usize;
+    let mut measured = 0usize;
+    let mut max_cc: Option<u32> = None;
+    for m in calls.methods.iter().filter(|m| m.class_id == class_id) {
+        declared += 1;
+        if let Some(c) = &m.complexity {
+            measured += 1;
+            max_cc = Some(max_cc.map_or(c.cyclomatic, |cur| cur.max(c.cyclomatic)));
+        }
+    }
+    let metric = |key: &str| {
+        row.and_then(|r| rating::value(r, key))
+            .map_or_else(|| UNKNOWN.to_string(), |v| l.num(v, 2))
+    };
+    FileClassMetric {
+        name: class_id.into(),
+        cc: known(max_cc, |v| l.int(i64::from(v))).into(),
+        methods: format!("{}/{}", l.count(measured), l.count(declared)).into(),
+        cbo: metric("cbo").into(),
+        rfc: metric("rfc").into(),
+        dit: metric("dit").into(),
+        noc: metric("noc").into(),
+        wmc: metric("wmc").into(),
+        lcom4: metric("lcom4").into(),
     }
 }
 
@@ -47,8 +123,21 @@ fn deps(tree: &Tree, list: &[node_view::NodeDep]) -> Vec<NodeDep> {
         .collect()
 }
 
-fn data(tree: &Tree, v: &NodeView, id: u32) -> FileData {
+fn data(
+    tree: &Tree,
+    v: &NodeView,
+    calls: Option<&CallAnalysis>,
+    locale: Locale,
+    id: u32,
+) -> FileData {
     let n = &tree.nodes[v.node];
+    let class_metrics = if n.file {
+        calls
+            .map(|c| file_class_metrics(&n.name, c, locale))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     FileData {
         id: id as i32,
         node: v.node as i32,
@@ -57,6 +146,7 @@ fn data(tree: &Tree, v: &NodeView, id: u32) -> FileData {
         file: n.file,
         files: v.files as i32,
         packages: v.packages as i32,
+        class_metrics: model(class_metrics),
         outgoing: model(deps(tree, &v.outgoing)),
         incoming: model(deps(tree, &v.incoming)),
     }
@@ -68,11 +158,19 @@ fn sync(ui: &AppWindow, layout: &Layout) -> Vec<u32> {
     let Some(analysis) = with_store(|s| s.active()?.analysis.clone()) else {
         return Vec::new();
     };
-    let tree = tab_support::tree(&analysis.loaded());
+    let loaded = analysis.loaded();
+    let tree = tab_support::tree(&loaded);
+    let calls_slot = Calls::of(&loaded);
+    let calls = if snapshot_mode() {
+        Some(calls_slot.get())
+    } else {
+        calls_slot.peek()
+    };
     instances::sync(ui, layout, FILE, &tree, |_, node| {
         Some(FileState {
             view: node_view::node_view(&tree, node?)?,
             tree: tree.clone(),
+            calls: calls.clone(),
         })
     })
 }

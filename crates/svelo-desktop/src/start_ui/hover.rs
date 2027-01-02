@@ -4,9 +4,11 @@
 
 use slint::ComponentHandle;
 
+use super::evidence::KPIS;
 use super::scene;
 use super::state::{Lens, StartState};
-use crate::format::Locale;
+use crate::format::{Locale, known};
+use crate::rating;
 use crate::tab_support::Texts;
 use crate::ui::{AppWindow, StartData, StartHover};
 
@@ -14,6 +16,8 @@ use crate::ui::{AppWindow, StartData, StartHover};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hover {
     pub cell: usize,
+    /// Single hovered entity index in `ev.world.entities` (None for groups/islands).
+    pub entity: Option<usize>,
     /// The class or file, or the island's name; empty for a group.
     pub title: String,
     /// Members of a grouped surface (0 for a single one).
@@ -25,6 +29,34 @@ pub struct Hover {
     pub svc: i32,
 }
 
+/// Compact multi-metric readout for one hovered class or file. Missing
+/// measurements remain explicit `—` (never fabricated as `0`).
+pub(super) fn entity_metrics(s: &StartState, entity: usize, l: Locale) -> String {
+    let ent = s.ev.entity(entity);
+    let cc = known(ent.max_complexity, |v| l.int(i64::from(v)));
+    let mut parts = vec![format!("CC {cc}")];
+    if let Some(row) = ent.class_id.as_deref().and_then(|id| s.ev.classes.get(id)) {
+        for key in KPIS {
+            let val = known(rating::value(row, key), |v| l.num(v, 2));
+            parts.push(format!("{} {val}", key.to_uppercase()));
+        }
+    } else if ent.declared_methods > 0 {
+        parts.push(format!(
+            "{}/{} m",
+            l.count(ent.measured_methods),
+            l.count(ent.declared_methods)
+        ));
+    }
+    if let Some(lines) = ent.coverage.as_ref().and_then(|c| c.lines.as_ref()) {
+        parts.push(format!(
+            "Cov {}/{}",
+            l.int(lines.covered as i64),
+            l.int(lines.total as i64)
+        ));
+    }
+    parts.join(" · ")
+}
+
 impl StartState {
     /// The surface at a canvas point and what its tooltip says.
     pub(super) fn hover_at(&self, x: f64, y: f64) -> Option<Hover> {
@@ -34,6 +66,7 @@ impl StartState {
             let island = w.island(c.area);
             return Some(Hover {
                 cell,
+                entity: None,
                 title: island.label().to_string(),
                 grouped: 0,
                 kpi: 0,
@@ -46,15 +79,21 @@ impl StartState {
         } else {
             0
         };
-        let title = match c.entities.first() {
-            Some(&e) if grouped == 0 => {
+        let entity = if grouped == 0 {
+            c.entities.first().copied()
+        } else {
+            None
+        };
+        let title = match entity {
+            Some(e) => {
                 let e = self.ev.entity(e);
                 e.class_id.clone().unwrap_or_else(|| e.node.clone())
             }
-            _ => String::new(),
+            None => String::new(),
         };
         Some(Hover {
             cell,
+            entity,
             title,
             grouped,
             kpi: if self.lens == Lens::Explore {
@@ -84,6 +123,10 @@ pub fn show(ui: &AppWindow, s: &StartState, at: Option<(f64, f64)>) {
     let cells = (0..s.layout.cells.len())
         .filter(|&i| i == h.cell || (h.svc > 0 && s.layout.cells[i].area == area));
     let outline = scene::outline(&s.layout, &v.frame, s.cam.rotation, cells);
+    let metrics = h
+        .entity
+        .map(|e| entity_metrics(s, e, l))
+        .unwrap_or_default();
     d.set_hover(StartHover {
         shown: true,
         x: x as f32,
@@ -92,6 +135,7 @@ pub fn show(ui: &AppWindow, s: &StartState, at: Option<(f64, f64)>) {
         grouped: h.grouped as i32,
         kpi: h.kpi as i32,
         value: h.value.map(|v| l.num(v, 2)).unwrap_or_default().into(),
+        metrics: metrics.into(),
         svc: h.svc,
         outline: outline.into(),
     });
@@ -107,14 +151,12 @@ mod tests {
     fn hover_summary_lists_all_class_metrics_and_marks_unknowns() {
         let copy = crate::config_editor::tests::fixture("java-packages");
         let loaded = svelo_engine::load_config(None, copy.path()).expect("config");
-        let run = svelo_engine::analyze_run_quiet(copy.path(), &loaded, svelo_engine::Level::Module)
-            .expect("analyze");
+        let run =
+            svelo_engine::analyze_run_quiet(copy.path(), &loaded, svelo_engine::Level::Module)
+                .expect("analyze");
         let calls = svelo_engine::analyze_calls(copy.path(), &run.config);
-        let world = svelo_engine::architecture_world(
-            &run.graph,
-            &calls,
-            &svelo_engine::core::TestCoverageReport::default(),
-        );
+        let coverage = svelo_engine::read_test_coverage(copy.path(), &run.config, &run.graph);
+        let world = svelo_engine::architecture_world(&run.graph, &calls, &coverage);
         let s = from_evidence(
             Evidence::new(run.graph, run.report.findings, &calls, world),
             None,

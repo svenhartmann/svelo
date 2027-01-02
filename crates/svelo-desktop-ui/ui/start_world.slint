@@ -173,22 +173,41 @@ component FlowDots inherits Rectangle {
 // The surface under the pointer: its entity or group and the lens value.
 component HoverTip inherits Rectangle {
     in property <StartHover> hover;
-    width: min(320px, label.preferred-width + 20px);
-    height: label.preferred-height + 12px;
+    property <length> pad-x: 11px;
+    property <length> pad-y: 7px;
+    width: min(440px, max(label.preferred-width, hover.metrics != "" ? metrics-label.preferred-width : 0px) + 2 * self.pad-x);
+    height: self.pad-y + label.preferred-height
+        + (hover.metrics != "" ? 4px + metrics-label.preferred-height : 0px) + self.pad-y;
     border-radius: Theme.radius-sm;
-    background: Theme.panel;
+    background: Theme.surface-card;
     border-width: 1px;
-    border-color: Theme.border;
-    drop-shadow-blur: 8px;
-    drop-shadow-color: Theme.shadow;
+    border-color: hover.metrics != "" ? Theme.accent.with-alpha(0.38) : Theme.border;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.shadow-elevated;
+
     label := Text {
-        x: 10px;
-        width: parent.width - 20px;
+        x: root.pad-x;
+        y: root.pad-y;
+        width: parent.width - 2 * root.pad-x;
         text: hover.svc > 0 ? hover.title + " · " + (hover.svc == 5 ? @tr("No local sources") : StartTones.project-kind(hover.svc))
             : (hover.grouped > 0 ? @tr("{0} grouped entry" | "{0} grouped entries" % hover.grouped, Fmt.int(hover.grouped)) : hover.title)
                 + " · " + StartTones.kpi-label(hover.kpi) + ": " + (hover.value != "" ? hover.value : @tr("unknown"));
         color: Theme.text;
         font-size: Theme.font-caption;
+        font-weight: hover.metrics != "" ? Theme.weight-strong : Theme.weight-regular;
+        wrap: word-wrap;
+    }
+
+    metrics-label := Text {
+        x: root.pad-x;
+        y: root.pad-y + label.preferred-height + 4px;
+        width: parent.width - 2 * root.pad-x;
+        visible: hover.metrics != "";
+        text: hover.metrics;
+        color: Theme.muted;
+        font-family: Theme.mono-family;
+        font-size: Theme.font-micro;
         wrap: word-wrap;
     }
 }

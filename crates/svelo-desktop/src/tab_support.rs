@@ -351,6 +351,11 @@ impl<T: Send + Sync + 'static> Shared<T> {
     pub fn get_or_init(&self, f: impl FnOnce() -> T) -> &T {
         self.0.get_or_init(f)
     }
+
+    /// Non-blocking: returns the cached value if already computed.
+    pub fn peek(&self) -> Option<&T> {
+        self.0.get()
+    }
 }
 
 /// A document's call analysis. Start, Architecture, Calls and Quality all
@@ -388,6 +393,11 @@ impl Calls {
         self.slot
             .get_or_init(|| Arc::new(svelo_engine::analyze_calls(&self.root, &self.config)))
             .clone()
+    }
+
+    /// Non-blocking: returns the cached call analysis if already computed.
+    pub fn peek(&self) -> Option<Arc<CallAnalysis>> {
+        self.slot.peek().cloned()
     }
 }
 

@@ -19,6 +19,20 @@ export struct NodeDep {
     evidence: string,
 }
 
+// All class-level metrics shown when opening a file tab (`src/file_ui.rs`).
+// Unknown/unmeasured metrics carry `—`, never fabricated as `0`.
+export struct FileClassMetric {
+    name: string,
+    cc: string,
+    methods: string,
+    cbo: string,
+    rfc: string,
+    dit: string,
+    noc: string,
+    wmc: string,
+    lcom4: string,
+}
+
 export struct FileData {
     id: int,
     node: int,
@@ -28,8 +42,66 @@ export struct FileData {
     // Below a package: files and direct child packages.
     files: int,
     packages: int,
+    class-metrics: [FileClassMetric],
     outgoing: [NodeDep],
     incoming: [NodeDep],
+}
+
+component MetricCell inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.surface-inset;
+    height: cell-body.preferred-height;
+    cell-body := VerticalLayout {
+        padding: 6px;
+        spacing: 2px;
+        Text { text: root.label; color: Theme.muted; font-size: Theme.font-micro; font-weight: Theme.weight-strong; horizontal-alignment: center; overflow: elide; }
+        Text { text: root.value; color: root.value == "—" ? Theme.muted : Theme.text; font-family: Theme.mono-family; font-size: Theme.font-small; font-weight: Theme.weight-strong; horizontal-alignment: center; overflow: elide; }
+    }
+}
+
+component ClassMetricCard inherits Rectangle {
+    in property <FileClassMetric> item;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.surface-card;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 2px;
+    drop-shadow-color: Theme.shadow-elevated;
+    clip: true;
+    height: card-body.preferred-height;
+    Rectangle {
+        x: Theme.radius;
+        y: 0px;
+        width: max(0px, parent.width - 2 * Theme.radius);
+        height: 1px;
+        background: Theme.specular-edge;
+    }
+    card-body := VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: root.item.name; color: Theme.text; font-family: Theme.mono-family; font-size: Theme.font-small; font-weight: Theme.weight-strong; overflow: elide; horizontal-stretch: 1; }
+            Text { text: @tr("Methods") + ": " + root.item.methods; color: Theme.muted; font-family: Theme.mono-family; font-size: Theme.font-caption; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            MetricCell { label: "CC"; value: root.item.cc; }
+            MetricCell { label: "CBO"; value: root.item.cbo; }
+            MetricCell { label: "RFC"; value: root.item.rfc; }
+            MetricCell { label: "DIT"; value: root.item.dit; }
+            MetricCell { label: "NOC"; value: root.item.noc; }
+            MetricCell { label: "WMC"; value: root.item.wmc; }
+            MetricCell { label: "LCOM4"; value: root.item.lcom4; }
+        }
+    }
 }
 
 component DepEntry inherits Rectangle {
@@ -110,6 +182,12 @@ export component FileView inherits Rectangle {
             VerticalLayout {
                 alignment: start;
                 spacing: 6px;
+                if root.data.class-metrics.length > 0: VerticalLayout {
+                    spacing: 6px;
+                    Text { text: @tr("Class metrics"); color: Theme.accent; font-size: Theme.font-small; font-weight: Theme.weight-strong; }
+                    for item in root.data.class-metrics: ClassMetricCard { item: item; }
+                    Rectangle { height: 6px; }
+                }
                 Text { text: @tr("Depends on ({})", Fmt.int(root.data.outgoing.length)); color: Theme.outgoing; font-size: Theme.font-small; font-weight: Theme.weight-strong; }
                 for d in root.data.outgoing: DepEntry {
                     dep: d;
