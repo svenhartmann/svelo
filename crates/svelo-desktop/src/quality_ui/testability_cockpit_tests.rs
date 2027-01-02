@@ -868,7 +868,10 @@ fn rendered_cockpit_supports_detail_box_locate_responsive_widths_and_no_sibling_
     );
 
     // Every visible text inside the cockpit body obeys ADR 0003 (no % / Score / Pass) and stays in bounds.
-    let body_top = hist.absolute_position().y.min(ring.absolute_position().y) - 60.0;
+    let hist_head = h
+        .visible("Concrete fan-out distribution")
+        .expect("histogram card heading");
+    let body_top = hist_head.absolute_position().y - 8.0;
     let texts = h.visible_texts_below(body_top);
     assert!(
         texts

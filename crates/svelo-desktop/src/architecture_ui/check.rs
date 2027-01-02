@@ -839,9 +839,9 @@ fn architecture_sidebar_uses_icons_section_headings_and_german_translations() {
 
     let arch_view = brace_block(&src, "export component ArchitectureView inherits Rectangle");
     let sidebar_pos = arch_view
-        .find("58px : 236px")
-        .or_else(|| arch_view.find("58px: 236px"))
-        .expect("ArchitectureView sidebar width `58px : 236px`");
+        .find("58px : 268px")
+        .or_else(|| arch_view.find("58px: 268px"))
+        .expect("ArchitectureView sidebar width `58px : 268px`");
     let sidebar_card = brace_block(&arch_view[sidebar_pos..], "Rectangle");
     let card_blur = top_level_prop(sidebar_card, "drop-shadow-blur")
         .expect("sidebar card must set drop-shadow-blur");

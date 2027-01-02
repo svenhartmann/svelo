@@ -967,7 +967,7 @@ fn r1_architecture_header_diagram_and_sidebar_fit_de_linux_960_and_1480() {
             data.set_chapter_tab(0);
             let buf_a = h.render(1480, 920);
             let sidebar_left = h.ui.get_body_left() + 16.0;
-            let sidebar_right = sidebar_left + 236.0;
+            let sidebar_right = sidebar_left + 268.0;
             let ctx = format!("p={platform} de w=1480 ch={chapter}");
             let mut ch_btns: Vec<(f32, f32, f32, f32)> =
                 ElementHandle::find_by_element_type_name(&h.ui, "ChapterButton")
@@ -1006,7 +1006,7 @@ fn r1_architecture_header_diagram_and_sidebar_fit_de_linux_960_and_1480() {
             });
             assert!(
                 inside_diff && !border_bleed,
-                "{ctx}: ch9 title elided or collided with 236px sidebar edge (inside={inside_diff}, bleed={border_bleed})"
+                "{ctx}: ch9 title elided or collided with 268px sidebar edge (inside={inside_diff}, bleed={border_bleed})"
             );
         }
     }

@@ -19,13 +19,13 @@ slint::slint! {
     export { SecurityData }
     export component Page inherits Window {
         width: 300px;
-        height: 1000px;
+        height: 1300px;
         SecurityView {}
     }
 }
 
 const W: usize = 300;
-const H: usize = 1000;
+const H: usize = 1300;
 /// Inside the panel's left padding: left of its texts, right of its border.
 const PANEL_X: usize = 20;
 /// Where the panel's texts start (page and panel padding).
@@ -131,6 +131,10 @@ fn encloses_its_rows(buf: &[PremultipliedRgbaColor], top: usize) -> usize {
         .find(|(a, _)| *a == top)
         .expect("the panel");
     let bg = buf[(H / 2) * W + 4];
+    assert!(
+        bottom + 14 < H,
+        "panel bottom {bottom} reached viewport height {H}"
+    );
     let ink =
         (bottom + 2..bottom + 14).find(|y| (TEXT_X..W - 20).any(|x| !same(&buf[y * W + x], &bg)));
     assert_eq!(ink, None, "text drawn below the panel's bottom at {bottom}");

@@ -119,6 +119,8 @@ export component StartView inherits Rectangle {
     property <string> metric: StartTones.kpi-label(m.kpi);
     // The card stacks its status and footer rows below this width.
     property <bool> narrow: card.width < 960px;
+    // Narrow split panes put the Services/Architecture toggle on a second header row.
+    property <bool> compact-head: card.width < 600px;
     background: Theme.bg;
 
     // The World fills the view; the project's KPIs follow below it, as the
@@ -164,7 +166,7 @@ export component StartView inherits Rectangle {
                 padding-left: 24px;
                 padding-right: 24px;
                 padding-top: 20px;
-                padding-bottom: 10px;
+                padding-bottom: root.compact-head && m.services.available ? 6px : 10px;
                 spacing: 16px;
                 Text {
                     text: root.services ? @tr("Your services") : @tr("Your architecture");
@@ -172,13 +174,14 @@ export component StartView inherits Rectangle {
                     font-size: Theme.font-page;
                     font-weight: Theme.weight-title;
                     vertical-alignment: center;
+                    horizontal-stretch: root.compact-head ? 1 : 0;
                     // Wider fonts (Linux) would push the help button past the card.
                     wrap: word-wrap;
                 }
                 // The web's repository overview and a project's World.
-                if m.services.available: LensButton { text: @tr("Services"); active: root.services; clicked => { StartData.set-mode(1); } }
-                if m.services.available: LensButton { text: @tr("Architecture"); active: !root.services; clicked => { StartData.set-mode(0); } }
-                Rectangle { horizontal-stretch: 1; }
+                if !root.compact-head && m.services.available: LensButton { text: @tr("Services"); active: root.services; clicked => { StartData.set-mode(1); } }
+                if !root.compact-head && m.services.available: LensButton { text: @tr("Architecture"); active: !root.services; clicked => { StartData.set-mode(0); } }
+                if !root.compact-head: Rectangle { horizontal-stretch: 1; }
                 if root.services: HelpTip {
                     size: 26px;
                     y: (parent.height - self.height) / 2;
@@ -189,6 +192,15 @@ export component StartView inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     tip: @tr("Click package labels or double-click a surface to open a package. Use the path or Back to navigate. Wheel: zoom at the cursor; at the maximum further wheeling over a package opens it, at the minimum it returns to the previous view. Left-drag or arrow keys: pan. Right-, Shift- or Ctrl-drag, Q/E or a two-finger twist: rotate; pinch or + / −: zoom, 0: fit; the arrows turn in 15° steps and the orientation control restores the original direction. Each surface represents a class, or a file without class data. Large scopes group surfaces; select one to see every member. Height at each surface center: log-scaled observed maximum cyclomatic method complexity. Colors are observations, not a quality verdict. Coverage belongs to files. Red package cycles may exist without file cycles. Search dims surfaces whose class or file name lacks the term; Enter selects the first match. On the World, Enter shows the details and Esc closes them without clearing the selection.");
                 }
+            }
+            if root.compact-head && m.services.available: HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-bottom: 8px;
+                spacing: 8px;
+                alignment: start;
+                LensButton { text: @tr("Services"); active: root.services; clicked => { StartData.set-mode(1); } }
+                LensButton { text: @tr("Architecture"); active: !root.services; clicked => { StartData.set-mode(0); } }
             }
             // The services World's filters (`repositoryWorldControls`); they
             // flow into further rows in a narrow card.
@@ -350,17 +362,27 @@ export component StartView inherits Rectangle {
                 }
                 for c[i] in m.crumbs: HorizontalLayout {
                     spacing: 4px;
+                    horizontal-stretch: c.last ? 1 : 0;
+                    min-width: c.last ? 0px : self.preferred-width;
                     if i > 0: Text { text: "/"; color: Theme.muted; vertical-alignment: center; }
                     Rectangle {
-                        width: crumb.preferred-width + 14px;
+                        min-width: c.last ? 0px : crumb.preferred-width + 14px;
+                        preferred-width: crumb.preferred-width + 14px;
+                        max-width: crumb.preferred-width + 14px;
+                        horizontal-stretch: c.last ? 1 : 0;
+                        clip: true;
                         border-radius: 6px;
                         background: !c.last && ct.has-hover ? Theme.panel-2 : transparent;
                         crumb := Text {
+                            x: 7px;
+                            width: max(0px, parent.width - 14px);
+                            height: parent.height;
                             text: c.services ? @tr("Your services") : c.label;
                             color: c.last ? Theme.text : Theme.accent;
                             font-size: Theme.font-body;
                             font-weight: c.last ? Theme.weight-strong : Theme.weight-regular;
                             vertical-alignment: center;
+                            overflow: elide;
                         }
                         ct := TouchArea {
                             enabled: !c.last;
