@@ -34,7 +34,7 @@ jobs:
           # code-scanning category stay unique.
           - os: ubuntu-24.04
             primary: true
-          - os: macos-15
+          - os: macos-latest
             primary: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

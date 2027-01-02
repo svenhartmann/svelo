@@ -53,7 +53,7 @@ jobs:
           - os: windows-2025
             target: x86_64-pc-windows-msvc
             suffix: .exe
-          - os: macos-15
+          - os: macos-latest
             target: aarch64-apple-darwin
             suffix: ''
           - os: macos-15-intel
@@ -70,6 +70,7 @@ jobs:
         shell: bash
     env:
       CARGO_TERM_COLOR: always
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
       RELEASE_TARGET: ${{ matrix.target }}
       RELEASE_BINARY: target/${{ matrix.target }}/release/svelo${{ matrix.suffix }}
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
@@ -121,7 +122,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             platform: windows
             suffix: .exe
-          - os: macos-15
+          - os: macos-latest
             target: aarch64-apple-darwin
             platform: macos
             suffix: ''
@@ -149,6 +150,7 @@ jobs:
         shell: bash
     env:
       CARGO_TERM_COLOR: always
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
       DESKTOP_TARGET: ${{ matrix.target }}
       DESKTOP_BINARY: target/${{ matrix.target }}/release/svelo-desktop${{ matrix.suffix }}
       WIX_VERSION: 5.0.2
@@ -221,8 +223,33 @@ jobs:
             echo "::error::Incomplete $PLATFORM signing secrets, missing:$missing"
             exit 1
           fi
+      # Compiling the generated Slint app.rs in release mode peaks at ~10 GB RAM;
+      # add swap on 16 GB Ubuntu runners (same as ci.yml native-ui) to avoid oomd exit 143.
+      - name: Enlarge swap for Linux release UI codegen
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          avail_gb=$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')
+          swap_gb=16
+          if [ "$avail_gb" -lt 24 ]; then swap_gb=12; fi
+          sudo swapoff -a || true
+          sudo fallocate -l "${swap_gb}G" /swapfile-ci
+          sudo chmod 600 /swapfile-ci
+          sudo mkswap /swapfile-ci
+          sudo swapon /swapfile-ci
+          free -h
       - name: Build locked release desktop app
-        run: cargo build -p svelo-desktop --release --locked --target "$DESKTOP_TARGET"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          if [ "$PLATFORM" = linux ]; then
+            # Build dependencies in parallel, then serialize the ~10 GB Slint UI + desktop release codegen.
+            cargo build -p svelo-engine -p svelo-update --release --locked --target "$DESKTOP_TARGET"
+            CARGO_BUILD_JOBS=1 cargo build -p svelo-desktop --release --locked --target "$DESKTOP_TARGET"
+          else
+            cargo build -p svelo-desktop --release --locked --target "$DESKTOP_TARGET"
+          fi
       - name: Import Developer ID certificate into a temporary keychain
         if: matrix.platform == 'macos' && steps.signing.outputs.enabled == 'true'
         env:

@@ -6,7 +6,7 @@ variants on native GitHub-hosted machines:
 | Platform | Rust target | Runner | Archive |
 | --- | --- | --- | --- |
 | Windows x64 | `x86_64-pc-windows-msvc` | Windows 2025 | ZIP |
-| macOS Apple Silicon | `aarch64-apple-darwin` | macOS 15 ARM64 | tar.gz |
+| macOS Apple Silicon | `aarch64-apple-darwin` | macOS ARM64 (`macos-latest`) | tar.gz |
 | macOS Intel | `x86_64-apple-darwin` | macOS 15 Intel | tar.gz |
 | Linux x64 | `x86_64-unknown-linux-musl` | Ubuntu 24.04 x64 | tar.gz |
 | Linux ARM64 | `aarch64-unknown-linux-musl` | Ubuntu 24.04 ARM64 | tar.gz |
@@ -83,7 +83,7 @@ The same workflow packages the native desktop app (`crates/svelo-desktop`):
 
 | Platform | Rust target | Runner | Package |
 | --- | --- | --- | --- |
-| macOS Apple Silicon | `aarch64-apple-darwin` | macOS 15 ARM64 | `Svelo-<version>-aarch64-apple-darwin.dmg` |
+| macOS Apple Silicon | `aarch64-apple-darwin` | macOS ARM64 (`macos-latest`) | `Svelo-<version>-aarch64-apple-darwin.dmg` |
 | macOS Intel | `x86_64-apple-darwin` | macOS 15 Intel | `Svelo-<version>-x86_64-apple-darwin.dmg` |
 | Windows x64 | `x86_64-pc-windows-msvc` | Windows 2025 | `.msi` installer and a plain `-portable.zip` |
 | Linux x64 | `x86_64-unknown-linux-gnu` | Ubuntu 24.04 x64 | `.AppImage` |
